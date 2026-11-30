@@ -1,58 +1,61 @@
+import { lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext'
 import Layout from './components/Layout'
 import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Companies from './pages/Companies'
-import Employees from './pages/Employees'
-import Customers from './pages/Customers'
-import Products from './pages/Products'
-import SalesOrders from './pages/SalesOrders'
-import Shipments from './pages/Shipments'
-import Reports from './pages/Reports'
-import Invoices from './pages/Invoices'
-import Payments from './pages/Payments'
-import Stock from './pages/Stock'
-import StockMovements from './pages/StockMovements'
-import Warehouses from './pages/Warehouses'
-import BuyerEnquiries from './pages/BuyerEnquiries'
-import Buyers from './pages/Buyers'
-import BuyerPipeline from './pages/BuyerPipeline'
-import BuyerDetail from './pages/BuyerDetail'
-import CostSheets from './pages/CostSheets'
-import CostSheetDetail from './pages/CostSheetDetail'
-import Quotations from './pages/Quotations'
-import QuotationDetail from './pages/QuotationDetail'
-import Orders from './pages/Orders'
-import OrderDetail from './pages/OrderDetail'
-import TechPacks from './pages/TechPacks'
-import TechPackDetail from './pages/TechPackDetail'
-import Samples from './pages/Samples'
-import SampleDetail from './pages/SampleDetail'
-import Suppliers from './pages/Suppliers'
-import MaterialRequirements from './pages/MaterialRequirements'
-import MaterialRequirementDetail from './pages/MaterialRequirementDetail'
-import RFQs from './pages/RFQs'
-import RFQDetail from './pages/RFQDetail'
-import PurchaseOrders from './pages/PurchaseOrders'
-import PurchaseOrderDetail from './pages/PurchaseOrderDetail'
-import GoodsReceipts from './pages/GoodsReceipts'
-import GoodsReceiptDetail from './pages/GoodsReceiptDetail'
-import MaterialStock from './pages/MaterialStock'
-import Allocation from './pages/Allocation'
-import ProductionPlan from './pages/ProductionPlan'
-import ProductionOrderDetail from './pages/ProductionOrderDetail'
-import DailyOutput from './pages/DailyOutput'
-import ProductionLines from './pages/ProductionLines'
-import DefectControl from './pages/DefectControl'
-import InlineQC from './pages/InlineQC'
-import FinalInspections from './pages/FinalInspections'
-import DefectTypes from './pages/DefectTypes'
-import PackingLists from './pages/PackingLists'
-import ExportShipments from './pages/ExportShipments'
-import ExportInvoices from './pages/ExportInvoices'
-import Receivables from './pages/Receivables'
-import OrderProfit from './pages/OrderProfit'
+
+// Each page is its own file in the build, downloaded the first time it is opened.
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Companies = lazy(() => import('./pages/Companies'))
+const Employees = lazy(() => import('./pages/Employees'))
+const Customers = lazy(() => import('./pages/Customers'))
+const Products = lazy(() => import('./pages/Products'))
+const SalesOrders = lazy(() => import('./pages/SalesOrders'))
+const Shipments = lazy(() => import('./pages/Shipments'))
+const Reports = lazy(() => import('./pages/Reports'))
+const Invoices = lazy(() => import('./pages/Invoices'))
+const Payments = lazy(() => import('./pages/Payments'))
+const Stock = lazy(() => import('./pages/Stock'))
+const StockMovements = lazy(() => import('./pages/StockMovements'))
+const Warehouses = lazy(() => import('./pages/Warehouses'))
+const BuyerEnquiries = lazy(() => import('./pages/BuyerEnquiries'))
+const Buyers = lazy(() => import('./pages/Buyers'))
+const BuyerPipeline = lazy(() => import('./pages/BuyerPipeline'))
+const BuyerDetail = lazy(() => import('./pages/BuyerDetail'))
+const CostSheets = lazy(() => import('./pages/CostSheets'))
+const CostSheetDetail = lazy(() => import('./pages/CostSheetDetail'))
+const Quotations = lazy(() => import('./pages/Quotations'))
+const QuotationDetail = lazy(() => import('./pages/QuotationDetail'))
+const Orders = lazy(() => import('./pages/Orders'))
+const OrderDetail = lazy(() => import('./pages/OrderDetail'))
+const TechPacks = lazy(() => import('./pages/TechPacks'))
+const TechPackDetail = lazy(() => import('./pages/TechPackDetail'))
+const Samples = lazy(() => import('./pages/Samples'))
+const SampleDetail = lazy(() => import('./pages/SampleDetail'))
+const Suppliers = lazy(() => import('./pages/Suppliers'))
+const MaterialRequirements = lazy(() => import('./pages/MaterialRequirements'))
+const MaterialRequirementDetail = lazy(() => import('./pages/MaterialRequirementDetail'))
+const RFQs = lazy(() => import('./pages/RFQs'))
+const RFQDetail = lazy(() => import('./pages/RFQDetail'))
+const PurchaseOrders = lazy(() => import('./pages/PurchaseOrders'))
+const PurchaseOrderDetail = lazy(() => import('./pages/PurchaseOrderDetail'))
+const GoodsReceipts = lazy(() => import('./pages/GoodsReceipts'))
+const GoodsReceiptDetail = lazy(() => import('./pages/GoodsReceiptDetail'))
+const MaterialStock = lazy(() => import('./pages/MaterialStock'))
+const Allocation = lazy(() => import('./pages/Allocation'))
+const ProductionPlan = lazy(() => import('./pages/ProductionPlan'))
+const ProductionOrderDetail = lazy(() => import('./pages/ProductionOrderDetail'))
+const DailyOutput = lazy(() => import('./pages/DailyOutput'))
+const ProductionLines = lazy(() => import('./pages/ProductionLines'))
+const DefectControl = lazy(() => import('./pages/DefectControl'))
+const InlineQC = lazy(() => import('./pages/InlineQC'))
+const FinalInspections = lazy(() => import('./pages/FinalInspections'))
+const DefectTypes = lazy(() => import('./pages/DefectTypes'))
+const PackingLists = lazy(() => import('./pages/PackingLists'))
+const ExportShipments = lazy(() => import('./pages/ExportShipments'))
+const ExportInvoices = lazy(() => import('./pages/ExportInvoices'))
+const Receivables = lazy(() => import('./pages/Receivables'))
+const OrderProfit = lazy(() => import('./pages/OrderProfit'))
 
 function RequireAuth({ children }) {
   const { user, loading } = useAuth()

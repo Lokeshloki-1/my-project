@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 
@@ -80,7 +81,7 @@ export default function Layout() {
         </div>
       </aside>
       <main className="content">
-        <Outlet />
+        <Suspense fallback={<div className="muted">Loading…</div>}><Outlet /></Suspense>
       </main>
     </div>
   )
