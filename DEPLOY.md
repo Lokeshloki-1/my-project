@@ -36,7 +36,7 @@ curl -fsSL https://get.docker.com | sh
 # Hazpo
 git clone https://github.com/Lokeshloki-1/my-project.git
 cd my-project
-git checkout main
+git checkout main   # until the textile modules are merged into main, use: git checkout claude/textile-erp-frontend-backend-0e5d6h
 ```
 
 ## 3. Settings
@@ -83,6 +83,22 @@ Open `https://erp.yourcompany.com` and log in. Check `https://erp.yourcompany.co
 5. **Employees** → add staff and their monthly targets.
 6. Django admin (`/admin/`) → **Users** → create a login for each person with the right **role**
    (admin, manager, accountant, sales). Give people their own logins — never share one.
+
+For the export garment flow (all in the left menu, in this order):
+
+| Step | Set up first | Who |
+|---|---|---|
+| Buyers | — (enquiry → register → credit check → approve) | sales; **manager/admin approves** |
+| Sales | cost sheets → quotations → order confirmations | sales; manager overrides credit limit |
+| Product development | tech packs, samples (PP sample approval releases production) | sales / manager |
+| Purchase | **Suppliers**, then material requirements → RFQs → supplier POs | manager |
+| Inventory & warehouse | goods receipts + inspection, stock allocation | manager |
+| Production | **Production lines** (daily target) → work orders → daily output | manager |
+| Quality | defect types (20 defaults are created), inline QC, AQL final inspection | manager |
+| Packing & export | packing lists → export shipments → documents / PDFs | manager |
+| Finance & accounts | export invoices, payments, receivables, order profit | **accountant** or admin |
+
+To try everything first, run Hazpo on your own computer with `seed_demo` (see README) — not on this server.
 
 ## 6. Backups (do this on day one)
 

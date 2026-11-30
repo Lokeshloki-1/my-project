@@ -88,6 +88,21 @@ jobs:
           curl -fsS -o /dev/null http://localhost/
           curl -fsS -o /dev/null http://localhost/invoices
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/invoices/)" = "401"
+          # Every textile module: the page loads, and its API is behind login.
+          for p in buyers/pipeline orders tech-packs purchase-orders material-stock production quality shipments finance/profit; do
+            curl -fsS -o /dev/null "http://localhost/$p"
+          done
+          for a in buyers order-confirmations tech-packs purchase-orders goods-receipts production-orders final-inspections export-shipments export-invoices order-profit; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost/api/$a/")" = "401" || { echo "/api/$a/ not protected"; exit 1; }
+          done
+          # Log in and read real data (proves migrations ran for all apps).
+          docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T backend python manage.py shell -c \
+            "from apps.accounts.models import User; User.objects.create_superuser('ci', 'ci@example.com', 'ci-pass-12345')"
+          TOKEN=$(curl -fsS -X POST http://localhost/api/auth/login/ -H 'Content-Type: application/json' \
+            -d '{"username":"ci","password":"ci-pass-12345"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["access"])')
+          for a in buyers order-confirmations tech-packs purchase-orders goods-receipts production-orders final-inspections export-shipments export-invoices order-profit; do
+            curl -fsS -o /dev/null -H "Authorization: Bearer $TOKEN" "http://localhost/api/$a/"
+          done
       - name: Logs on failure
         if: failure()
         run: docker compose -f docker-compose.prod.yml --env-file .env.prod logs --tail 100
