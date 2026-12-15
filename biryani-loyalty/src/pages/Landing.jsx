@@ -1,10 +1,20 @@
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { BRAND, OFFERS, REWARDS, RULES } from '../brand'
 import { BannerPicture, CoverPicture, OfferImage } from '../components/Cover'
 import { Footer, Header } from '../components/Chrome'
 import { Cardamom, Grain, GrainRule, Handi, StarAnise } from '../components/Motifs'
 
+const toRewards = () => document.getElementById('rewards')?.scrollIntoView({ behavior: 'smooth' })
+
 export default function Landing() {
+  const { state } = useLocation()
+  // other pages link here with state.scrollTo = 'rewards'; wait for the route change's scroll-to-top first
+  useEffect(() => {
+    if (state?.scrollTo !== 'rewards') return
+    const t = setTimeout(() => document.getElementById('rewards')?.scrollIntoView(), 0)
+    return () => clearTimeout(t)
+  }, [state])
   return (
     <>
       <Header />
@@ -21,7 +31,7 @@ export default function Landing() {
               </p>
               <div className="hero-actions">
                 <Link to="/join" className="btn btn-primary">Join the Dum Club</Link>
-                <a href="#rewards" className="btn btn-ghost">See the rewards</a>
+                <button type="button" onClick={toRewards} className="btn btn-ghost">See the rewards</button>
               </div>
               <ul className="hero-facts">
                 <li><strong>1 point</strong> per ₹{RULES.rupeesPerPoint}</li>

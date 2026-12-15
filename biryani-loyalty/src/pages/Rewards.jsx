@@ -117,7 +117,7 @@ export default function Rewards() {
                   </article>
                 ))}
               </div>
-              <p style={{ marginTop: '1rem' }}><Link to="/#rewards">All offers and rewards</Link></p>
+              <p style={{ marginTop: '1rem' }}><Link to="/" state={{ scrollTo: 'rewards' }}>All offers and rewards</Link></p>
             </section>
           </div>
         </div>
