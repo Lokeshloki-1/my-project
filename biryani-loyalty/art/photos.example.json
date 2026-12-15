@@ -1,0 +1,9 @@
+{
+  "cover":        { "file": "handi-hero.jpg", "focus": [0.55, 0.52] },
+  "cover-mobile": { "file": "handi-hero.jpg", "focus": [0.55, 0.52], "zoom": 1.15 },
+  "reward":       { "file": "handi-hero.jpg", "focus": [0.55, 0.52] },
+  "owner":        { "file": "handi-hero.jpg", "focus": [0.55, 0.52], "zoom": 1.3 },
+  "offer-feast":  { "file": "family-feast.jpg", "focus": [0.5, 0.5] },
+  "offer-spices": { "file": "whole-spices.jpg", "focus": [0.5, 0.5] },
+  "offer-parcel": { "file": "leaf-parcel.jpg", "focus": [0.5, 0.5] }
+}
