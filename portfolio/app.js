@@ -514,7 +514,7 @@
     state.clone = false; state.busy++;
     hero.classList.remove("clone");
     stopVoice();
-    state.talking = 0; stopMic();
+    state.talking = 0; setConvo(false);
     input.blur();
     setStatus("listening");
   }
@@ -575,7 +575,9 @@
     else await voiceP;
     if (run !== state.busy) return;
     setStatus("listening");
-    if (done && action) runAction(action);
+    // during a voice conversation, keep talking instead of scrolling the page away
+    if (done && action && !convo) runAction(action);
+    else if (convo && state.clone) setTimeout(() => convo && !rec && !dictating && listen(), 350);
   }
 
   // Real AI answers (Claude), grounded in data.js so it only says true things.
@@ -590,6 +592,7 @@
     return `You are the AI clone of ${P.name}, talking out loud to a visitor on ${P.name}'s portfolio website.
 Talk like a real person in a relaxed voice conversation: warm, natural, confident, first person ("I", meaning ${P.name}).
 Rules:
+- The visitor may be speaking through a microphone, so their words can have speech-recognition mistakes, or be in Tamil or Tanglish. Work out what they most likely meant and answer that.
 - Always reply in English.
 - Keep it short: 1 to 3 spoken sentences, under 60 words.
 - Plain sentences only: no markdown, lists, emoji, links or code.
@@ -687,52 +690,111 @@ Clone:`;
     look(clamp(e.gamma / 30, -1, 1), clamp((e.beta - 45) / 30, -1, 1));
   });
 
-  // mic: Claude dictation in the artifact, browser speech recognition elsewhere
+  // MIC = voice conversation. Tap once: it listens, you speak, it understands and
+  // answers out loud, then listens again. Tap again to stop.
+  // Uses Claude dictation in the artifact, else the browser's speech recognition.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const micBtn = $("#micBtn");
-  let rec, dictating = false, heard = "";
+  let rec = null, dictating = false, heard = "", convo = false, quietTimer, misses = 0;
+
   function micOn(on) {
     micBtn.classList.toggle("rec", on);
     if (on) setStatus("hearing");
     else if (statusEl.dataset.s === "hearing") setStatus("listening");
   }
+  function setConvo(on) {
+    convo = on;
+    micBtn.textContent = on ? "Stop" : "Mic";
+    micBtn.classList.toggle("on", on);
+    if (!on) { clearTimeout(quietTimer); stopMic(); }
+  }
+  function gotSpeech(q) {
+    q = q.trim();
+    if (!q) return noSpeech();
+    misses = 0;
+    ask(q);
+  }
+  function noSpeech() {
+    if (!convo) return;
+    if (++misses >= 2) { setConvo(false); toast("I didn't hear anything. Tap MIC to talk again."); return; }
+    setTimeout(() => convo && listen(), 300);
+  }
+
   function wireDictation(d) {
-    d.onPartial(({ text }) => { input.value = (heard + " " + text).trim(); });
-    d.onFinal(({ text }) => { heard = (heard + " " + text).trim(); input.value = heard; });
+    d.onPartial(({ text }) => {
+      input.value = (heard + " " + text).trim();
+      clearTimeout(quietTimer);
+    });
+    d.onFinal(({ text }) => {
+      heard = (heard + " " + text).trim();
+      input.value = heard;
+      // you stopped talking for a moment: send it
+      clearTimeout(quietTimer);
+      quietTimer = setTimeout(() => dictating && d.stop().catch(() => {}), 1300);
+    });
     d.onState(({ state: st }) => {
+      const was = dictating;
       dictating = st === "listening";
       micOn(dictating);
-      if (!dictating && heard) { const q = heard; heard = ""; ask(q); }
+      if (was && !dictating) { const q = heard; heard = ""; input.value = ""; gotSpeech(q); }
     });
   }
-  function stopMic() {
-    if (caps.dict && dictating) { caps.dict.stop().catch(() => {}); }
-    if (rec) { try { rec.stop(); } catch (_) {} }
-  }
-  micBtn.addEventListener("click", () => {
+
+  function listen() {
+    if (!state.clone) return setConvo(false);
+    stopVoice();
     if (caps.dict) {
-      if (dictating) return stopMic();
-      stopVoice();
       heard = "";
       caps.dict.start().catch((e) => {
-        if (e && e.code === "not_granted") { caps.dict = null; toast("Mic not allowed. Type instead."); }
+        const code = e && e.code;
+        if (code === "not_granted") { caps.dict = null; if (SR) return listen(); setConvo(false); toast("Mic not allowed. Type instead."); }
+        else if (convo) { micOn(false); toast("Tap MIC to reply."); setConvo(false); }
       });
       return;
     }
-    if (!SR) return toast("Voice input isn't supported in this browser. Type instead.");
-    if (rec) return stopMic();
-    stopVoice();
-    rec = new SR();
-    rec.lang = "en-IN"; rec.interimResults = true; rec.maxAlternatives = 1;
-    micOn(true);
-    rec.onresult = (e) => {
-      const r = e.results[e.results.length - 1];
-      input.value = r[0].transcript;
-      if (r.isFinal) ask(input.value);
-    };
-    rec.onerror = () => toast("Couldn't hear that. Try again or type.");
-    rec.onend = () => { micOn(false); rec = null; };
-    rec.start();
+    if (!SR) { setConvo(false); return toast("Voice input isn't available here. Open the link in Chrome, or type."); }
+    try {
+      rec = new SR();
+      rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+      let final = "", errored = false;
+      rec.onresult = (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) final += e.results[i][0].transcript + " ";
+          else interim += e.results[i][0].transcript;
+        }
+        input.value = (final + interim).trim();
+      };
+      rec.onerror = (e) => {
+        errored = true;
+        if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") {
+          setConvo(false);
+          toast("Mic isn't available here. Open the link in Chrome and allow the mic, or type.");
+        } else if (e.error === "no-speech") noSpeech();
+      };
+      rec.onend = () => {
+        micOn(false); rec = null;
+        input.value = "";
+        if (!errored) gotSpeech(final);
+      };
+      rec.start();
+      micOn(true);
+    } catch (_) {
+      setConvo(false); toast("Couldn't start the mic. Type instead.");
+    }
+  }
+
+  function stopMic() {
+    if (caps.dict && dictating) caps.dict.stop().catch(() => {});
+    if (rec) { try { rec.abort(); } catch (_) {} rec = null; micOn(false); }
+  }
+
+  micBtn.addEventListener("click", () => {
+    if (convo) return setConvo(false);
+    if (!soundTouched && !state.sound) setSound(true);
+    misses = 0;
+    setConvo(true);
+    listen(); // started straight from the tap, so the browser allows the mic
   });
 
   // toast
