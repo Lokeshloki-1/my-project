@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lokesh portfolio</title>
-  <meta name="claude:search" content="A dark, space-themed developer portfolio page with stars, flowing light ribbons and a talking AI clone face. Visitors tap the face and talk or type to ask about projects, skills and availability, and the clone answers out loud. Similar to a personal site, voice assistant or interactive resume." />
+  <meta name="claude:search" content="A dark, space-themed developer portfolio page with stars, flowing light ribbons and a talking AI clone. Tapping it opens a full-screen space story where sparks join into a constellation, then visitors type or talk and the AI answers out loud in English. Similar to a personal site, voice assistant or interactive resume." />
   <meta name="description" content="Full-stack developer portfolio" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -60,11 +60,6 @@
 
       <div class="orb" id="orb"><i></i></div>
 
-      <!-- big face (clone mode) -->
-      <div class="bigface" id="bigface"></div>
-
-      <div class="chips" id="chips"></div>
-
       <div class="hero__bottom">
         <!-- idle -->
         <div class="layer layer--idle">
@@ -74,23 +69,9 @@
           </div>
           <div class="clone-cta">
             <strong>Talk to my clone</strong>
-            <span>A clone, not me. It answers out loud, in a voice.</span>
+            <span>A clone, not me. Talk or type, it answers out loud.</span>
             <small>[ Space ] or tap the face</small>
           </div>
-        </div>
-        <!-- clone -->
-        <div class="layer layer--clone">
-          <div class="console">
-            <span class="status" id="status"><i></i><b id="statusText">Listening</b></span>
-            <p class="q" id="qEcho"></p>
-            <p class="answer" id="answer">Ask away.</p>
-          </div>
-          <form class="ask" id="askForm" autocomplete="off">
-            <span class="prompt">&gt;</span>
-            <input id="askInput" type="text" placeholder="type, or tap mic" aria-label="Ask the clone" />
-            <button type="button" class="pill" id="micBtn">Mic</button>
-            <button type="button" class="pill" id="tiltBtn">Tilt</button>
-          </form>
         </div>
       </div>
 
@@ -101,11 +82,43 @@
           <svg width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4"><path d="M5 5l14 14M19 5L5 19"/></svg>
         </span>
       </button>
-      <span class="avatar__hint">Esc / send it back</span>
 
     </section>
 
   </main>
+
+  <!-- the AI experience: full-screen space, story intro, constellation, conversation -->
+  <div class="mind" id="mind" data-phase="intro" aria-hidden="true">
+    <canvas id="mindCv"></canvas>
+    <div class="mind__top">
+      <strong class="mind__brand" data-name></strong>
+      <div class="mind__dots" id="mindDots"></div>
+      <div class="mind__right">
+        <button type="button" class="mind__link" id="replayBtn">Intro</button>
+        <button type="button" class="mind__link" id="mindVoice">Voice on</button>
+        <button type="button" class="mind__close" id="mindClose" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="mind__center">
+      <p class="mind__q" id="qEcho"></p>
+      <p class="mind__caption" id="answer"></p>
+      <button type="button" class="mind__around" id="aroundBtn">Show me around</button>
+      <form class="mind__ask" id="askForm" autocomplete="off">
+        <input id="askInput" type="text" placeholder="Ask anything: skills, code, AI, hiring…" aria-label="Ask Lokesh's AI" />
+        <button type="submit" class="mind__send" id="sendBtn" aria-label="Send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+        <button type="button" class="mind__mic" id="micBtn" aria-label="Talk with your voice">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+      </form>
+      <p class="mind__status status" id="status"><i></i><span id="statusText"></span></p>
+    </div>
+    <p class="mind__hint" id="mindHint">Scroll, swipe or tap to continue</p>
+    <button type="button" class="mind__skip" id="skipBtn">Skip intro</button>
+  </div>
 
   <div class="toast" id="toast"></div>
 

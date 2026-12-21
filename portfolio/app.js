@@ -86,7 +86,6 @@
 </g>
 </svg>`;
   }
-  $("#bigface").innerHTML = faceSVG("B");
   $("#smallface").innerHTML = faceSVG("S");
   const faces = $$(".face");
 
@@ -150,6 +149,7 @@
 
   let t0 = performance.now(), scrollY = 0;
   function frame(now) {
+    if (state.clone) { requestAnimationFrame(frame); return; } // hidden behind the full-screen AI
     const t = (now - t0) / 1000;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
@@ -223,11 +223,8 @@
   /* =========================================================
      4. POINTER: parallax + head tilt
   ========================================================= */
-  const big = $("#bigface svg");
   function look(nx, ny) {
     state.mx = nx; state.my = ny;
-    if (!state.tilt) { nx = ny = 0; }
-    big.style.transform = `rotateY(${nx * 16}deg) rotateX(${-ny * 12}deg)`;
     faces.forEach((f) => { f.style.setProperty("--px", nx * 4 + "px"); f.style.setProperty("--py", ny * 3 + "px"); });
   }
   addEventListener("pointermove", (e) => {
@@ -308,6 +305,8 @@
   function setSound(on) {
     state.sound = on;
     soundBtn.textContent = on ? "[ Voice on ]" : "[ Voice off ]";
+    const mv = document.getElementById("mindVoice");
+    if (mv) mv.textContent = on ? "Voice on" : "Voice off";
     if (!on) stopVoice();
   }
   soundBtn.addEventListener("click", () => {
@@ -389,40 +388,41 @@
   /* =========================================================
      7. THE CLONE: open / close / ask
   ========================================================= */
-  const chipsEl = $("#chips"), input = $("#askInput"), answerEl = $("#answer"), qEcho = $("#qEcho");
+  const input = $("#askInput"), answerEl = $("#answer"), qEcho = $("#qEcho");
   const statusEl = $("#status"), statusText = $("#statusText");
-  chipsEl.innerHTML = window.CHIPS.map((c, i) => `<button class="chip" style="--i:${i}">${c}</button>`).join("");
-  $$(".chip", chipsEl).forEach((b) => b.addEventListener("click", () => ask(b.textContent.replace("/", ""))));
 
   function setStatus(s) {
     statusEl.dataset.s = s;
-    const words = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", hearing: "Hearing you" };
-    statusText.textContent = `${P.name}'s clone / ${words[s]}`;
+    const words = { listening: "Listening", thinking: "Thinking…", speaking: "Speaking", hearing: "Hearing you" };
+    statusText.textContent = `You're talking to ${P.name}'s AI · ${words[s]}`;
   }
   setStatus("listening");
 
-  function openClone(silent) {
+  // opening the AI = the full-screen space experience
+  function openClone(skipIntro) {
     if (state.clone) return;
-    if (scrollY > 40) goTo("hero");
-    state.clone = true; state.warp = 1;
-    hero.classList.add("clone");
-    setTimeout(() => input.focus({ preventScroll: true }), 700);
-    // Clicking the face turns the voice on (unless the visitor switched sound off),
-    // and the clone introduces itself straight away, inside the click, so browsers allow the voice.
+    state.clone = true;
+    mind.classList.add("open");
+    mind.setAttribute("aria-hidden", "false");
+    document.body.classList.add("locked");
+    // clicking turns the voice on (unless the visitor switched it off themselves)
     if (!soundTouched && !state.sound) setSound(true);
-    if (silent !== true) say(window.INTRO.replace("{name}", P.name));
+    startMind(skipIntro === true);
   }
   function closeClone() {
     if (!state.clone) return;
     state.clone = false; state.busy++;
-    hero.classList.remove("clone");
+    mind.classList.remove("open");
+    mind.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("locked");
     stopVoice();
     state.talking = 0; setConvo(false);
+    stopMind();
     input.blur();
     setStatus("listening");
   }
-  $("#avatar").addEventListener("click", () => (state.clone ? closeClone() : openClone()));
-  // "Get in touch" opens the clone and asks how to reach you
+  $("#avatar").addEventListener("click", () => openClone());
+  // "Get in touch" opens the AI and asks how to reach you
   $("#touchBtn").addEventListener("click", () => {
     if (!soundTouched && !state.sound) setSound(true);
     if (!state.clone) openClone(true);
@@ -431,12 +431,13 @@
 
   addEventListener("keydown", (e) => {
     const typing = document.activeElement === input;
-    if (e.key === "Escape") closeClone();
-    if (e.code === "Space" && !typing && !e.target.closest("button,a,input") && scrollY < innerHeight * 0.5) {
-      e.preventDefault();
-      state.clone ? closeClone() : openClone();
+    if (e.key === "Escape") return closeClone();
+    if (!state.clone) {
+      if (e.code === "Space" && !e.target.closest("button,a,input")) { e.preventDefault(); openClone(); }
+      return;
     }
-    if (e.key === "/" && state.clone && !typing) { e.preventDefault(); input.focus(); }
+    if (phase === "intro" && !typing && ["ArrowDown", "ArrowRight", "PageDown", "Enter", " "].includes(e.key)) { e.preventDefault(); nextScene(); }
+    else if (e.key === "/" && !typing) { e.preventDefault(); input.focus(); }
   });
 
   // matching
@@ -508,7 +509,7 @@ Rules:
 - When asked about ${P.name}, use only the facts below. Never invent projects, jobs, clients, degrees, dates or numbers. If something isn't in the facts (for example his projects), say honestly that it isn't shared here yet and suggest emailing ${P.email}.
 - If the visitor wants to contact or hire ${P.name}, give the email ${P.email}.
 
-Facts about ${P.name} (JSON):
+${visitorName ? `The visitor's name is ${visitorName}; use it now and then, naturally.\n` : ""}Facts about ${P.name} (JSON):
 ${JSON.stringify(facts)}
 
 ${convo ? "Conversation so far:\n" + convo + "\n\n" : ""}Visitor: ${q}
@@ -519,6 +520,7 @@ Assistant:`;
     q = q.trim();
     if (!q) return;
     if (!state.clone) openClone(true);
+    if (phase === "intro") toChat();
     const run = ++state.busy;
     stopVoice();
     state.talking = 0;
@@ -561,7 +563,14 @@ Assistant:`;
     if (history.length > 6) history.shift();
     say(text, hit && hit.action, streamed);
   }
-  $("#askForm").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
+  $("#askForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = input.value.trim();
+    input.value = ""; askForm.classList.remove("has-text");
+    if (phase === "name") return setName(v);
+    if (phase === "intro") toChat();
+    if (v) { activeNode = -1; ask(v); }
+  });
 
   async function runAction(a) {
     await wait(900);
@@ -581,22 +590,405 @@ Assistant:`;
     setTimeout(() => goTo(a), 350);
   }
 
-  // tilt
-  const tiltBtn = $("#tiltBtn");
-  tiltBtn.classList.add("on");
-  tiltBtn.addEventListener("click", async () => {
-    state.tilt = !state.tilt;
-    tiltBtn.classList.toggle("on", state.tilt);
-    if (state.tilt && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {
-      try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
+  /* =========================================================
+     7b. THE MIND: full-screen space story, then a constellation
+     you can talk to. Scroll / swipe / tap moves the story on.
+  ========================================================= */
+  const mind = $("#mind"), mcv = $("#mindCv"), mctx = mcv.getContext("2d");
+  const askForm = $("#askForm");
+  const STORY = window.STORY.map((s) => s.replace("{name}", P.name));
+  const NODES = window.NODES;
+  let phase = "intro", scene = 0, sceneTimer = 0, mindRAF = 0, lastAdvance = 0, seenIntro = false;
+  let MW = 0, MH = 0, MDPR = 1, MS = 1, MCX = 0, MCY = 0;
+  let visitorName = "";
+  try { visitorName = localStorage.getItem("visitorName") || ""; } catch (_) {}
+  let hoverNode = -1, activeNode = -1, activeP = 0;
+  const mouse = { x: 0, y: 0 };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  // world layout: your name in the middle, topics around it, the visitor bottom-left
+  const ORIGIN = { x: 0, y: 0, z: 0 };
+  const nodeWorld = NODES.map((n, i) => {
+    const a = -Math.PI / 2 + (i / NODES.length) * Math.PI * 2 + 0.4;
+    const r = i % 2 ? 0.62 : 0.84;
+    return { x: Math.cos(a) * r * 1.3, y: Math.sin(a) * r * 0.74, z: ((i % 3) - 1) * 0.22, kind: i % 3 };
+  });
+  const YOU = { x: -1.2, y: 0.5, z: 0.1 };
+  const nodeScreen = nodeWorld.map(() => ({ x: -999, y: -999 }));
+
+  // what each story scene looks like
+  const SCENES = [
+    { zoom: 1.9, link: 0, wire: 0, label: 0, you: 0, youLine: 0, rays: 1 },
+    { zoom: 1.5, link: 0, wire: 0, label: 0, you: 0, youLine: 0, rays: 0.8 },
+    { zoom: 1.22, link: 1, wire: 0.5, label: 0, you: 0, youLine: 0, rays: 0.6 },
+    { zoom: 1.06, link: 1, wire: 1, label: 0, you: 0, youLine: 0, rays: 0.5 },
+    { zoom: 0.96, link: 1, wire: 1, label: 1, you: 0, youLine: 0, rays: 0.4 },
+    { zoom: 0.9, link: 1, wire: 1, label: 1, you: 1, youLine: 1, rays: 0.35 },
+  ];
+  const FINAL = SCENES[SCENES.length - 1];
+  const anim = { ...SCENES[0] }, goal = { ...SCENES[0] };
+
+  // sparks
+  const parts = Array.from({ length: 300 }, (_, i) => ({
+    i, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0,
+    s: Math.random() ** 3 * 1.8 + 0.45, b: 0.35 + Math.random() * 0.65,
+    tint: Math.random() < 0.08 ? (Math.random() < 0.5 ? 1 : 2) : 0,
+    ph: Math.random() * 6.28, u: Math.random(), v: Math.random(), w: Math.random(),
+    far: { x: rnd(-3.6, 3.6), y: rnd(-2.3, 2.3), z: rnd(-1, 4) },
+  }));
+  function scatter() { parts.forEach((p) => { p.x = p.far.x; p.y = p.far.y; p.z = p.far.z; }); }
+  scatter();
+
+  // a gentle arc between two points (f = 0..1)
+  function arc(a, b, f) {
+    const mx = (a.x + b.x) / 2 - (b.y - a.y) * 0.2, my = (a.y + b.y) / 2 + (b.x - a.x) * 0.2, mz = (a.z + b.z) / 2;
+    const g = 1 - f;
+    return { x: g * g * a.x + 2 * g * f * mx + f * f * b.x, y: g * g * a.y + 2 * g * f * my + f * f * b.y, z: g * g * a.z + 2 * g * f * mz + f * f * b.z };
+  }
+  function layout(sc) {
+    parts.forEach((p) => {
+      let t = p.far;
+      const i = p.i;
+      if (sc === 0) {
+        // dust everywhere, a few sparks gathering at the centre
+        if (i < 36) t = { x: (p.u - 0.5) * 0.45, y: (p.v - 0.5) * 0.45, z: (p.w - 0.5) * 0.45 };
+      } else if (sc === 1) {
+        // a loose ring of questions
+        const a = p.u * Math.PI * 2, r = 0.44 + (p.v - 0.5) * 0.14;
+        if (i < 210) t = { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.9, z: (p.w - 0.5) * 0.3 };
+      } else if (sc === 2) {
+        // sparks travelling out along the links
+        const c = arc(ORIGIN, nodeWorld[i % NODES.length], p.u);
+        if (i < 240) t = { x: c.x + (p.v - 0.5) * 0.04, y: c.y + (p.w - 0.5) * 0.04, z: c.z };
+      } else {
+        // a little cluster around every node
+        const k = i % (NODES.length + 1), n = k === 0 ? ORIGIN : nodeWorld[k - 1];
+        const rr = (k === 0 ? 0.17 : 0.11) * Math.cbrt(p.u), th = p.v * Math.PI * 2, ph = Math.acos(2 * p.w - 1);
+        if (i < 265) t = { x: n.x + rr * Math.sin(ph) * Math.cos(th), y: n.y + rr * Math.sin(ph) * Math.sin(th), z: n.z + rr * Math.cos(ph) };
+      }
+      p.tx = t.x; p.ty = t.y; p.tz = t.z;
+    });
+  }
+  function setScene(sc) {
+    layout(Math.min(sc, 3));
+    Object.assign(goal, SCENES[Math.min(sc, SCENES.length - 1)]);
+  }
+
+  // glow sprites
+  function sprite(r, g, b) {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, "rgba(255,255,255,1)");
+    gr.addColorStop(0.12, `rgba(${r},${g},${b},0.9)`);
+    gr.addColorStop(0.38, `rgba(${r},${g},${b},0.22)`);
+    gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  const SPR = [sprite(255, 255, 255), sprite(150, 185, 255), sprite(255, 195, 150)], BLUE = sprite(70, 110, 255);
+
+  // wireframe shapes at the nodes (octahedron, cube, icosahedron)
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const SHAPES = [
+    [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
+    [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].map((v) => v.map((c) => c * 0.62)),
+    [[0, 1, PHI], [0, -1, PHI], [0, 1, -PHI], [0, -1, -PHI], [1, PHI, 0], [-1, PHI, 0], [1, -PHI, 0], [-1, -PHI, 0], [PHI, 0, 1], [-PHI, 0, 1], [PHI, 0, -1], [-PHI, 0, -1]].map((v) => v.map((c) => c / 1.9)),
+  ].map((v) => {
+    const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    let min = Infinity;
+    v.forEach((a, i) => v.forEach((b, j) => { if (i < j) min = Math.min(min, d(a, b)); }));
+    const e = [];
+    v.forEach((a, i) => v.forEach((b, j) => { if (i < j && d(a, b) < min * 1.05) e.push([i, j]); }));
+    return { v, e };
+  });
+
+  // soft light rays, drawn once and blurred, then slowly turned each frame
+  const RAYS = document.createElement("canvas");
+  (() => {
+    RAYS.width = RAYS.height = 512;
+    const x = RAYS.getContext("2d"), c = 256;
+    const gr = x.createRadialGradient(c, c, 0, c, c, c);
+    gr.addColorStop(0, "rgba(255,255,255,0.11)"); gr.addColorStop(0.5, "rgba(255,255,255,0.03)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    x.filter = "blur(7px)";
+    x.fillStyle = gr;
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * 6.283 + Math.sin(i * 7.3) * 0.35, w = 0.035 + (i % 3) * 0.025;
+      x.beginPath(); x.moveTo(c, c);
+      x.lineTo(c + Math.cos(a - w) * c, c + Math.sin(a - w) * c);
+      x.lineTo(c + Math.cos(a + w) * c, c + Math.sin(a + w) * c);
+      x.closePath(); x.fill();
     }
-    look(state.mx, state.my);
-    toast(state.tilt ? "Head follows you" : "Head still");
+  })();
+
+  // background stars of the mind
+  let mbg = [];
+  function mindResize() {
+    MDPR = Math.min(devicePixelRatio || 1, 2);
+    MW = mind.clientWidth; MH = mind.clientHeight;
+    mcv.width = MW * MDPR; mcv.height = MH * MDPR;
+    MS = Math.min(MW * 0.36, MH * 0.4);
+    mbg = Array.from({ length: Math.round((MW * MH) / 2800) }, () => ({
+      x: Math.random(), y: Math.random(), r: Math.random() < 0.9 ? 1 : 1.8, a: 0.15 + Math.random() * 0.55,
+      d: Math.random(), ts: 0.5 + Math.random() * 2, ph: Math.random() * 6.28,
+    }));
+  }
+  addEventListener("resize", () => { if (state.clone) mindResize(); });
+
+  const cam = { rx: 0, ry: 0 };
+  function proj(x, y, z) {
+    const cy = Math.cos(cam.ry), sy = Math.sin(cam.ry), cx = Math.cos(cam.rx), sx = Math.sin(cam.rx);
+    const X = x * cy - z * sy; let Z = x * sy + z * cy;
+    const Y = y * cx - Z * sx; Z = y * sx + Z * cx;
+    const d = 2.6 / Math.max(0.3, 2.6 + Z), sc = MS * anim.zoom * d;
+    return { x: MCX + X * sc, y: MCY + Y * sc, s: d * anim.zoom, z: Z };
+  }
+  function dotted(g, a, b, prog, color, n, size) {
+    g.fillStyle = color;
+    const upto = Math.floor(n * prog);
+    for (let i = 0; i <= upto; i++) {
+      const q = arc(a, b, i / n), p = proj(q.x, q.y, q.z);
+      g.beginPath(); g.arc(p.x, p.y, size * Math.min(1.6, p.s), 0, 6.283); g.fill();
+    }
+  }
+
+  function mindFrame(now) {
+    mindRAF = requestAnimationFrame(mindFrame);
+    const t = now / 1000, g = mctx;
+    for (const k in anim) anim[k] += (goal[k] - anim[k]) * 0.03;
+    activeP += ((activeNode >= 0 ? 1 : 0) - activeP) * 0.05;
+    cam.ry = Math.sin(t * 0.07) * 0.22 + mouse.x * 0.2;
+    cam.rx = Math.sin(t * 0.05) * 0.05 + mouse.y * 0.1;
+    MCX = MW / 2; MCY = MH * (MW < 700 ? 0.36 : 0.37);
+
+    g.setTransform(MDPR, 0, 0, MDPR, 0, 0);
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+    g.fillStyle = "#000"; g.fillRect(0, 0, MW, MH);
+    g.globalCompositeOperation = "lighter";
+
+    // soft light rays from the centre
+    const R = Math.hypot(MW, MH) * 0.6;
+    g.save();
+    g.translate(MCX, MCY); g.rotate(t * 0.012);
+    g.globalAlpha = anim.rays;
+    g.drawImage(RAYS, -R, -R, R * 2, R * 2);
+    g.restore();
+
+    // far stars
+    g.fillStyle = "#fff";
+    for (const s of mbg) {
+      g.globalAlpha = s.a * (0.55 + 0.45 * Math.sin(t * s.ts + s.ph));
+      g.fillRect(s.x * MW - mouse.x * 10 * s.d, s.y * MH - mouse.y * 10 * s.d, s.r, s.r);
+    }
+    g.globalAlpha = 1;
+
+    // links from the centre to each topic
+    if (anim.link > 0.01) nodeWorld.forEach((n) => dotted(g, ORIGIN, n, anim.link, `rgba(255,255,255,${0.2 * anim.link})`, 34, 1.1));
+    // the visitor's blue path to the centre, and to the topic they picked
+    if (anim.youLine > 0.01) dotted(g, YOU, ORIGIN, anim.youLine, "rgba(95,135,255,0.9)", 30, 1.7);
+    if (activeNode >= 0 && activeP > 0.01) dotted(g, ORIGIN, nodeWorld[activeNode], activeP, "rgba(95,135,255,0.9)", 34, 1.7);
+
+    // sparks
+    for (const p of parts) {
+      p.x += (p.tx - p.x) * 0.022; p.y += (p.ty - p.y) * 0.022; p.z += (p.tz - p.z) * 0.022;
+      const q = proj(p.x + Math.sin(t * 0.6 + p.ph) * 0.006, p.y + Math.cos(t * 0.5 + p.ph) * 0.006, p.z);
+      if (q.z < -2.2 || q.x < -40 || q.x > MW + 40 || q.y < -40 || q.y > MH + 40) continue;
+      const size = p.s * 6.5 * q.s;
+      g.globalAlpha = Math.min(1, p.b * clamp(q.s, 0.25, 1.3) * (0.7 + 0.3 * Math.sin(t * 2 + p.ph)));
+      g.drawImage(SPR[p.tint], q.x - size, q.y - size, size * 2, size * 2);
+    }
+    g.globalAlpha = 1;
+
+    // topic nodes: a bright core with a slowly turning wireframe
+    nodeWorld.forEach((n, k) => {
+      const q = proj(n.x, n.y, n.z);
+      nodeScreen[k].x = q.x; nodeScreen[k].y = q.y;
+      if (anim.wire < 0.01) return;
+      const hot = k === hoverNode || k === activeNode;
+      const core = (hot ? 16 : 11) * q.s;
+      g.globalAlpha = anim.wire;
+      g.drawImage(SPR[0], q.x - core, q.y - core, core * 2, core * 2);
+      g.strokeStyle = `rgba(230,232,245,${(hot ? 0.75 : 0.42) * anim.wire})`;
+      g.lineWidth = 1;
+      if (n.kind === 2) {
+        for (let r = 0; r < 2; r++) {
+          g.beginPath();
+          g.ellipse(q.x, q.y, (16 + r * 9) * q.s, (16 + r * 9) * q.s * (0.45 + r * 0.5), t * 0.3 + r, 0, 6.283);
+          g.stroke();
+        }
+      } else {
+        const sh = SHAPES[n.kind === 0 ? 0 : (k % 2 ? 1 : 2)], sz = 0.075;
+        const ca = Math.cos(t * 0.4 + k), sa = Math.sin(t * 0.4 + k), cb = Math.cos(0.5 + k), sb = Math.sin(0.5 + k);
+        const pv = sh.v.map(([x, y, z]) => {
+          const X = x * ca - z * sa, Z = x * sa + z * ca, Y = y * cb - Z * sb, Z2 = y * sb + Z * cb;
+          return proj(n.x + X * sz, n.y + Y * sz, n.z + Z2 * sz);
+        });
+        g.beginPath();
+        sh.e.forEach(([a, b]) => { g.moveTo(pv[a].x, pv[a].y); g.lineTo(pv[b].x, pv[b].y); });
+        g.stroke();
+      }
+    });
+
+    // the centre: you (the owner)
+    const c = proj(0, 0, 0), cs = (14 + Math.sin(t * 1.6) * 1.5) * c.s * (0.6 + 0.4 * anim.zoom);
+    g.globalAlpha = 1;
+    g.drawImage(SPR[0], c.x - cs, c.y - cs, cs * 2, cs * 2);
+    if (anim.wire > 0.01) {
+      g.strokeStyle = `rgba(255,255,255,${0.22 * anim.wire})`;
+      g.beginPath(); g.ellipse(c.x, c.y, 34 * c.s, 34 * c.s, 0, 0, 6.283); g.stroke();
+      g.beginPath(); g.ellipse(c.x, c.y, 34 * c.s, 13 * c.s, t * 0.25, 0, 6.283); g.stroke();
+    }
+
+    // the visitor
+    let yq = null;
+    if (anim.you > 0.01) {
+      yq = proj(YOU.x, YOU.y, YOU.z);
+      const ys = (13 + Math.sin(t * 2.2) * 2) * yq.s;
+      g.globalAlpha = anim.you;
+      g.drawImage(BLUE, yq.x - ys * 1.6, yq.y - ys * 1.6, ys * 3.2, ys * 3.2);
+      g.drawImage(SPR[1], yq.x - ys * 0.6, yq.y - ys * 0.6, ys * 1.2, ys * 1.2);
+    }
+
+    // labels
+    g.globalCompositeOperation = "source-over";
+    if (anim.label > 0.01) {
+      g.textBaseline = "middle";
+      g.globalAlpha = anim.label;
+      g.font = "600 15px Inter, system-ui, sans-serif"; g.fillStyle = "#fff";
+      g.fillText(P.name, c.x + 22 * c.s, c.y);
+      g.font = "400 13px Inter, system-ui, sans-serif";
+      NODES.forEach((n, k) => {
+        const hot = k === hoverNode || k === activeNode;
+        g.fillStyle = hot ? "#fff" : "rgba(190,192,202,0.72)";
+        g.fillText(n.label, nodeScreen[k].x + 26, nodeScreen[k].y + 1);
+      });
+    }
+    if (yq) {
+      g.globalAlpha = anim.you;
+      g.font = "500 13px Inter, system-ui, sans-serif"; g.fillStyle = "#7f9cff"; g.textBaseline = "middle";
+      g.fillText(visitorName || "You", yq.x + 18, yq.y + 1);
+    }
+    g.globalAlpha = 1;
+
+    // vignette
+    const vg = g.createRadialGradient(MW / 2, MH / 2, Math.min(MW, MH) * 0.35, MW / 2, MH / 2, Math.max(MW, MH) * 0.75);
+    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.75)");
+    g.fillStyle = vg; g.fillRect(0, 0, MW, MH);
+  }
+
+  // ---- story flow: intro -> name -> chat ----
+  function dots() {
+    const intro = phase === "intro";
+    $("#mindDots").innerHTML = STORY.map((_, i) => `<i class="${!intro || i <= scene ? "on" : ""}"></i>`).join("") +
+      `<span></span>`;
+    $("#mindDots span").textContent = intro ? `${scene + 1} of ${STORY.length}` : `You're talking to ${P.name}'s AI`;
+  }
+  function setPhase(ph) { phase = ph; mind.dataset.phase = ph; dots(); }
+  function caption(text) {
+    state.busy++;
+    answerEl.classList.add("fade");
+    setTimeout(() => {
+      answerEl.classList.remove("long");
+      answerEl.textContent = text;
+      answerEl.classList.remove("fade");
+    }, 420);
+  }
+  function playScene(i) {
+    clearTimeout(sceneTimer);
+    scene = i;
+    setPhase("intro");
+    setScene(i);
+    qEcho.textContent = "";
+    caption(STORY[i]);
+    if (state.sound) speak(STORY[i]);
+    sceneTimer = setTimeout(() => nextScene(true), 4400);
+  }
+  function nextScene(auto) {
+    if (phase !== "intro") return;
+    const now = Date.now();
+    if (!auto && now - lastAdvance < 700) return;
+    lastAdvance = now;
+    if (scene < STORY.length - 1) playScene(scene + 1);
+    else endIntro();
+  }
+  function endIntro() {
+    clearTimeout(sceneTimer);
+    seenIntro = true;
+    setScene(SCENES.length - 1);
+    if (!visitorName) askName();
+    else toChat(`Welcome back, ${visitorName}. So, how can I help?`);
+  }
+  function askName() {
+    setPhase("name");
+    input.placeholder = "Your name";
+    say("Before we begin, what should I call you?");
+    setTimeout(() => input.focus({ preventScroll: true }), 600);
+  }
+  function setName(n) {
+    visitorName = (n || "").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 24) || "friend";
+    try { localStorage.setItem("visitorName", visitorName); } catch (_) {}
+    toChat(`Nice to meet you, ${visitorName}. I'm ${P.name}'s AI. Ask me anything: type it, or tap the mic and just talk.`);
+  }
+  function toChat(greeting) {
+    clearTimeout(sceneTimer);
+    setPhase("chat");
+    Object.assign(goal, FINAL);
+    input.placeholder = "Ask anything: skills, code, AI, hiring…";
+    if (greeting) say(greeting);
+  }
+  function startMind(skip) {
+    mindResize();
+    cancelAnimationFrame(mindRAF);
+    mindRAF = requestAnimationFrame(mindFrame);
+    qEcho.textContent = "";
+    if (skip || seenIntro) {
+      setScene(SCENES.length - 1);
+      if (!seenIntro) { Object.assign(anim, FINAL); parts.forEach((p) => { p.x = p.tx; p.y = p.ty; p.z = p.tz; }); }
+      seenIntro = true;
+      if (skip) { setPhase("chat"); input.placeholder = "Ask anything: skills, code, AI, hiring…"; answerEl.textContent = ""; }
+      else if (!visitorName) askName();
+      else toChat(`Welcome back, ${visitorName}. So, how can I help?`);
+    } else {
+      scatter();
+      Object.assign(anim, SCENES[0]);
+      playScene(0);
+    }
+  }
+  function stopMind() { clearTimeout(sceneTimer); cancelAnimationFrame(mindRAF); }
+  function pickNode(k) {
+    activeNode = k; activeP = 0;
+    if (phase !== "chat") toChat();
+    ask(NODES[k].q);
+  }
+
+  // scroll, swipe, tap and keys move the story on
+  mind.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    if (phase === "intro" && Math.abs(e.deltaY) > 6) nextScene();
+  }, { passive: false });
+  let touchY = null;
+  mind.addEventListener("touchstart", (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+  mind.addEventListener("touchend", (e) => {
+    if (touchY == null || phase !== "intro" || e.target.closest("button,input,form")) return;
+    const dy = touchY - e.changedTouches[0].clientY;
+    if (dy > 30) nextScene();
+    touchY = null;
+  }, { passive: true });
+  mcv.addEventListener("click", (e) => {
+    if (phase === "intro") return nextScene();
+    if (hoverNode >= 0) pickNode(hoverNode);
   });
-  addEventListener("deviceorientation", (e) => {
-    if (e.gamma == null) return;
-    look(clamp(e.gamma / 30, -1, 1), clamp((e.beta - 45) / 30, -1, 1));
+  mcv.addEventListener("pointermove", (e) => {
+    mouse.x = (e.clientX / MW - 0.5) * 2; mouse.y = (e.clientY / MH - 0.5) * 2;
+    hoverNode = -1;
+    if (anim.label > 0.5) nodeScreen.forEach((n, k) => { if (Math.hypot(e.clientX - n.x, e.clientY - n.y) < 30) hoverNode = k; });
+    mind.classList.toggle("hover-node", hoverNode >= 0);
   });
+  $("#skipBtn").addEventListener("click", endIntro);
+  $("#replayBtn").addEventListener("click", () => { stopVoice(); setConvo(false); activeNode = -1; scatter(); Object.assign(anim, SCENES[0]); playScene(0); });
+  $("#mindClose").addEventListener("click", () => closeClone());
+  $("#aroundBtn").addEventListener("click", () => ask("Give me a quick introduction: who are you and what do you do?"));
+  $("#mindVoice").addEventListener("click", () => { soundTouched = true; setSound(!state.sound); if (state.sound) speak("Voice is on."); });
+  input.addEventListener("input", () => askForm.classList.toggle("has-text", input.value.trim().length > 0));
 
   // MIC = voice conversation. Tap once: it listens, you speak, it understands and
   // answers out loud, then listens again. Tap again to stop.
@@ -612,7 +1004,7 @@ Assistant:`;
   }
   function setConvo(on) {
     convo = on;
-    micBtn.textContent = on ? "Stop" : "Mic";
+    micBtn.setAttribute("aria-label", on ? "Stop talking" : "Talk with your voice");
     micBtn.classList.toggle("on", on);
     if (!on) { clearTimeout(quietTimer); stopMic(); }
   }

@@ -24,16 +24,26 @@ window.PROFILE = {
   ],
 };
 
-/* Chips shown above the ask box */
-window.CHIPS = [
-  "/the short version",
-  "/his stack",
-  "/how he works",
-  "/him and AI",
-  "/explain React simply",
-  "/give me a coding tip",
-  "/hiring for a role?",
-  "/contact",
+/* The story shown (and spoken) when someone opens the AI.
+   One line per scene; scrolling, swiping or tapping moves to the next.
+   {name} becomes your name. */
+window.STORY = [
+  "Every idea starts as a single spark.",
+  "Then come the questions… and a lot of code.",
+  "Piece by piece, the sparks begin to connect.",
+  "Into things that people can actually use.",
+  "This is a map of how {name} thinks and builds.",
+  "And that bright blue one? That's you.",
+];
+
+/* Topics around your name in the constellation. Tapping one asks its question. */
+window.NODES = [
+  { label: "Skills", q: "What are your skills?" },
+  { label: "How I work", q: "How do you work on a project?" },
+  { label: "AI", q: "How do you use AI in your work?" },
+  { label: "Learning", q: "What are you learning right now?" },
+  { label: "Hire me", q: "Are you available for work?" },
+  { label: "Contact", q: "How can I contact you?" },
 ];
 
 /* What the clone says every time someone clicks the face. {name} becomes your name. */
