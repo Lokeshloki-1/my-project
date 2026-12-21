@@ -408,32 +408,57 @@
     o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.16);
   }
   const soundBtn = $("#soundBtn");
+  let soundTouched = false; // has the visitor chosen sound on/off themselves?
   function setSound(on) {
     state.sound = on;
     soundBtn.textContent = on ? "[ Sound on ]" : "[ Sound off ]";
     ambient(on);
     if (!on && "speechSynthesis" in window) speechSynthesis.cancel();
   }
-  soundBtn.addEventListener("click", () => setSound(!state.sound));
+  soundBtn.addEventListener("click", () => { soundTouched = true; setSound(!state.sound); });
 
+  // Always speak English: prefer natural US/UK English voices, then any English voice.
   let voice;
   function pickVoice() {
-    const vs = speechSynthesis.getVoices();
-    voice = vs.find((v) => /en-IN/i.test(v.lang)) || vs.find((v) => /en-(US|GB)/i.test(v.lang) && /male|daniel|google/i.test(v.name)) || vs.find((v) => /^en/i.test(v.lang));
+    const vs = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang) || v.lang === "en");
+    const prefer = [/google us english/i, /google uk english male/i, /samantha/i, /daniel/i, /alex/i, /aaron/i, /microsoft (guy|aria|jenny|david)/i];
+    voice = null;
+    for (const re of prefer) { voice = vs.find((v) => re.test(v.name)); if (voice) break; }
+    voice = voice || vs.find((v) => /en[-_]US/i.test(v.lang)) || vs.find((v) => /en[-_]GB/i.test(v.lang)) || vs.find((v) => /en[-_]IN/i.test(v.lang)) || vs[0] || null;
   }
-  if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  if ("speechSynthesis" in window) {
+    pickVoice();
+    speechSynthesis.addEventListener?.("voiceschanged", pickVoice);
+  }
 
+  // Speak text out loud in English. Long answers are split into sentences,
+  // because some browsers stop a single long utterance part way through.
   function speak(text) {
     if (!state.sound || !("speechSynthesis" in window)) return null;
     speechSynthesis.cancel();
+    if (!voice) pickVoice();
+    const parts = text.match(/[^.!?]+[.!?]*/g) || [text];
     return new Promise((res) => {
-      const u = new SpeechSynthesisUtterance(text);
-      if (voice) u.voice = voice;
-      u.rate = 1.02; u.pitch = 0.9;
-      u.onstart = () => { state.talking++; };
-      const end = () => { state.talking = Math.max(0, state.talking - 1); res(); };
-      u.onend = end; u.onerror = end;
-      speechSynthesis.speak(u);
+      let left = parts.length, started = false;
+      let done = false;
+      const finish = () => {
+        if (done) return; done = true; clearTimeout(guard);
+        if (started) state.talking = Math.max(0, state.talking - 1);
+        started = false; res();
+      };
+      // Safety net: if the browser never plays or never reports the end, don't hang.
+      const guard = setTimeout(finish, text.length * 85 + 4000);
+      parts.forEach((part, i) => {
+        const u = new SpeechSynthesisUtterance(part.trim());
+        u.lang = voice ? voice.lang : "en-US";
+        if (voice) u.voice = voice;
+        u.rate = 1; u.pitch = 1; u.volume = 1;
+        u.onstart = () => { if (!started) { started = true; state.talking++; } };
+        u.onend = () => { if (--left === 0) finish(); };
+        u.onerror = () => { left = 0; finish(); };
+        speechSynthesis.speak(u);
+      });
+      speechSynthesis.resume(); // wakes Chrome on Android if it was paused
     });
   }
 
@@ -459,10 +484,10 @@
     hero.classList.add("clone");
     blip(660); setTimeout(() => blip(990), 90);
     setTimeout(() => input.focus({ preventScroll: true }), 700);
-    if (!sessionStorage.greeted) {
-      sessionStorage.greeted = 1;
-      setTimeout(() => say(`Vanakkam. I'm ${P.name}'s clone. Ask me anything about the work.`), 900);
-    }
+    // Clicking the face turns the voice on (unless the visitor switched sound off),
+    // and the clone introduces itself straight away, inside the click, so browsers allow the voice.
+    if (!soundTouched && !state.sound) setSound(true);
+    say(window.INTRO.replace("{name}", P.name));
   }
   function closeClone() {
     if (!state.clone) return;

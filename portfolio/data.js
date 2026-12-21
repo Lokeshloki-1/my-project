@@ -123,9 +123,12 @@ window.KB = [
   { keys: ["where", "location", "live", "from", "india", "tamil"],
     answer: "I'm based in Tamil Nadu, India, and happy to work remotely with teams anywhere." },
   { keys: ["hi", "hello", "hey", "vanakkam", "yo"],
-    answer: "Vanakkam! I'm Lokesh's clone. Ask me about his work, his stack, or whether he's available." },
+    answer: "Hi there! I'm Lokesh's AI clone. Ask me about his work, his skills, or whether he's available." },
   { keys: ["thank", "nice", "cool", "awesome", "super"],
     answer: "Thank you! If you liked that, the real Lokesh is one email away." },
 ];
+
+/* What the clone says every time someone clicks the face. {name} becomes your name. */
+window.INTRO = "Hi, this is {name}'s AI clone. I'm a full-stack developer from Tamil Nadu, and I build business software like ERPs, payments and inventory systems. Ask me about my work, my skills, or how to hire me.";
 
 window.FALLBACK = "I don't have an answer for that one yet. Try asking about the work, the stack, how I work, or whether I'm available. Or just email the real me.";
