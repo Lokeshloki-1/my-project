@@ -24,8 +24,19 @@ window.PROFILE = {
   ],
 };
 
-/* The story shown (and spoken) when someone opens the AI.
-   One line per scene; scrolling, swiping or tapping moves to the next.
+/* Chips shown above the ask box */
+window.CHIPS = [
+  "/the short version",
+  "/his stack",
+  "/how he works",
+  "/him and AI",
+  "/explain React simply",
+  "/give me a coding tip",
+  "/hiring for a role?",
+  "/contact",
+];
+
+/* The story that plays as visitors scroll down the page. One line per scene.
    {name} becomes your name. */
 window.STORY = [
   "Every idea starts as a single spark.",
@@ -36,7 +47,7 @@ window.STORY = [
   "And that bright blue one? That's you.",
 ];
 
-/* Topics around your name in the constellation. Tapping one asks its question. */
+/* Stars around your name at the end of the story. Tapping one asks its question. */
 window.NODES = [
   { label: "Skills", q: "What are your skills?" },
   { label: "How I work", q: "How do you work on a project?" },
