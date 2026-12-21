@@ -66,29 +66,25 @@ window.PROFILE = {
 /* Chips shown above the ask box */
 window.CHIPS = [
   "/the short version",
-  "/take a tour",
-  "/show me the work",
+  "/my projects",
   "/how he works",
   "/his stack",
   "/him and AI",
   "/what's next",
   "/hiring for a role?",
+  "/contact",
 ];
 
 /* What the clone says every time someone clicks the face. {name} becomes your name. */
 window.INTRO = "Hi, this is {name}'s AI clone. I'm a full-stack developer from Tamil Nadu, and I build web apps with React, Node.js and Python. Ask me about my projects, my skills, or how to hire me.";
 
 /* Saved answers: used when real AI isn't available, and as extra facts for the AI.
-   `keys` are words to match, `action` (optional) scrolls the page after answering. */
+   `keys` are words to match. */
 window.KB = [
   { keys: ["short version", "who are you", "who is", "about you", "introduce", "yourself", "tell me about"],
     answer: "Short version: I'm Lokesh, a full-stack developer from Tamil Nadu. I build web apps end to end, from the database to the interface, mostly with React, Node.js and Python." },
-  { keys: ["tour", "walk me", "guide"],
-    answer: "Let's go. I'll take you through my projects, the lab, a bit about me, and how to reach me.",
-    action: "tour" },
   { keys: ["work", "projects", "portfolio", "show me", "built"],
-    answer: "I've built an e-commerce store, a task manager, a real-time chat app and a weather app. Taking you to the projects now.",
-    action: "work" },
+    answer: "I've built an e-commerce store, a task manager, a real-time chat app and a weather app." },
   { keys: ["how he works", "how do you work", "process", "approach", "workflow"],
     answer: "I start with what the user needs, sketch the screens, design the data, then build in small steps and test as I go. Simple code, clean interface." },
   { keys: ["stack", "tech", "skills", "languages", "tools", "framework"],
@@ -100,14 +96,11 @@ window.KB = [
   { keys: ["next", "future", "plan", "learning"],
     answer: "Next I want to build bigger products, go deeper into cloud and AI features, and join a team where I can grow fast." },
   { keys: ["hire", "hiring", "role", "job", "available", "freelance", "work with"],
-    answer: "Yes, I'm open to full-stack roles and freelance projects. Email is the fastest way. Taking you to the contact section.",
-    action: "contact" },
+    answer: `Yes, I'm open to full-stack roles and freelance projects. Email me at ${window.PROFILE.email} and I'll get back to you.` },
   { keys: ["contact", "email", "reach", "mail", "phone", "touch"],
-    answer: "Email is best. You'll find it with my GitHub in the contact section. Heading there now.",
-    action: "contact" },
+    answer: `The best way to reach me is email: ${window.PROFILE.email}. You can also find me on GitHub.` },
   { keys: ["lab", "experiment", "side project"],
-    answer: "The lab has smaller things: this AI clone, an expense tracker and a movie finder.",
-    action: "lab" },
+    answer: "On the side I've built this AI clone, an expense tracker and a movie finder." },
   { keys: ["resume", "cv"],
     answer: "The resume link is at the top right. Or just ask me here and I'll give you the highlights." },
   { keys: ["where", "location", "live", "from", "india", "tamil"],

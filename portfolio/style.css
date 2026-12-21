@@ -110,6 +110,7 @@ button { font: inherit; color: inherit; }
 }
 .links .u:hover { background-size: 0 1px; background-position: 100% 100%; }
 .cta {
+  border: 0; cursor: pointer;
   background: #f1f1f3; color: #000; padding: 17px 24px; display: flex; gap: 14px; align-items: center;
   font-family: var(--mono); font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase;
   transition: background 0.3s, gap 0.4s var(--ease);
@@ -435,3 +436,8 @@ body.ready .statement .w { opacity: 1; transform: none; filter: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* single-screen page: just the AI */
+html, body { height: 100%; }
+.main { min-height: 100svh; }
+.side__stack { border-bottom: 0; }

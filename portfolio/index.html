@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lokesh portfolio</title>
-  <meta name="claude:search" content="A dark, space-themed developer portfolio with stars, flowing light ribbons and a talking AI clone face. Visitors tap the face to ask questions about the work, stack and availability, and scroll through animated work, lab, about and contact sections. Similar to a personal site or interactive resume." />
+  <meta name="claude:search" content="A dark, space-themed developer portfolio page with stars, flowing light ribbons and a talking AI clone face. Visitors tap the face and talk or type to ask about projects, skills and availability, and the clone answers out loud. Similar to a personal site, voice assistant or interactive resume." />
   <meta name="description" content="Full-stack developer portfolio" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,7 +20,6 @@
     </div>
   </div>
 
-  <div class="progress" id="progress"></div>
 
   <!-- mobile bar -->
   <header class="mob">
@@ -43,12 +42,6 @@
       <span class="eyebrow">Built with</span>
       <div class="marquee"><div class="marquee__track" id="stack"></div></div>
     </div>
-    <nav class="nav" id="nav">
-      <a href="#work" data-sec="work"><span class="n">01</span><span class="s">/</span>Work</a>
-      <a href="#lab" data-sec="lab"><span class="n">02</span><span class="s">/</span>Lab</a>
-      <a href="#about" data-sec="about"><span class="n">03</span><span class="s">/</span>About</a>
-      <a href="#contact" data-sec="contact"><span class="n">04</span><span class="s">/</span>Contact</a>
-    </nav>
     <div class="side__foot"><span id="clock">--:--</span><span>Available for work</span></div>
   </aside>
 
@@ -61,8 +54,7 @@
         <button class="btn-text" id="soundBtn">[ Voice off ]</button>
         <div class="links">
           <a class="u" id="resumeLink" href="#" target="_blank" rel="noopener">Resume</a>
-          <a class="u" href="#work">Deck</a>
-          <a class="cta" href="#contact">Get in touch <span class="arr">&rarr;</span></a>
+          <button class="cta" id="touchBtn" type="button">Get in touch <span class="arr">&rarr;</span></button>
         </div>
       </div>
 
@@ -111,49 +103,8 @@
       </button>
       <span class="avatar__hint">Esc / send it back</span>
 
-      <div class="scroll-cue"><span></span>Scroll</div>
     </section>
 
-    <!-- WORK -->
-    <section class="sec" id="work">
-      <header class="sec__head">
-        <span class="eyebrow rv">01 / Work</span>
-        <h2 class="split">Selected work</h2>
-      </header>
-      <div class="work" id="workList"></div>
-    </section>
-
-    <!-- LAB -->
-    <section class="sec" id="lab">
-      <header class="sec__head">
-        <span class="eyebrow rv">02 / Lab</span>
-        <h2 class="split">Experiments &amp; small things</h2>
-      </header>
-      <div class="lab" id="labList"></div>
-    </section>
-
-    <!-- ABOUT -->
-    <section class="sec" id="about">
-      <header class="sec__head">
-        <span class="eyebrow rv">03 / About</span>
-      </header>
-      <p class="scrub" id="aboutText"></p>
-      <div class="stats" id="stats"></div>
-      <div class="tl" id="timeline"></div>
-    </section>
-
-    <!-- CONTACT -->
-    <section class="sec sec--contact" id="contact">
-      <span class="eyebrow rv">04 / Contact</span>
-      <h2 class="split big">Let's build something that works.</h2>
-      <a class="mail rv" id="mail" href="#"></a>
-      <div class="socials rv">
-        <a id="gh" href="#" target="_blank" rel="noopener">GitHub &nearr;</a>
-        <a id="li" href="#" target="_blank" rel="noopener">LinkedIn &nearr;</a>
-        <button class="btn-text" id="talkAgain">Or ask my clone &rarr;</button>
-      </div>
-      <footer class="foot"><span>&copy; <span id="yr"></span> <span data-name></span></span><span>Made with care, in space.</span></footer>
-    </section>
   </main>
 
   <div class="toast" id="toast"></div>

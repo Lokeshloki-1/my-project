@@ -19,11 +19,6 @@
   $$("[data-bio]").forEach((e) => (e.textContent = P.bio));
   $$("[data-loc]").forEach((e) => (e.textContent = P.location));
   $("#resumeLink").href = P.resume;
-  $("#mail").href = `mailto:${P.email}`;
-  $("#mail").textContent = P.email;
-  $("#gh").href = P.github;
-  $("#li").href = P.linkedin;
-  $("#yr").textContent = new Date().getFullYear();
   $(".clone-cta span").textContent = "A clone, not me. Ask it anything, it talks back.";
 
   $("#stack").innerHTML = [...P.stack, ...P.stack].map((s) => `<span>${s}</span>`).join("");
@@ -31,55 +26,6 @@
   // statement words fade in one by one
   $("#statement").innerHTML = P.statement
     .split(" ").map((w, i) => `<span class="w" style="--i:${i}">${w}</span>`).join(" ");
-
-  const palettes = [
-    ["#5b6cff", "#b06bff"], ["#22c55e", "#0ea5e9"], ["#f59e0b", "#ef4444"], ["#06b6d4", "#8b5cf6"],
-  ];
-  $("#workList").innerHTML = P.work.map((w, i) => {
-    const [c1, c2] = palettes[i % palettes.length];
-    const rows = [70, 45, 88, 60, 30, 76, 52]
-      .map((x, j) => `<span class="row${j === 2 ? " hl" : ""}" style="--w:${x}%;--i:${j}"></span>`).join("");
-    const tag = w.link ? "a" : "article";
-    const href = w.link ? ` href="${w.link}" target="_blank" rel="noopener"` : "";
-    return `<${tag} class="card rv" style="--d:${(i % 2) * 120}ms;--c1:${c1};--c2:${c2}"${href}>
-      <div class="card__vis">
-        <span class="card__no">${String(i + 1).padStart(2, "0")}</span>
-        <span class="card__kind">${w.kind}</span>
-        <div class="mock"><div class="bar"><i></i><i></i><i></i></div>${rows}</div>
-      </div>
-      <div class="card__meta">
-        <h3>${w.title}<small>${w.year}</small></h3>
-        <p>${w.desc}</p>
-        <div class="tags">${w.tags.map((t) => `<span>${t}</span>`).join("")}</div>
-      </div>
-      <span class="go">&rarr;</span>
-    </${tag}>`;
-  }).join("");
-
-  $("#labList").innerHTML = P.lab.map((l, i) => `
-    <div class="lab__item rv" style="--d:${i * 90}ms">
-      <span class="n">${String(i + 1).padStart(2, "0")}</span>
-      <h3>${l.title}</h3><p>${l.desc}</p><span class="arr">&rarr;</span>
-    </div>`).join("");
-
-  $("#aboutText").innerHTML = P.about.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ");
-
-  P.stats = P.stats || [
-    { n: P.work.length, label: "Projects shown here" },
-    { n: P.stack.length, label: "Tools I use" },
-    { n: P.lab.length, label: "Experiments" },
-  ];
-  $("#stats").innerHTML = P.stats.map((s, i) => `
-    <div class="stat rv" style="--d:${i * 120}ms"><b data-count="${s.n}" data-suffix="${s.suffix || ""}">0</b><span>${s.label}</span></div>`).join("");
-
-  $("#timeline").innerHTML = P.timeline.map((t) => `
-    <div class="tl__item rv"><b>${t.year}</b><p>${t.text}</p></div>`).join("");
-
-  // split headings into masked words
-  $$(".split").forEach((h) => {
-    h.innerHTML = h.textContent.split(" ")
-      .map((w, i) => `<span class="w"><span style="--i:${i}">${w}</span></span>`).join(" ");
-  });
 
   /* =========================================================
      2. THE FACE (original stylised SVG, used big and small)
@@ -310,53 +256,10 @@
     })(t1);
   }
 
-  const hero = $("#hero"), progress = $("#progress"), scrub = $$("#aboutText .w"), tl = $("#timeline");
-  const sections = ["work", "lab", "about", "contact"].map((id) => $("#" + id));
-  const navLinks = $$("#nav a");
-  const heroParts = [$(".topbar"), $(".hero__bottom"), $("#orb"), $(".avatar"), $(".chips")];
-
-  function onScroll() {
-    scrollY = window.scrollY;
-    const vh = innerHeight;
-    const max = document.documentElement.scrollHeight - vh;
-    progress.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
-
-    // hero parallax out
-    const hp = clamp(scrollY / vh);
-    heroParts.forEach((el, i) => {
-      el.style.translate = `0 ${-hp * (60 + i * 30)}px`;
-      el.style.opacity = 1 - hp * 1.3;
-    });
-
-    // about words light up
-    const r = $("#aboutText").getBoundingClientRect();
-    const p = clamp((vh * 0.85 - r.top) / (r.height + vh * 0.35));
-    const lit = Math.floor(p * scrub.length);
-    scrub.forEach((w, i) => w.classList.toggle("lit", i < lit));
-
-    // timeline line draws
-    const tr = tl.getBoundingClientRect();
-    tl.style.setProperty("--p", clamp((vh * 0.75 - tr.top) / tr.height).toFixed(3));
-
-    // active nav
-    let cur = null;
-    sections.forEach((s) => { if (s.getBoundingClientRect().top < vh * 0.45) cur = s.id; });
-    navLinks.forEach((a) => a.classList.toggle("active", a.dataset.sec === cur));
-  }
+  const hero = $("#hero");
+  function onScroll() { scrollY = window.scrollY; }
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
-
-  // 3D tilt on work cards
-  $$(".card").forEach((c) => {
-    c.addEventListener("pointermove", (e) => {
-      const b = c.getBoundingClientRect();
-      const x = (e.clientX - b.left) / b.width - 0.5, y = (e.clientY - b.top) / b.height - 0.5;
-      c.style.transform = `rotateY(${x * 8}deg) rotateX(${-y * 8}deg)`;
-      c.style.setProperty("--gx", (x + 0.5) * 100 + "%");
-      c.style.setProperty("--gy", (y + 0.5) * 100 + "%");
-    });
-    c.addEventListener("pointerleave", () => (c.style.transform = ""));
-  });
 
   // smooth nav
   $$('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => {
@@ -519,7 +422,12 @@
     setStatus("listening");
   }
   $("#avatar").addEventListener("click", () => (state.clone ? closeClone() : openClone()));
-  $("#talkAgain").addEventListener("click", () => openClone());
+  // "Get in touch" opens the clone and asks how to reach you
+  $("#touchBtn").addEventListener("click", () => {
+    if (!soundTouched && !state.sound) setSound(true);
+    if (!state.clone) openClone(true);
+    ask("How can I contact you?");
+  });
 
   addEventListener("keydown", (e) => {
     const typing = document.activeElement === input;
@@ -597,7 +505,7 @@ Rules:
 - Keep it short: 1 to 3 spoken sentences, under 60 words.
 - Plain sentences only: no markdown, lists, emoji, links or code.
 - Use only the facts below. Never invent jobs, clients, degrees, dates or numbers. If you don't know, say so honestly and suggest emailing ${P.email}.
-- If the visitor asks to see the work, a tour, or how to contact or hire, say you'll take them there.
+- If the visitor wants to contact or hire ${P.name}, give the email ${P.email} and mention the Get in touch button at the top.
 - General questions (not about ${P.name}) can get a short, friendly, helpful answer.
 
 Facts about ${P.name} (JSON):
