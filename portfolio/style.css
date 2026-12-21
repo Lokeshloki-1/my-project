@@ -535,3 +535,7 @@ html, body { height: 100%; }
 @keyframes micpulse { 0%,100% { box-shadow: 0 0 0 0 rgba(125,139,255,.5); } 50% { box-shadow: 0 0 0 8px rgba(125,139,255,0); } }
 @media (max-width: 700px) { .story__answer { max-height: 18vh; } }
 @keyframes blink { 50% { opacity: 0; } }
+/* turning the constellation */
+.story__stage canvas { cursor: grab; }
+.story__stage.dragging canvas { cursor: grabbing; }
+[data-scene="end"] canvas { touch-action: none; }

@@ -212,16 +212,49 @@
   }, { passive: false });
   stage.addEventListener("touchend", () => { pinch = null; }, { passive: true });
 
+  // ---- drag to turn the constellation round (mouse anywhere; touch at the end, where the page stops)
+  const rot = { x: 0, y: 0, vx: 0, vy: 0 };
+  let drag = null, dragged = false;
+  cv.addEventListener("pointerdown", (e) => {
+    if (pinch || (e.pointerType !== "mouse" && scene < END)) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    dragged = false;
+  });
+  addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (pinch) { drag = null; return; }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!dragged && Math.hypot(dx, dy) < 6) return;
+    if (!dragged) { dragged = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {} stage.classList.add("dragging"); }
+    drag.x = e.clientX; drag.y = e.clientY;
+    rot.vy = dx * 0.006; rot.vx = dy * 0.004;
+    rot.y += rot.vy; rot.x = clamp(rot.x + rot.vx, -1.1, 1.1);
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null; stage.classList.remove("dragging");
+  };
+  addEventListener("pointerup", endDrag);
+  addEventListener("pointercancel", endDrag);
+
   // ---- pointer: parallax + tapping a topic star asks about it
   let hoverNode = -1, activeNode = -1, activeP = 0;
   stage.addEventListener("pointermove", (e) => {
     const b = stage.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+    if (drag && dragged) return;
     mouse.x = (x / W - 0.5) * 2; mouse.y = (y / H - 0.5) * 2;
     hoverNode = -1;
     if (anim.wire > 0.5) nodeScreen.forEach((n, k) => { if (Math.hypot(x - n.x, y - n.y) < 30) hoverNode = k; });
     stage.classList.toggle("hover-node", hoverNode >= 0);
   });
-  cv.addEventListener("click", () => {
+  cv.addEventListener("click", (e) => {
+    if (dragged) { dragged = false; return; } // that was a turn, not a tap
+    if (e.pointerType && e.pointerType !== "mouse") {
+      // touch has no hover: find the star under the finger
+      const b = stage.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+      hoverNode = -1;
+      if (anim.wire > 0.5) nodeScreen.forEach((n, k) => { if (Math.hypot(x - n.x, y - n.y) < 34) hoverNode = k; });
+    }
     if (hoverNode < 0) return;
     activeNode = hoverNode; activeP = 0;
     window.__ai && window.__ai.ask(NODES[activeNode].q, "story");
@@ -255,8 +288,12 @@
     for (const k in anim) anim[k] += (goal[k] - anim[k]) * (k === "zoom" ? 0.08 : ease);
     userZoom += (userZoomGoal - userZoom) * 0.12;
     activeP += ((activeNode >= 0 ? 1 : 0) - activeP) * 0.05;
-    cam.ry = Math.sin(t * 0.07) * 0.22 + mouse.x * 0.2;
-    cam.rx = Math.sin(t * 0.05) * 0.05 + mouse.y * 0.1;
+    if (!drag) { // keep drifting a little after a flick, then settle
+      rot.vy *= 0.94; rot.vx *= 0.9;
+      rot.y += rot.vy; rot.x = clamp(rot.x + rot.vx, -1.1, 1.1);
+    }
+    cam.ry = Math.sin(t * 0.07) * 0.22 + mouse.x * 0.2 + rot.y;
+    cam.rx = Math.sin(t * 0.05) * 0.05 + mouse.y * 0.1 + rot.x;
     CX = W / 2; CY = H * (scene >= END ? (W < 700 ? 0.33 : 0.36) : 0.42);
 
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -345,6 +382,19 @@
     }
 
     g.globalCompositeOperation = "source-over";
+    // topic names on the shapes; they turn with the constellation
+    if (anim.label > 0.01) {
+      g.textAlign = "center"; g.textBaseline = "top";
+      g.font = "500 13px Inter, system-ui, sans-serif";
+      NODES.forEach((n, k) => {
+        const w = nodeWorld[k], q = proj(w.x, w.y, w.z), hot = k === hoverNode || k === activeNode;
+        const depth = clamp(0.55 + (q.s - 0.8) * 1.2, 0.35, 1); // nearer = brighter
+        g.globalAlpha = anim.label * (hot ? 1 : depth);
+        g.fillStyle = hot ? "#fff" : "rgba(214,216,228,0.85)";
+        g.fillText(n.label, q.x, q.y + 30 * Math.min(q.s, 2) + 4);
+      });
+      g.textAlign = "start";
+    }
     g.globalAlpha = 1;
 
     // vignette
