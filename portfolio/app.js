@@ -1,0 +1,632 @@
+(() => {
+  const P = window.PROFILE;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const state = {
+    clone: false, sound: false, tilt: true, talking: 0, speaking: false,
+    mx: 0, my: 0, warp: 0, busy: 0,
+  };
+
+  /* =========================================================
+     1. RENDER CONTENT
+  ========================================================= */
+  document.title = `${P.name}, ${P.role}`;
+  $$("[data-name]").forEach((e) => (e.textContent = P.name));
+  $$("[data-bio]").forEach((e) => (e.textContent = P.bio));
+  $$("[data-loc]").forEach((e) => (e.textContent = P.location));
+  $("#resumeLink").href = P.resume;
+  $("#mail").href = `mailto:${P.email}`;
+  $("#mail").textContent = P.email;
+  $("#gh").href = P.github;
+  $("#li").href = P.linkedin;
+  $("#yr").textContent = new Date().getFullYear();
+  $(".clone-cta span").textContent = "A clone, not me. It answers out loud.";
+
+  $("#stack").innerHTML = [...P.stack, ...P.stack].map((s) => `<span>${s}</span>`).join("");
+
+  // statement words fade in one by one
+  $("#statement").innerHTML = P.statement
+    .split(" ").map((w, i) => `<span class="w" style="--i:${i}">${w}</span>`).join(" ");
+
+  const palettes = [
+    ["#5b6cff", "#b06bff"], ["#22c55e", "#0ea5e9"], ["#f59e0b", "#ef4444"], ["#06b6d4", "#8b5cf6"],
+  ];
+  $("#workList").innerHTML = P.work.map((w, i) => {
+    const [c1, c2] = palettes[i % palettes.length];
+    const rows = [70, 45, 88, 60, 30, 76, 52]
+      .map((x, j) => `<span class="row${j === 2 ? " hl" : ""}" style="--w:${x}%;--i:${j}"></span>`).join("");
+    const tag = w.link ? "a" : "article";
+    const href = w.link ? ` href="${w.link}" target="_blank" rel="noopener"` : "";
+    return `<${tag} class="card rv" style="--d:${(i % 2) * 120}ms;--c1:${c1};--c2:${c2}"${href}>
+      <div class="card__vis">
+        <span class="card__no">${String(i + 1).padStart(2, "0")}</span>
+        <span class="card__kind">${w.kind}</span>
+        <div class="mock"><div class="bar"><i></i><i></i><i></i></div>${rows}</div>
+      </div>
+      <div class="card__meta">
+        <h3>${w.title}<small>${w.year}</small></h3>
+        <p>${w.desc}</p>
+        <div class="tags">${w.tags.map((t) => `<span>${t}</span>`).join("")}</div>
+      </div>
+      <span class="go">&rarr;</span>
+    </${tag}>`;
+  }).join("");
+
+  $("#labList").innerHTML = P.lab.map((l, i) => `
+    <div class="lab__item rv" style="--d:${i * 90}ms">
+      <span class="n">${String(i + 1).padStart(2, "0")}</span>
+      <h3>${l.title}</h3><p>${l.desc}</p><span class="arr">&rarr;</span>
+    </div>`).join("");
+
+  $("#aboutText").innerHTML = P.about.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ");
+
+  $("#stats").innerHTML = P.stats.map((s, i) => `
+    <div class="stat rv" style="--d:${i * 120}ms"><b data-count="${s.n}" data-suffix="${s.suffix || ""}">0</b><span>${s.label}</span></div>`).join("");
+
+  $("#timeline").innerHTML = P.timeline.map((t) => `
+    <div class="tl__item rv"><b>${t.year}</b><p>${t.text}</p></div>`).join("");
+
+  // split headings into masked words
+  $$(".split").forEach((h) => {
+    h.innerHTML = h.textContent.split(" ")
+      .map((w, i) => `<span class="w"><span style="--i:${i}">${w}</span></span>`).join(" ");
+  });
+
+  /* =========================================================
+     2. THE FACE (original stylised SVG, used big and small)
+  ========================================================= */
+  const HEAD = "M150 22 C 226 22 262 84 262 162 C 262 232 244 290 206 330 C 186 352 168 364 150 364 C 132 364 114 352 94 330 C 56 290 38 232 38 162 C 38 84 74 22 150 22 Z";
+  function faceSVG(id) {
+    return `<svg class="face" viewBox="0 0 300 380" aria-hidden="true">
+<defs>
+  <radialGradient id="sk${id}" cx="42%" cy="34%" r="78%">
+    <stop offset="0" stop-color="#3d3e46"/><stop offset=".5" stop-color="#15161b"/><stop offset="1" stop-color="#020203"/>
+  </radialGradient>
+  <linearGradient id="ed${id}" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#d6dcff"/>
+    <stop offset=".62" stop-color="#ffd3ee"/><stop offset=".8" stop-color="#b4f6ff"/><stop offset="1" stop-color="#ffffff"/>
+  </linearGradient>
+  <linearGradient id="sh${id}" x1="0" x2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+  </linearGradient>
+  <radialGradient id="ey${id}" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#5a5c66"/><stop offset="1" stop-color="#0a0a0d"/></radialGradient>
+  <filter id="gl${id}" x="-30%" y="-30%" width="160%" height="160%">
+    <feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <filter id="soft${id}"><feGaussianBlur stdDeviation="10"/></filter>
+  <clipPath id="cl${id}"><path d="${HEAD}"/></clipPath>
+</defs>
+<ellipse cx="150" cy="200" rx="150" ry="180" fill="#9aa4ff" opacity=".07" filter="url(#soft${id})"/>
+<path d="${HEAD}" fill="url(#sk${id})"/>
+<g clip-path="url(#cl${id})">
+  <ellipse cx="110" cy="120" rx="70" ry="50" fill="#fff" opacity=".05"/>
+  <path d="M62 210 C 74 266 98 306 124 330" stroke="#fff" stroke-opacity=".08" stroke-width="18" fill="none"/>
+  <path d="M238 210 C 226 266 202 306 176 330" stroke="#000" stroke-opacity=".35" stroke-width="22" fill="none"/>
+  <rect class="shine" x="0" y="-20" width="150" height="420" fill="url(#sh${id})"/>
+</g>
+<g fill="none" stroke="url(#ed${id})" stroke-linecap="round" stroke-linejoin="round" filter="url(#gl${id})">
+  <path d="${HEAD}" stroke-width="1.4" opacity=".55"/>
+  <path class="rim" d="M56 138 C 58 52 242 52 244 138" stroke-width="3.4"/>
+  <path d="M40 168 C 30 176 30 200 42 212" stroke-width="1.6" opacity=".7"/>
+  <path d="M260 168 C 270 176 270 200 258 212" stroke-width="1.6" opacity=".7"/>
+  <path d="M84 152 C 100 139 124 139 138 147" stroke-width="3"/>
+  <path d="M162 147 C 176 139 200 139 216 152" stroke-width="3"/>
+  <g class="eye">
+    <path d="M92 182 C 104 169 124 169 136 182 C 124 191 104 191 92 182 Z" fill="url(#ey${id})" stroke-width="1.8"/>
+  </g>
+  <g class="eye">
+    <path d="M164 182 C 176 169 196 169 208 182 C 196 191 176 191 164 182 Z" fill="url(#ey${id})" stroke-width="1.8"/>
+  </g>
+  <g class="pupils" stroke="none" fill="#fff">
+    <circle cx="116" cy="179" r="2.4"/><circle cx="186" cy="179" r="2.4"/>
+  </g>
+  <path d="M150 190 C 148 206 146 222 141 236" stroke-width="1.3" opacity=".55"/>
+  <path d="M133 246 C 138 236 144 240 150 252 C 156 240 162 236 167 246" stroke-width="2"/>
+  <path d="M127 238 C 122 246 126 254 134 254" stroke-width="1.6" opacity=".8"/>
+  <path d="M173 238 C 178 246 174 254 166 254" stroke-width="1.6" opacity=".8"/>
+  <ellipse class="mouth-in" cx="150" cy="289" rx="28" ry="10" fill="#000" stroke="none"/>
+  <path d="M116 287 C 130 276 142 278 150 283 C 158 278 170 276 184 287 C 168 292 132 292 116 287 Z" fill="#1b1c22" stroke-width="2"/>
+  <path class="lip-low" d="M118 290 C 132 309 168 309 182 290 C 168 296 132 296 118 290 Z" fill="#18191e" stroke-width="2"/>
+  <path d="M136 326 C 144 332 156 332 164 326" stroke-width="1.4" opacity=".6"/>
+</g>
+</svg>`;
+  }
+  $("#bigface").innerHTML = faceSVG("B");
+  $("#smallface").innerHTML = faceSVG("S");
+  const faces = $$(".face");
+
+  // blinking
+  (function blink() {
+    faces.forEach((f) => f.classList.add("blink"));
+    setTimeout(() => faces.forEach((f) => f.classList.remove("blink")), 130);
+    setTimeout(blink, 2200 + Math.random() * 3500);
+  })();
+
+  /* =========================================================
+     3. SPACE BACKGROUND (stars + nebula + light ribbons)
+  ========================================================= */
+  const cv = $("#space");
+  const ctx = cv.getContext("2d");
+  let W, H, DPR, stars = [], neb;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const n = Math.round((W * H) / 2600);
+    stars = Array.from({ length: n }, () => ({
+      x: Math.random() * W, y: Math.random() * H, z: Math.random() ** 2 * 0.9 + 0.1,
+      tw: Math.random() * Math.PI * 2, ts: 0.5 + Math.random() * 2,
+    }));
+    // nebula prerender
+    neb = document.createElement("canvas");
+    neb.width = W; neb.height = H;
+    const g = neb.getContext("2d");
+    const blobs = [
+      [0.55, 0.32, 0.55, "rgba(120,125,145,0.22)"],
+      [0.3, 0.2, 0.4, "rgba(90,95,120,0.18)"],
+      [0.85, 0.55, 0.35, "rgba(110,100,140,0.12)"],
+      [0.6, 0.7, 0.4, "rgba(70,80,110,0.12)"],
+    ];
+    blobs.forEach(([x, y, r, c]) => {
+      const rg = g.createRadialGradient(x * W, y * H, 0, x * W, y * H, r * Math.max(W, H));
+      rg.addColorStop(0, c); rg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    });
+  }
+  resize();
+  addEventListener("resize", resize);
+
+  const ribbons = [
+    { y: 0.68, amp: 0.07, f: 0.0042, s: 0.18, strands: 26, spread: 26, a: 0.05, ph: 0 },
+    { y: 0.12, amp: 0.05, f: 0.0035, s: -0.12, strands: 16, spread: 18, a: 0.035, ph: 2, tilt: 0.12 },
+  ];
+
+  function ribbonY(r, x, t, k) {
+    return (
+      r.y * H +
+      (r.tilt ? -(x / W) * H * r.tilt : 0) +
+      Math.sin(x * r.f + t * r.s + r.ph) * r.amp * H +
+      Math.sin(x * r.f * 2.3 - t * r.s * 1.7 + k * 0.08) * r.amp * H * 0.35 +
+      Math.sin(x * 0.0009 + t * 0.07) * H * 0.04
+    );
+  }
+
+  let t0 = performance.now(), scrollY = 0;
+  function frame(now) {
+    const t = (now - t0) / 1000;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+
+    const sp = clamp(scrollY / H, 0, 3);
+    ctx.globalAlpha = 1 - clamp(sp * 0.25, 0, 0.6);
+    ctx.drawImage(neb, -state.mx * 10, -state.my * 10 - sp * 40);
+    ctx.globalAlpha = 1;
+
+    // stars
+    state.warp *= 0.96;
+    const cx = W / 2, cy = H / 2;
+    for (const s of stars) {
+      if (state.warp > 0.01) {
+        s.x += (s.x - cx) * state.warp * 0.05 * s.z;
+        s.y += (s.y - cy) * state.warp * 0.05 * s.z;
+        if (s.x < 0 || s.x > W || s.y < 0 || s.y > H) {
+          s.x = cx + (Math.random() - 0.5) * W * 0.3; s.y = cy + (Math.random() - 0.5) * H * 0.3;
+        }
+      }
+      const px = s.x - state.mx * 30 * s.z;
+      let py = (s.y - state.my * 30 * s.z - scrollY * 0.25 * s.z) % H;
+      if (py < 0) py += H;
+      const tw = 0.55 + 0.45 * Math.sin(t * s.ts + s.tw);
+      ctx.globalAlpha = tw * (0.25 + s.z * 0.75);
+      if (state.warp > 0.05) {
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = s.z * 1.4;
+        ctx.beginPath(); ctx.moveTo(px, py);
+        ctx.lineTo(px - (px - cx) * state.warp * 0.25 * s.z, py - (py - cy) * state.warp * 0.25 * s.z);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#fff";
+        const r = s.z * 1.3;
+        ctx.fillRect(px, py, r, r);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // ribbons
+    ctx.globalCompositeOperation = "lighter";
+    const dim = state.clone ? 0.75 : 1;
+    for (const r of ribbons) {
+      const off = -scrollY * 0.35 * (r === ribbons[0] ? 1 : 0.5);
+      for (let k = 0; k < r.strands; k++) {
+        const d = (k / (r.strands - 1) - 0.5) * 2;
+        ctx.strokeStyle = `rgba(225,228,240,${r.a * dim * (1 - Math.abs(d) * 0.6)})`;
+        ctx.lineWidth = 1.2 + (1 - Math.abs(d)) * 2.5;
+        ctx.beginPath();
+        for (let x = -40; x <= W + 40; x += 10) {
+          const spread = r.spread * (0.55 + 0.45 * Math.sin(x * 0.005 + t * 0.3 + k * 0.05));
+          const y = ribbonY(r, x, t, k) + d * spread + off - state.my * 14;
+          x === -40 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
+
+    // mouth animation
+    let m = 0;
+    if (state.talking) {
+      m = 0.15 + 0.55 * Math.abs(Math.sin(t * 15)) * (0.5 + 0.5 * Math.sin(t * 4.3));
+    }
+    state.mouth = (state.mouth || 0) + (m - (state.mouth || 0)) * 0.35;
+    faces.forEach((f) => f.style.setProperty("--m", state.mouth.toFixed(3)));
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* =========================================================
+     4. POINTER: parallax + head tilt
+  ========================================================= */
+  const big = $("#bigface svg");
+  function look(nx, ny) {
+    state.mx = nx; state.my = ny;
+    if (!state.tilt) { nx = ny = 0; }
+    big.style.transform = `rotateY(${nx * 16}deg) rotateX(${-ny * 12}deg)`;
+    faces.forEach((f) => { f.style.setProperty("--px", nx * 4 + "px"); f.style.setProperty("--py", ny * 3 + "px"); });
+  }
+  addEventListener("pointermove", (e) => {
+    look((e.clientX / innerWidth - 0.5) * 2, (e.clientY / innerHeight - 0.5) * 2);
+  });
+
+  /* =========================================================
+     5. SCROLL ANIMATIONS
+  ========================================================= */
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add("in");
+      if (e.target.matches(".stat")) countUp($("b", e.target));
+      io.unobserve(e.target);
+    });
+  }, { threshold: 0.18, rootMargin: "0px 0px -8% 0px" });
+  $$(".rv, .split, .card").forEach((el) => io.observe(el));
+
+  function countUp(el) {
+    const to = +el.dataset.count, suf = el.dataset.suffix, t1 = performance.now();
+    (function step(n) {
+      const p = clamp((n - t1) / 1600);
+      el.textContent = Math.round(to * (1 - Math.pow(1 - p, 4))) + suf;
+      if (p < 1) requestAnimationFrame(step);
+    })(t1);
+  }
+
+  const hero = $("#hero"), progress = $("#progress"), scrub = $$("#aboutText .w"), tl = $("#timeline");
+  const sections = ["work", "lab", "about", "contact"].map((id) => $("#" + id));
+  const navLinks = $$("#nav a");
+  const heroParts = [$(".topbar"), $(".hero__bottom"), $("#orb"), $(".avatar"), $(".chips")];
+
+  function onScroll() {
+    scrollY = window.scrollY;
+    const vh = innerHeight;
+    const max = document.documentElement.scrollHeight - vh;
+    progress.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+
+    // hero parallax out
+    const hp = clamp(scrollY / vh);
+    heroParts.forEach((el, i) => {
+      el.style.translate = `0 ${-hp * (60 + i * 30)}px`;
+      el.style.opacity = 1 - hp * 1.3;
+    });
+
+    // about words light up
+    const r = $("#aboutText").getBoundingClientRect();
+    const p = clamp((vh * 0.85 - r.top) / (r.height + vh * 0.35));
+    const lit = Math.floor(p * scrub.length);
+    scrub.forEach((w, i) => w.classList.toggle("lit", i < lit));
+
+    // timeline line draws
+    const tr = tl.getBoundingClientRect();
+    tl.style.setProperty("--p", clamp((vh * 0.75 - tr.top) / tr.height).toFixed(3));
+
+    // active nav
+    let cur = null;
+    sections.forEach((s) => { if (s.getBoundingClientRect().top < vh * 0.45) cur = s.id; });
+    navLinks.forEach((a) => a.classList.toggle("active", a.dataset.sec === cur));
+  }
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  // 3D tilt on work cards
+  $$(".card").forEach((c) => {
+    c.addEventListener("pointermove", (e) => {
+      const b = c.getBoundingClientRect();
+      const x = (e.clientX - b.left) / b.width - 0.5, y = (e.clientY - b.top) / b.height - 0.5;
+      c.style.transform = `rotateY(${x * 8}deg) rotateX(${-y * 8}deg)`;
+      c.style.setProperty("--gx", (x + 0.5) * 100 + "%");
+      c.style.setProperty("--gy", (y + 0.5) * 100 + "%");
+    });
+    c.addEventListener("pointerleave", () => (c.style.transform = ""));
+  });
+
+  // smooth nav
+  $$('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => {
+    const id = a.getAttribute("href");
+    if (id.length < 2) return;
+    e.preventDefault();
+    goTo(id.slice(1));
+    $("#side").classList.remove("open");
+  }));
+  function goTo(id) {
+    const el = $("#" + id);
+    if (el) scrollTo({ top: el.offsetTop, behavior: reduce ? "auto" : "smooth" });
+  }
+
+  $("#menuBtn").addEventListener("click", (e) => { e.stopPropagation(); $("#side").classList.toggle("open"); });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#side") && !e.target.closest("#menuBtn")) $("#side").classList.remove("open");
+  });
+
+  // clock
+  const clock = $("#clock");
+  const tick = () => (clock.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " local");
+  tick(); setInterval(tick, 20000);
+
+  /* =========================================================
+     6. SOUND (ambient drone + voice)
+  ========================================================= */
+  let audio;
+  function ambient(on) {
+    try {
+      if (!audio) {
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const gain = ac.createGain(); gain.gain.value = 0;
+        const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 420;
+        [55, 82.6, 110.3].forEach((f, i) => {
+          const o = ac.createOscillator(); o.type = i === 2 ? "triangle" : "sine"; o.frequency.value = f;
+          const lfo = ac.createOscillator(), lg = ac.createGain();
+          lfo.frequency.value = 0.05 + i * 0.03; lg.gain.value = 0.6;
+          lfo.connect(lg).connect(o.frequency); lfo.start();
+          o.connect(lp); o.start();
+        });
+        lp.connect(gain).connect(ac.destination);
+        audio = { ac, gain };
+      }
+      audio.ac.resume();
+      audio.gain.gain.linearRampToValueAtTime(on ? 0.05 : 0, audio.ac.currentTime + 1.2);
+    } catch (_) { /* no audio */ }
+  }
+  function blip(f = 880) {
+    if (!state.sound || !audio) return;
+    const { ac } = audio, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = f; o.type = "sine";
+    g.gain.setValueAtTime(0.04, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.15);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.16);
+  }
+  const soundBtn = $("#soundBtn");
+  function setSound(on) {
+    state.sound = on;
+    soundBtn.textContent = on ? "[ Sound on ]" : "[ Sound off ]";
+    ambient(on);
+    if (!on && "speechSynthesis" in window) speechSynthesis.cancel();
+  }
+  soundBtn.addEventListener("click", () => setSound(!state.sound));
+
+  let voice;
+  function pickVoice() {
+    const vs = speechSynthesis.getVoices();
+    voice = vs.find((v) => /en-IN/i.test(v.lang)) || vs.find((v) => /en-(US|GB)/i.test(v.lang) && /male|daniel|google/i.test(v.name)) || vs.find((v) => /^en/i.test(v.lang));
+  }
+  if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+  function speak(text) {
+    if (!state.sound || !("speechSynthesis" in window)) return null;
+    speechSynthesis.cancel();
+    return new Promise((res) => {
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice;
+      u.rate = 1.02; u.pitch = 0.9;
+      u.onstart = () => { state.talking++; };
+      const end = () => { state.talking = Math.max(0, state.talking - 1); res(); };
+      u.onend = end; u.onerror = end;
+      speechSynthesis.speak(u);
+    });
+  }
+
+  /* =========================================================
+     7. THE CLONE: open / close / ask
+  ========================================================= */
+  const chipsEl = $("#chips"), input = $("#askInput"), answerEl = $("#answer"), qEcho = $("#qEcho");
+  const statusEl = $("#status"), statusText = $("#statusText");
+  chipsEl.innerHTML = window.CHIPS.map((c, i) => `<button class="chip" style="--i:${i}">${c}</button>`).join("");
+  $$(".chip", chipsEl).forEach((b) => b.addEventListener("click", () => ask(b.textContent.replace("/", ""))));
+
+  function setStatus(s) {
+    statusEl.dataset.s = s;
+    const words = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", hearing: "Hearing you" };
+    statusText.textContent = `${P.name}'s clone / ${words[s]}`;
+  }
+  setStatus("listening");
+
+  function openClone() {
+    if (state.clone) return;
+    if (scrollY > 40) goTo("hero");
+    state.clone = true; state.warp = 1;
+    hero.classList.add("clone");
+    blip(660); setTimeout(() => blip(990), 90);
+    setTimeout(() => input.focus({ preventScroll: true }), 700);
+    if (!sessionStorage.greeted) {
+      sessionStorage.greeted = 1;
+      setTimeout(() => say(`Vanakkam. I'm ${P.name}'s clone. Ask me anything about the work.`), 900);
+    }
+  }
+  function closeClone() {
+    if (!state.clone) return;
+    state.clone = false; state.busy++;
+    hero.classList.remove("clone");
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    state.talking = 0; stopMic();
+    input.blur(); blip(440);
+    setStatus("listening");
+  }
+  $("#avatar").addEventListener("click", () => (state.clone ? closeClone() : openClone()));
+  $("#talkAgain").addEventListener("click", openClone);
+
+  addEventListener("keydown", (e) => {
+    const typing = document.activeElement === input;
+    if (e.key === "Escape") closeClone();
+    if (e.code === "Space" && !typing && !e.target.closest("button,a,input") && scrollY < innerHeight * 0.5) {
+      e.preventDefault();
+      state.clone ? closeClone() : openClone();
+    }
+    if (e.key === "/" && state.clone && !typing) { e.preventDefault(); input.focus(); }
+  });
+
+  // matching
+  const norm = (s) => " " + s.toLowerCase().replace(/[^a-z0-9\s']/g, " ").replace(/\s+/g, " ").trim() + " ";
+  function match(q) {
+    const t = norm(q);
+    let best = null, score = 0;
+    for (const k of window.KB) {
+      let s = 0;
+      for (const key of k.keys) {
+        const short = key.length <= 3;
+        if (short ? t.includes(" " + key + " ") : t.includes(key)) s += key.split(" ").length * 2 + (short ? 0 : 1);
+      }
+      if (s > score) { score = s; best = k; }
+    }
+    return best || { answer: window.FALLBACK };
+  }
+
+  async function type(text, run) {
+    answerEl.classList.toggle("long", text.length > 48);
+    answerEl.textContent = "";
+    const caret = document.createElement("span"); caret.className = "caret";
+    answerEl.append(caret);
+    const node = document.createTextNode("");
+    answerEl.insertBefore(node, caret);
+    for (let i = 0; i < text.length; i++) {
+      if (run !== state.busy) return false;
+      node.data += text[i];
+      answerEl.scrollTop = answerEl.scrollHeight;
+      await wait(text[i] === "." || text[i] === "," ? 90 : 16);
+    }
+    setTimeout(() => caret.remove(), 1200);
+    return true;
+  }
+
+  async function say(text, action) {
+    const run = ++state.busy;
+    setStatus("speaking");
+    const voiceP = speak(text);
+    if (!voiceP) state.talking++;
+    const done = await type(text, run);
+    if (!voiceP) state.talking = Math.max(0, state.talking - 1);
+    else await voiceP;
+    if (run !== state.busy) return;
+    setStatus("listening");
+    if (done && action) runAction(action);
+  }
+
+  async function ask(q) {
+    q = q.trim();
+    if (!q) return;
+    if (!state.clone) openClone();
+    const run = ++state.busy;
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    state.talking = 0;
+    blip(1200);
+    qEcho.textContent = "> " + q;
+    input.value = "";
+    setStatus("thinking");
+    answerEl.classList.remove("long");
+    answerEl.innerHTML = '<span class="caret"></span>';
+    await wait(450 + Math.random() * 450);
+    if (run !== state.busy) return;
+    const hit = match(q);
+    say(hit.answer, hit.action);
+  }
+  $("#askForm").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
+
+  async function runAction(a) {
+    await wait(900);
+    if (!state.clone) return;
+    if (a === "tour") {
+      closeClone();
+      const run = state.busy;
+      for (const id of ["work", "lab", "about", "contact"]) {
+        await wait(id === "work" ? 500 : 3200);
+        if (run !== state.busy) return;
+        toast(`Tour / ${id}`);
+        goTo(id);
+      }
+      return;
+    }
+    closeClone();
+    setTimeout(() => goTo(a), 350);
+  }
+
+  // tilt
+  const tiltBtn = $("#tiltBtn");
+  tiltBtn.classList.add("on");
+  tiltBtn.addEventListener("click", async () => {
+    state.tilt = !state.tilt;
+    tiltBtn.classList.toggle("on", state.tilt);
+    if (state.tilt && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {
+      try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
+    }
+    look(state.mx, state.my);
+    toast(state.tilt ? "Head follows you" : "Head still");
+  });
+  addEventListener("deviceorientation", (e) => {
+    if (e.gamma == null) return;
+    look(clamp(e.gamma / 30, -1, 1), clamp((e.beta - 45) / 30, -1, 1));
+  });
+
+  // mic
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = $("#micBtn");
+  let rec;
+  function stopMic() { if (rec) { try { rec.stop(); } catch (_) {} } }
+  micBtn.addEventListener("click", () => {
+    if (!SR) return toast("Voice input isn't supported in this browser. Type instead.");
+    if (rec) return stopMic();
+    rec = new SR();
+    rec.lang = "en-IN"; rec.interimResults = true; rec.maxAlternatives = 1;
+    micBtn.classList.add("rec"); setStatus("hearing");
+    rec.onresult = (e) => {
+      const r = e.results[e.results.length - 1];
+      input.value = r[0].transcript;
+      if (r.isFinal) ask(input.value);
+    };
+    rec.onerror = () => toast("Couldn't hear that. Try again or type.");
+    rec.onend = () => { micBtn.classList.remove("rec"); rec = null; if (statusEl.dataset.s === "hearing") setStatus("listening"); };
+    rec.start();
+  });
+
+  // toast
+  let tt;
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(tt); tt = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  /* =========================================================
+     8. BOOT
+  ========================================================= */
+  const bootN = $("#bootN");
+  let n = 0;
+  const boot = setInterval(() => {
+    n = Math.min(100, n + Math.ceil(Math.random() * 9));
+    bootN.textContent = String(n).padStart(2, "0");
+    if (n >= 100) {
+      clearInterval(boot);
+      setTimeout(() => { $("#boot").classList.add("done"); document.body.classList.add("ready"); }, 200);
+    }
+  }, reduce ? 1 : 28);
+})();

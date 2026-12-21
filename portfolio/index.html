@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Portfolio</title>
+  <meta name="description" content="Full-stack developer portfolio" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- intro loader -->
+  <div id="boot" aria-hidden="true">
+    <div class="boot__inner">
+      <span class="eyebrow">Initialising</span>
+      <span class="boot__n" id="bootN">00</span>
+    </div>
+  </div>
+
+  <div class="progress" id="progress"></div>
+
+  <!-- mobile bar -->
+  <header class="mob">
+    <strong data-name></strong>
+    <button class="btn-text" id="menuBtn">[ Menu ]</button>
+  </header>
+
+  <!-- left sidebar -->
+  <aside class="side" id="side">
+    <div class="side__head">
+      <span class="eyebrow">Office of</span>
+      <h1 data-name></h1>
+      <p class="bio" data-bio></p>
+      <p class="loc">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+        <span data-loc></span>
+      </p>
+    </div>
+    <div class="side__stack">
+      <span class="eyebrow">Built with</span>
+      <div class="marquee"><div class="marquee__track" id="stack"></div></div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#work" data-sec="work"><span class="n">01</span><span class="s">/</span>Work</a>
+      <a href="#lab" data-sec="lab"><span class="n">02</span><span class="s">/</span>Lab</a>
+      <a href="#about" data-sec="about"><span class="n">03</span><span class="s">/</span>About</a>
+      <a href="#contact" data-sec="contact"><span class="n">04</span><span class="s">/</span>Contact</a>
+    </nav>
+    <div class="side__foot"><span id="clock">--:--</span><span>Available for work</span></div>
+  </aside>
+
+  <canvas id="space"></canvas>
+
+  <main class="main">
+    <!-- HERO -->
+    <section class="hero" id="hero">
+      <div class="topbar">
+        <button class="btn-text" id="soundBtn">[ Sound off ]</button>
+        <div class="links">
+          <a class="u" id="resumeLink" href="#" target="_blank" rel="noopener">Resume</a>
+          <a class="u" href="#work">Deck</a>
+          <a class="cta" href="#contact">Get in touch <span class="arr">&rarr;</span></a>
+        </div>
+      </div>
+
+      <div class="orb" id="orb"><i></i></div>
+
+      <!-- big face (clone mode) -->
+      <div class="bigface" id="bigface"></div>
+
+      <div class="chips" id="chips"></div>
+
+      <div class="hero__bottom">
+        <!-- idle -->
+        <div class="layer layer--idle">
+          <div class="statement">
+            <span class="eyebrow">Statement</span>
+            <p id="statement"></p>
+          </div>
+          <div class="clone-cta">
+            <strong>Talk to my clone</strong>
+            <span>A clone, not me. It answers out loud, in a voice.</span>
+            <small>[ Space ] or tap the face</small>
+          </div>
+        </div>
+        <!-- clone -->
+        <div class="layer layer--clone">
+          <div class="console">
+            <span class="status" id="status"><i></i><b id="statusText">Listening</b></span>
+            <p class="q" id="qEcho"></p>
+            <p class="answer" id="answer">Ask away.</p>
+          </div>
+          <form class="ask" id="askForm" autocomplete="off">
+            <span class="prompt">&gt;</span>
+            <input id="askInput" type="text" placeholder="type, or tap mic" aria-label="Ask the clone" />
+            <button type="button" class="pill" id="micBtn">Mic</button>
+            <button type="button" class="pill" id="tiltBtn">Tilt</button>
+          </form>
+        </div>
+      </div>
+
+      <button class="avatar" id="avatar" aria-label="Talk to my AI clone">
+        <span class="avatar__ring"></span>
+        <span class="avatar__face" id="smallface"></span>
+        <span class="avatar__x">
+          <svg width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </span>
+      </button>
+      <span class="avatar__hint">Esc / send it back</span>
+
+      <div class="scroll-cue"><span></span>Scroll</div>
+    </section>
+
+    <!-- WORK -->
+    <section class="sec" id="work">
+      <header class="sec__head">
+        <span class="eyebrow rv">01 / Work</span>
+        <h2 class="split">Selected work</h2>
+      </header>
+      <div class="work" id="workList"></div>
+    </section>
+
+    <!-- LAB -->
+    <section class="sec" id="lab">
+      <header class="sec__head">
+        <span class="eyebrow rv">02 / Lab</span>
+        <h2 class="split">Experiments &amp; small things</h2>
+      </header>
+      <div class="lab" id="labList"></div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="sec" id="about">
+      <header class="sec__head">
+        <span class="eyebrow rv">03 / About</span>
+      </header>
+      <p class="scrub" id="aboutText"></p>
+      <div class="stats" id="stats"></div>
+      <div class="tl" id="timeline"></div>
+    </section>
+
+    <!-- CONTACT -->
+    <section class="sec sec--contact" id="contact">
+      <span class="eyebrow rv">04 / Contact</span>
+      <h2 class="split big">Let's build something that works.</h2>
+      <a class="mail rv" id="mail" href="#"></a>
+      <div class="socials rv">
+        <a id="gh" href="#" target="_blank" rel="noopener">GitHub &nearr;</a>
+        <a id="li" href="#" target="_blank" rel="noopener">LinkedIn &nearr;</a>
+        <button class="btn-text" id="talkAgain">Or ask my clone &rarr;</button>
+      </div>
+      <footer class="foot"><span>&copy; <span id="yr"></span> <span data-name></span></span><span>Made with care, in space.</span></footer>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
