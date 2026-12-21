@@ -18,8 +18,6 @@
   const NODES = window.NODES;
   const END = STORY.length; // scene index of the final constellation
 
-  let visitorName = "";
-  try { visitorName = localStorage.getItem("visitorName") || ""; } catch (_) {}
 
   // ---- world: your name in the middle, topics around it, the visitor bottom-left
   const ORIGIN = { x: 0, y: 0, z: 0 };
@@ -178,7 +176,9 @@
     const z = goal.zoom;
     Object.assign(goal, SCENES[sc]);
     goal.zoom = z;
+    const wasEnd = stage.dataset.scene === "end";
     stage.dataset.scene = sc >= END ? "end" : String(sc);
+    if ((sc >= END) !== wasEnd && window.__ai) window.__ai.storyEnd(sc >= END);
     if (sc < END) {
       userZoomGoal = 1;
       capEl.classList.add("fade");
@@ -218,24 +218,25 @@
     const b = stage.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
     mouse.x = (x / W - 0.5) * 2; mouse.y = (y / H - 0.5) * 2;
     hoverNode = -1;
-    if (anim.label > 0.5) nodeScreen.forEach((n, k) => { if (Math.hypot(x - n.x, y - n.y) < 30) hoverNode = k; });
+    if (anim.wire > 0.5) nodeScreen.forEach((n, k) => { if (Math.hypot(x - n.x, y - n.y) < 30) hoverNode = k; });
     stage.classList.toggle("hover-node", hoverNode >= 0);
   });
   cv.addEventListener("click", () => {
     if (hoverNode < 0) return;
     activeNode = hoverNode; activeP = 0;
-    window.__ai && window.__ai.ask(NODES[activeNode].q);
+    window.__ai && window.__ai.ask(NODES[activeNode].q, "story");
   });
   $("#storyForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const q = $("#storyInput").value.trim();
     if (!q || !window.__ai) return;
     $("#storyInput").value = "";
-    window.__ai.ask(q); // scrolls up to the AI face and answers out loud
+    window.__ai.ask(q, "story"); // the AI answers right here, out loud
   });
 
   // ---- draw (only while the story is on screen)
-  let raf = 0, visible = false;
+  let raf = 0, visible = false, mouth = 0;
+  const faceEl = document.querySelector("#storyFace .face") || $("#storyFace");
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     if (visible && !raf) raf = requestAnimationFrame(frame);
@@ -245,6 +246,11 @@
     if (!visible) { raf = 0; window.__storyCover = false; return; }
     raf = requestAnimationFrame(frame);
     const t = now / 1000;
+    if (window.__storyCover && window.__ai) {
+      const m = window.__ai.talking() ? 0.15 + 0.55 * Math.abs(Math.sin(t * 15)) * (0.5 + 0.5 * Math.sin(t * 4.3)) : 0;
+      mouth += (m - mouth) * 0.35;
+      faceEl.style.setProperty("--m", mouth.toFixed(3));
+    }
     const ease = reduce ? 1 : 0.045;
     for (const k in anim) anim[k] += (goal[k] - anim[k]) * (k === "zoom" ? 0.08 : ease);
     userZoom += (userZoomGoal - userZoom) * 0.12;
@@ -338,25 +344,7 @@
       g.drawImage(SPR[1], yq.x - ys * 0.6, yq.y - ys * 0.6, ys * 1.2, ys * 1.2);
     }
 
-    // labels
     g.globalCompositeOperation = "source-over";
-    g.textBaseline = "middle";
-    if (anim.label > 0.01) {
-      g.globalAlpha = anim.label;
-      g.font = "600 15px Inter, system-ui, sans-serif"; g.fillStyle = "#fff";
-      g.fillText(P.name, c.x + 22 * Math.min(cqs, 1.5), c.y);
-      g.font = "400 13px Inter, system-ui, sans-serif";
-      NODES.forEach((n, k) => {
-        const hot = k === hoverNode || k === activeNode;
-        g.fillStyle = hot ? "#fff" : "rgba(190,192,202,0.72)";
-        g.fillText(n.label, nodeScreen[k].x + 26, nodeScreen[k].y + 1);
-      });
-    }
-    if (yq) {
-      g.globalAlpha = anim.you;
-      g.font = "500 13px Inter, system-ui, sans-serif"; g.fillStyle = "#7f9cff";
-      g.fillText(visitorName || "You", yq.x + 18, yq.y + 1);
-    }
     g.globalAlpha = 1;
 
     // vignette

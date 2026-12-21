@@ -516,3 +516,22 @@ html, body { height: 100%; }
   .story__zoom { right: 12px; }
   .story__zoom button { width: 40px; height: 40px; }
 }
+
+/* the AI talking at the bottom of the story */
+.story__face { width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 40%, #1a1b22, #050507); border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 0 30px rgba(125,139,255,.18); }
+.story__face svg { width: 44px; margin-top: 10px; }
+.story__q { margin: -6px 0 4px; font: 400 12px var(--mono); color: var(--dim); min-height: 0; }
+.story__q:empty { display: none; }
+.story__answer { margin: 0 auto 16px; max-width: 560px; max-height: 22vh; overflow-y: auto; scrollbar-width: none;
+  font: 400 clamp(15px, 1.6vw, 18px)/1.5 var(--sans); color: #d9dae3; text-shadow: 0 2px 16px #000; }
+.story__answer:empty { display: none; }
+.story__answer .caret { display: inline-block; width: 2px; height: 1em; background: #fff; vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+.story__ask .story__mic { background: transparent; color: var(--muted); border: 1px solid rgba(255,255,255,.16); }
+.story__ask .story__mic:hover { color: #fff; border-color: rgba(255,255,255,.4); }
+.story__ask .story__mic.on { background: rgba(125,139,255,.25); color: #fff; border-color: rgba(125,139,255,.7); }
+.story__ask .story__mic.rec { animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 0%,100% { box-shadow: 0 0 0 0 rgba(125,139,255,.5); } 50% { box-shadow: 0 0 0 8px rgba(125,139,255,0); } }
+@media (max-width: 700px) { .story__answer { max-height: 18vh; } }
+@keyframes blink { 50% { opacity: 0; } }

@@ -113,14 +113,20 @@
         <div class="story__dots" id="storyDots"></div>
         <p class="story__cap" id="storyCap"></p>
         <div class="story__end">
+          <div class="story__face face-wrap" id="storyFace" aria-hidden="true"></div>
           <h2 class="story__title">So tell me… how can I help?</h2>
+          <p class="story__q" id="storyQ"></p>
+          <p class="story__answer" id="storyAnswer" aria-live="polite"></p>
           <form class="story__ask" id="storyForm" autocomplete="off">
-            <input id="storyInput" type="text" placeholder="Ask anything: skills, code, AI, hiring…" aria-label="Ask the AI" />
+            <input id="storyInput" type="text" placeholder="Ask anything, or tap the mic and talk" aria-label="Ask the AI" />
+            <button type="button" class="story__mic" id="storyMic" aria-label="Talk to the AI">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
             <button type="submit" aria-label="Ask">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
             </button>
           </form>
-          <p class="story__note">Type a question, or tap a star</p>
+          <p class="story__note">Type, tap the mic and talk, or tap a star</p>
         </div>
         <div class="story__zoom" aria-label="Zoom">
           <button type="button" id="zoomIn" aria-label="Zoom in">+</button>

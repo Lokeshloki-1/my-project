@@ -88,6 +88,7 @@
   }
   $("#bigface").innerHTML = faceSVG("B");
   $("#smallface").innerHTML = faceSVG("S");
+  $("#storyFace").innerHTML = faceSVG("T");
   const faces = $$(".face");
 
   // blinking
@@ -359,7 +360,7 @@
 
   // Speak out loud. Resolves when finished. The face's mouth moves while it talks.
   // Tries Claude's voice first, then the browser's voice; if neither can play, says why.
-  async function speak(text) {
+  async function speak(text, quiet) {
     const my = ++speechSeq;
     state.talking++;
     try {
@@ -379,7 +380,7 @@
         }
       }
       const ok = await browserSpeak(text);
-      if (!ok && my === speechSeq) {
+      if (!ok && my === speechSeq && !quiet) {
         toast(why ? `Voice couldn't play (${why}). Check volume, then tap Voice on.` : "This browser can't speak. Check volume or try Chrome.");
       }
     } finally {
@@ -390,7 +391,13 @@
   /* =========================================================
      7. THE CLONE: open / close / ask
   ========================================================= */
-  const chipsEl = $("#chips"), input = $("#askInput"), answerEl = $("#answer"), qEcho = $("#qEcho");
+  const chipsEl = $("#chips"), input = $("#askInput");
+  // the AI can talk in two places: the hero clone, or at the bottom of the scroll story
+  const heroUI = { input, answer: $("#answer"), echo: $("#qEcho"), mic: $("#micBtn") };
+  const storyUI = { input: $("#storyInput"), answer: $("#storyAnswer"), echo: $("#storyQ"), mic: $("#storyMic") };
+  let ui = heroUI;
+  const live = () => (ui === storyUI ? storyOn : state.clone);
+  let storyOn = false;
   const statusEl = $("#status"), statusText = $("#statusText");
   chipsEl.innerHTML = window.CHIPS.map((c, i) => `<button class="chip" style="--i:${i}">${c}</button>`).join("");
   $$(".chip", chipsEl).forEach((b) => b.addEventListener("click", () => ask(b.textContent.replace("/", ""))));
@@ -406,6 +413,7 @@
     if (state.clone) return;
     if (scrollY > 40) goTo("hero");
     state.clone = true; state.warp = 1;
+    if (ui !== heroUI) { setConvo(false); ui = heroUI; }
     hero.classList.add("clone");
     setTimeout(() => input.focus({ preventScroll: true }), 700);
     // Clicking the face turns the voice on (unless the visitor switched sound off),
@@ -457,6 +465,7 @@
   }
 
   async function type(text, run, instant) {
+    const answerEl = ui.answer;
     answerEl.classList.toggle("long", text.length > 48);
     if (instant) { answerEl.textContent = text; return true; }
     answerEl.textContent = "";
@@ -474,10 +483,11 @@
     return true;
   }
 
-  async function say(text, action, instant) {
+  async function say(text, action, instant, voiceOnly) {
     const run = ++state.busy;
     setStatus("speaking");
-    const voiceP = state.sound ? speak(text) : null;
+    const voiceP = state.sound ? speak(text, voiceOnly) : null;
+    if (voiceOnly) { if (voiceP) await voiceP; if (run === state.busy) setStatus("listening"); return; }
     if (!voiceP) state.talking++;
     const done = await type(text, run, instant);
     if (!voiceP) state.talking = Math.max(0, state.talking - 1);
@@ -486,7 +496,7 @@
     setStatus("listening");
     // during a voice conversation, keep talking instead of scrolling the page away
     if (done && action && !convo) runAction(action);
-    else if (convo && state.clone) setTimeout(() => convo && !rec && !dictating && listen(), 350);
+    else if (convo && live()) setTimeout(() => convo && !rec && !dictating && listen(), 350);
   }
 
   // Real AI answers (Claude), grounded in data.js so it only says true things.
@@ -516,15 +526,20 @@ ${convo ? "Conversation so far:\n" + convo + "\n\n" : ""}Visitor: ${q}
 Assistant:`;
   }
 
-  async function ask(q) {
+  async function ask(q, where) {
     q = q.trim();
     if (!q) return;
-    if (!state.clone) openClone(true);
+    if (where === "story") {
+      if (ui !== storyUI) { setConvo(false); ui = storyUI; }
+      if (!soundTouched && !state.sound) setSound(true);
+    } else if (!state.clone) openClone(true);
+    else if (ui !== heroUI) { setConvo(false); ui = heroUI; }
+    const answerEl = ui.answer;
     const run = ++state.busy;
     stopVoice();
     state.talking = 0;
-    qEcho.textContent = "> " + q;
-    input.value = "";
+    ui.echo.textContent = "> " + q;
+    ui.input.value = "";
     setStatus("thinking");
     answerEl.classList.remove("long");
     answerEl.innerHTML = '<span class="caret"></span>';
@@ -564,7 +579,22 @@ Assistant:`;
   }
   $("#askForm").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
   // lets the scroll story (story.js) hand questions to the AI
-  window.__ai = { ask: (q) => ask(q) };
+  window.__ai = {
+    ask: (q, where) => ask(q, where),
+    talking: () => state.talking > 0,
+    // the story reached its end (or left it)
+    storyEnd(on) {
+      storyOn = on;
+      if (on) {
+        if (state.clone) closeClone();
+        if (ui !== storyUI) { setConvo(false); ui = storyUI; }
+        if (!soundTouched && !state.sound) setSound(true);
+        if (state.sound) say("So tell me, how can I help?", null, true, true);
+      } else if (ui === storyUI) {
+        state.busy++; setConvo(false); stopVoice(); state.talking = 0;
+      }
+    },
+  };
 
   async function runAction(a) {
     await wait(900);
@@ -605,25 +635,28 @@ Assistant:`;
   // answers out loud, then listens again. Tap again to stop.
   // Uses Claude dictation in the artifact, else the browser's speech recognition.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const micBtn = $("#micBtn");
+  const micBtns = [heroUI.mic, storyUI.mic];
   let rec = null, dictating = false, heard = "", convo = false, quietTimer, misses = 0;
 
   function micOn(on) {
-    micBtn.classList.toggle("rec", on);
+    micBtns.forEach((b) => b.classList.toggle("rec", on && b === ui.mic));
     if (on) setStatus("hearing");
     else if (statusEl.dataset.s === "hearing") setStatus("listening");
   }
   function setConvo(on) {
     convo = on;
-    micBtn.textContent = on ? "Stop" : "Mic";
-    micBtn.classList.toggle("on", on);
+    micBtns.forEach((b) => {
+      const me = on && b === ui.mic;
+      if (b === heroUI.mic) b.textContent = me ? "Stop" : "Mic";
+      b.classList.toggle("on", me);
+    });
     if (!on) { clearTimeout(quietTimer); stopMic(); }
   }
   function gotSpeech(q) {
     q = q.trim();
     if (!q) return noSpeech();
     misses = 0;
-    ask(q);
+    ask(q, ui === storyUI ? "story" : undefined);
   }
   function noSpeech() {
     if (!convo) return;
@@ -633,12 +666,12 @@ Assistant:`;
 
   function wireDictation(d) {
     d.onPartial(({ text }) => {
-      input.value = (heard + " " + text).trim();
+      ui.input.value = (heard + " " + text).trim();
       clearTimeout(quietTimer);
     });
     d.onFinal(({ text }) => {
       heard = (heard + " " + text).trim();
-      input.value = heard;
+      ui.input.value = heard;
       // you stopped talking for a moment: send it
       clearTimeout(quietTimer);
       quietTimer = setTimeout(() => dictating && d.stop().catch(() => {}), 1300);
@@ -647,12 +680,12 @@ Assistant:`;
       const was = dictating;
       dictating = st === "listening";
       micOn(dictating);
-      if (was && !dictating) { const q = heard; heard = ""; input.value = ""; gotSpeech(q); }
+      if (was && !dictating) { const q = heard; heard = ""; ui.input.value = ""; gotSpeech(q); }
     });
   }
 
   function listen() {
-    if (!state.clone) return setConvo(false);
+    if (!live()) return setConvo(false);
     state.busy++; // stop any answer still typing/speaking, so it can't overwrite "Hearing you"
     stopVoice();
     if (caps.dict) {
@@ -675,7 +708,7 @@ Assistant:`;
           if (e.results[i].isFinal) final += e.results[i][0].transcript + " ";
           else interim += e.results[i][0].transcript;
         }
-        input.value = (final + interim).trim();
+        ui.input.value = (final + interim).trim();
       };
       rec.onerror = (e) => {
         errored = true;
@@ -686,7 +719,7 @@ Assistant:`;
       };
       rec.onend = () => {
         micOn(false); rec = null;
-        input.value = "";
+        ui.input.value = "";
         if (!errored) gotSpeech(final);
       };
       rec.start();
@@ -701,13 +734,17 @@ Assistant:`;
     if (rec) { try { rec.abort(); } catch (_) {} rec = null; micOn(false); }
   }
 
-  micBtn.addEventListener("click", () => {
-    if (convo) return setConvo(false);
+  micBtns.forEach((b) => b.addEventListener("click", () => {
+    const want = b === storyUI.mic ? storyUI : heroUI;
+    if (convo && ui === want) return setConvo(false);
+    setConvo(false);
+    if (want === heroUI && !state.clone) openClone(true);
+    ui = want;
     if (!soundTouched && !state.sound) setSound(true);
     misses = 0;
     setConvo(true);
     listen(); // started straight from the tap, so the browser allows the mic
-  });
+  }));
 
   // toast
   let tt;
