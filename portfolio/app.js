@@ -24,7 +24,7 @@
   $("#gh").href = P.github;
   $("#li").href = P.linkedin;
   $("#yr").textContent = new Date().getFullYear();
-  $(".clone-cta span").textContent = "A clone, not me. It answers out loud.";
+  $(".clone-cta span").textContent = "A clone, not me. Ask it anything, it talks back.";
 
   $("#stack").innerHTML = [...P.stack, ...P.stack].map((s) => `<span>${s}</span>`).join("");
 
@@ -377,89 +377,83 @@
   tick(); setInterval(tick, 20000);
 
   /* =========================================================
-     6. SOUND (ambient drone + voice)
+     6. VOICE + AI
+     When this page runs as a Claude artifact it can use Claude's
+     natural voice (tts), real AI answers (sample) and voice input
+     (dictation). Hosted anywhere else, it falls back to the browser's
+     own voice and the answers written in data.js.
   ========================================================= */
-  let audio;
-  function ambient(on) {
-    try {
-      if (!audio) {
-        const ac = new (window.AudioContext || window.webkitAudioContext)();
-        const gain = ac.createGain(); gain.gain.value = 0;
-        const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 420;
-        [55, 82.6, 110.3].forEach((f, i) => {
-          const o = ac.createOscillator(); o.type = i === 2 ? "triangle" : "sine"; o.frequency.value = f;
-          const lfo = ac.createOscillator(), lg = ac.createGain();
-          lfo.frequency.value = 0.05 + i * 0.03; lg.gain.value = 0.6;
-          lfo.connect(lg).connect(o.frequency); lfo.start();
-          o.connect(lp); o.start();
-        });
-        lp.connect(gain).connect(ac.destination);
-        audio = { ac, gain };
-      }
-      audio.ac.resume();
-      audio.gain.gain.linearRampToValueAtTime(on ? 0.05 : 0, audio.ac.currentTime + 1.2);
-    } catch (_) { /* no audio */ }
+  const caps = { ai: null, tts: null, dict: null };
+  if (window.claude && typeof window.claude.use === "function") {
+    const use = (n) => window.claude.use(n).catch(() => null);
+    use("sample").then((x) => (caps.ai = x));
+    use("tts").then((x) => (caps.tts = x));
+    use("dictation").then((x) => { caps.dict = x; if (x) wireDictation(x); });
   }
-  function blip(f = 880) {
-    if (!state.sound || !audio) return;
-    const { ac } = audio, o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.value = f; o.type = "sine";
-    g.gain.setValueAtTime(0.04, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.15);
-    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.16);
-  }
+
   const soundBtn = $("#soundBtn");
-  let soundTouched = false; // has the visitor chosen sound on/off themselves?
+  let soundTouched = false; // has the visitor switched the voice on/off themselves?
   function setSound(on) {
     state.sound = on;
-    soundBtn.textContent = on ? "[ Sound on ]" : "[ Sound off ]";
-    ambient(on);
-    if (!on && "speechSynthesis" in window) speechSynthesis.cancel();
+    soundBtn.textContent = on ? "[ Voice on ]" : "[ Voice off ]";
+    if (!on) stopVoice();
   }
   soundBtn.addEventListener("click", () => { soundTouched = true; setSound(!state.sound); });
 
-  // Always speak English: prefer natural US/UK English voices, then any English voice.
+  function stopVoice() {
+    try { caps.tts && caps.tts.stop(); } catch (_) {}
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+  }
+
+  // Browser fallback voice: English only, best-sounding voice available.
   let voice;
   function pickVoice() {
     const vs = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang) || v.lang === "en");
-    const prefer = [/google us english/i, /google uk english male/i, /samantha/i, /daniel/i, /alex/i, /aaron/i, /microsoft (guy|aria|jenny|david)/i];
+    const prefer = [/natural/i, /neural/i, /google us english/i, /samantha/i, /daniel/i, /microsoft (guy|aria|jenny)/i];
     voice = null;
     for (const re of prefer) { voice = vs.find((v) => re.test(v.name)); if (voice) break; }
-    voice = voice || vs.find((v) => /en[-_]US/i.test(v.lang)) || vs.find((v) => /en[-_]GB/i.test(v.lang)) || vs.find((v) => /en[-_]IN/i.test(v.lang)) || vs[0] || null;
+    voice = voice || vs.find((v) => /en[-_]US/i.test(v.lang)) || vs.find((v) => /en[-_]GB/i.test(v.lang)) || vs[0] || null;
   }
-  if ("speechSynthesis" in window) {
-    pickVoice();
-    speechSynthesis.addEventListener?.("voiceschanged", pickVoice);
-  }
+  if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.addEventListener?.("voiceschanged", pickVoice); }
 
-  // Speak text out loud in English. Long answers are split into sentences,
-  // because some browsers stop a single long utterance part way through.
-  function speak(text) {
-    if (!state.sound || !("speechSynthesis" in window)) return null;
+  function browserSpeak(text) {
+    if (!("speechSynthesis" in window)) return Promise.resolve();
     speechSynthesis.cancel();
     if (!voice) pickVoice();
     const parts = text.match(/[^.!?]+[.!?]*/g) || [text];
     return new Promise((res) => {
-      let left = parts.length, started = false;
-      let done = false;
-      const finish = () => {
-        if (done) return; done = true; clearTimeout(guard);
-        if (started) state.talking = Math.max(0, state.talking - 1);
-        started = false; res();
-      };
-      // Safety net: if the browser never plays or never reports the end, don't hang.
-      const guard = setTimeout(finish, text.length * 85 + 4000);
-      parts.forEach((part, i) => {
+      let left = parts.length, done = false;
+      const finish = () => { if (!done) { done = true; clearTimeout(guard); res(); } };
+      const guard = setTimeout(finish, text.length * 85 + 4000); // never hang
+      parts.forEach((part) => {
         const u = new SpeechSynthesisUtterance(part.trim());
         u.lang = voice ? voice.lang : "en-US";
         if (voice) u.voice = voice;
-        u.rate = 1; u.pitch = 1; u.volume = 1;
-        u.onstart = () => { if (!started) { started = true; state.talking++; } };
         u.onend = () => { if (--left === 0) finish(); };
-        u.onerror = () => { left = 0; finish(); };
+        u.onerror = finish;
         speechSynthesis.speak(u);
       });
-      speechSynthesis.resume(); // wakes Chrome on Android if it was paused
     });
+  }
+
+  // Speak out loud. Resolves when finished. The face's mouth moves while it talks.
+  async function speak(text) {
+    state.talking++;
+    try {
+      if (caps.tts) {
+        try {
+          await caps.tts.speak(text.slice(0, 2000), { language: "en" });
+          return;
+        } catch (e) {
+          const code = e && e.code;
+          if (code === "not_granted") caps.tts = null;
+          else if (code !== "rate_limited" && code !== "busy") return; // stopped or replaced: stay quiet
+        }
+      }
+      await browserSpeak(text);
+    } finally {
+      state.talking = Math.max(0, state.talking - 1);
+    }
   }
 
   /* =========================================================
@@ -477,29 +471,28 @@
   }
   setStatus("listening");
 
-  function openClone() {
+  function openClone(silent) {
     if (state.clone) return;
     if (scrollY > 40) goTo("hero");
     state.clone = true; state.warp = 1;
     hero.classList.add("clone");
-    blip(660); setTimeout(() => blip(990), 90);
     setTimeout(() => input.focus({ preventScroll: true }), 700);
     // Clicking the face turns the voice on (unless the visitor switched sound off),
     // and the clone introduces itself straight away, inside the click, so browsers allow the voice.
     if (!soundTouched && !state.sound) setSound(true);
-    say(window.INTRO.replace("{name}", P.name));
+    if (silent !== true) say(window.INTRO.replace("{name}", P.name));
   }
   function closeClone() {
     if (!state.clone) return;
     state.clone = false; state.busy++;
     hero.classList.remove("clone");
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    stopVoice();
     state.talking = 0; stopMic();
-    input.blur(); blip(440);
+    input.blur();
     setStatus("listening");
   }
   $("#avatar").addEventListener("click", () => (state.clone ? closeClone() : openClone()));
-  $("#talkAgain").addEventListener("click", openClone);
+  $("#talkAgain").addEventListener("click", () => openClone());
 
   addEventListener("keydown", (e) => {
     const typing = document.activeElement === input;
@@ -524,11 +517,12 @@
       }
       if (s > score) { score = s; best = k; }
     }
-    return best || { answer: window.FALLBACK };
+    return best;
   }
 
-  async function type(text, run) {
+  async function type(text, run, instant) {
     answerEl.classList.toggle("long", text.length > 48);
+    if (instant) { answerEl.textContent = text; return true; }
     answerEl.textContent = "";
     const caret = document.createElement("span"); caret.className = "caret";
     answerEl.append(caret);
@@ -544,12 +538,12 @@
     return true;
   }
 
-  async function say(text, action) {
+  async function say(text, action, instant) {
     const run = ++state.busy;
     setStatus("speaking");
-    const voiceP = speak(text);
+    const voiceP = state.sound ? speak(text) : null;
     if (!voiceP) state.talking++;
-    const done = await type(text, run);
+    const done = await type(text, run, instant);
     if (!voiceP) state.talking = Math.max(0, state.talking - 1);
     else await voiceP;
     if (run !== state.busy) return;
@@ -557,23 +551,77 @@
     if (done && action) runAction(action);
   }
 
+  // Real AI answers (Claude), grounded in data.js so it only says true things.
+  const history = [];
+  function buildPrompt(q) {
+    const facts = {
+      name: P.name, role: P.role, location: P.location, bio: P.bio, statement: P.statement,
+      email: P.email, github: P.github, stack: P.stack, work: P.work, lab: P.lab, about: P.about,
+      timeline: P.timeline, notes: window.KB.map((k) => k.answer),
+    };
+    const convo = history.map(([u, a]) => `Visitor: ${u}\nClone: ${a}`).join("\n");
+    return `You are the AI clone of ${P.name}, talking out loud to a visitor on ${P.name}'s portfolio website.
+Talk like a real person in a relaxed voice conversation: warm, natural, confident, first person ("I", meaning ${P.name}).
+Rules:
+- Always reply in English.
+- Keep it short: 1 to 3 spoken sentences, under 60 words.
+- Plain sentences only: no markdown, lists, emoji, links or code.
+- Use only the facts below. Never invent jobs, clients, degrees, dates or numbers. If you don't know, say so honestly and suggest emailing ${P.email}.
+- If the visitor asks to see the work, a tour, or how to contact or hire, say you'll take them there.
+- General questions (not about ${P.name}) can get a short, friendly, helpful answer.
+
+Facts about ${P.name} (JSON):
+${JSON.stringify(facts)}
+
+${convo ? "Conversation so far:\n" + convo + "\n\n" : ""}Visitor: ${q}
+Clone:`;
+  }
+
   async function ask(q) {
     q = q.trim();
     if (!q) return;
-    if (!state.clone) openClone();
+    if (!state.clone) openClone(true);
     const run = ++state.busy;
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    stopVoice();
     state.talking = 0;
-    blip(1200);
     qEcho.textContent = "> " + q;
     input.value = "";
     setStatus("thinking");
     answerEl.classList.remove("long");
     answerEl.innerHTML = '<span class="caret"></span>';
-    await wait(450 + Math.random() * 450);
-    if (run !== state.busy) return;
     const hit = match(q);
-    say(hit.answer, hit.action);
+
+    let text = "", streamed = false;
+    if (caps.ai) {
+      try {
+        const res = await caps.ai(buildPrompt(q), {
+          modelTier: "default",
+          cache: false,
+          onText: ({ text: t }) => {
+            if (run !== state.busy || !t || /^thinking/i.test(t)) return;
+            streamed = true;
+            state.talking = 1;
+            setStatus("speaking");
+            answerEl.classList.toggle("long", t.length > 48);
+            answerEl.textContent = t;
+            answerEl.scrollTop = answerEl.scrollHeight;
+          },
+        });
+        text = (res && res.text ? res.text : "").trim();
+      } catch (e) {
+        if (e && e.code === "not_granted") caps.ai = null;
+        if (e && e.code === "rate_limited") toast("The AI is busy. Using my saved answers for now.");
+        text = "";
+      }
+      state.talking = 0;
+    } else {
+      await wait(450 + Math.random() * 450);
+    }
+    if (run !== state.busy) return;
+    if (!text) { text = hit ? hit.answer : window.FALLBACK; streamed = false; }
+    history.push([q, text]);
+    if (history.length > 6) history.shift();
+    say(text, hit && hit.action, streamed);
   }
   $("#askForm").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
 
@@ -612,24 +660,51 @@
     look(clamp(e.gamma / 30, -1, 1), clamp((e.beta - 45) / 30, -1, 1));
   });
 
-  // mic
+  // mic: Claude dictation in the artifact, browser speech recognition elsewhere
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const micBtn = $("#micBtn");
-  let rec;
-  function stopMic() { if (rec) { try { rec.stop(); } catch (_) {} } }
+  let rec, dictating = false, heard = "";
+  function micOn(on) {
+    micBtn.classList.toggle("rec", on);
+    if (on) setStatus("hearing");
+    else if (statusEl.dataset.s === "hearing") setStatus("listening");
+  }
+  function wireDictation(d) {
+    d.onPartial(({ text }) => { input.value = (heard + " " + text).trim(); });
+    d.onFinal(({ text }) => { heard = (heard + " " + text).trim(); input.value = heard; });
+    d.onState(({ state: st }) => {
+      dictating = st === "listening";
+      micOn(dictating);
+      if (!dictating && heard) { const q = heard; heard = ""; ask(q); }
+    });
+  }
+  function stopMic() {
+    if (caps.dict && dictating) { caps.dict.stop().catch(() => {}); }
+    if (rec) { try { rec.stop(); } catch (_) {} }
+  }
   micBtn.addEventListener("click", () => {
+    if (caps.dict) {
+      if (dictating) return stopMic();
+      stopVoice();
+      heard = "";
+      caps.dict.start().catch((e) => {
+        if (e && e.code === "not_granted") { caps.dict = null; toast("Mic not allowed. Type instead."); }
+      });
+      return;
+    }
     if (!SR) return toast("Voice input isn't supported in this browser. Type instead.");
     if (rec) return stopMic();
+    stopVoice();
     rec = new SR();
     rec.lang = "en-IN"; rec.interimResults = true; rec.maxAlternatives = 1;
-    micBtn.classList.add("rec"); setStatus("hearing");
+    micOn(true);
     rec.onresult = (e) => {
       const r = e.results[e.results.length - 1];
       input.value = r[0].transcript;
       if (r.isFinal) ask(input.value);
     };
     rec.onerror = () => toast("Couldn't hear that. Try again or type.");
-    rec.onend = () => { micBtn.classList.remove("rec"); rec = null; if (statusEl.dataset.s === "hearing") setStatus("listening"); };
+    rec.onend = () => { micOn(false); rec = null; };
     rec.start();
   });
 
