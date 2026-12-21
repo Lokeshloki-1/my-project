@@ -64,6 +64,11 @@
 
   $("#aboutText").innerHTML = P.about.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ");
 
+  P.stats = P.stats || [
+    { n: P.work.length, label: "Projects shown here" },
+    { n: P.stack.length, label: "Tools I use" },
+    { n: P.lab.length, label: "Experiments" },
+  ];
   $("#stats").innerHTML = P.stats.map((s, i) => `
     <div class="stat rv" style="--d:${i * 120}ms"><b data-count="${s.n}" data-suffix="${s.suffix || ""}">0</b><span>${s.label}</span></div>`).join("");
 
@@ -384,10 +389,14 @@
      own voice and the answers written in data.js.
   ========================================================= */
   const caps = { ai: null, tts: null, dict: null };
+  let ttsReady = null, ttsLastStart = 0, speechSeq = 0;
   if (window.claude && typeof window.claude.use === "function") {
     const use = (n) => window.claude.use(n).catch(() => null);
     use("sample").then((x) => (caps.ai = x));
-    use("tts").then((x) => (caps.tts = x));
+    ttsReady = use("tts").then((x) => {
+      caps.tts = x;
+      if (x && x.onState) x.onState(({ state: st }) => { if (st === "speaking") ttsLastStart = Date.now(); });
+    });
     use("dictation").then((x) => { caps.dict = x; if (x) wireDictation(x); });
   }
 
@@ -398,9 +407,14 @@
     soundBtn.textContent = on ? "[ Voice on ]" : "[ Voice off ]";
     if (!on) stopVoice();
   }
-  soundBtn.addEventListener("click", () => { soundTouched = true; setSound(!state.sound); });
+  soundBtn.addEventListener("click", () => {
+    soundTouched = true;
+    setSound(!state.sound);
+    if (state.sound) speak("Voice is on."); // instant check that the voice works
+  });
 
   function stopVoice() {
+    speechSeq++;
     try { caps.tts && caps.tts.stop(); } catch (_) {}
     if ("speechSynthesis" in window) speechSynthesis.cancel();
   }
@@ -417,19 +431,22 @@
   if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.addEventListener?.("voiceschanged", pickVoice); }
 
   function browserSpeak(text) {
-    if (!("speechSynthesis" in window)) return Promise.resolve();
+    if (!("speechSynthesis" in window)) return Promise.resolve(false);
     speechSynthesis.cancel();
     if (!voice) pickVoice();
-    const parts = text.match(/[^.!?]+[.!?]*/g) || [text];
+    const parts = text.split(/(?<=[.!?])\s+/).filter(Boolean); // sentence ends only, so "Node.js" stays whole
     return new Promise((res) => {
-      let left = parts.length, done = false;
-      const finish = () => { if (!done) { done = true; clearTimeout(guard); res(); } };
+      let left = parts.length, done = false, started = false;
+      const finish = () => { if (!done) { done = true; clearTimeout(guard); res(started); } };
+      // if nothing has started after 2.5s, the browser can't speak here
+      setTimeout(() => { if (!started) { speechSynthesis.cancel(); finish(); } }, 2500);
       const guard = setTimeout(finish, text.length * 85 + 4000); // never hang
       parts.forEach((part) => {
         const u = new SpeechSynthesisUtterance(part.trim());
         u.lang = voice ? voice.lang : "en-US";
         if (voice) u.voice = voice;
-        u.onend = () => { if (--left === 0) finish(); };
+        u.onstart = () => { started = true; };
+        u.onend = () => { started = true; if (--left === 0) finish(); };
         u.onerror = finish;
         speechSynthesis.speak(u);
       });
@@ -437,20 +454,30 @@
   }
 
   // Speak out loud. Resolves when finished. The face's mouth moves while it talks.
+  // Tries Claude's voice first, then the browser's voice; if neither can play, says why.
   async function speak(text) {
+    const my = ++speechSeq;
     state.talking++;
     try {
+      let why = "";
+      if (!caps.tts && ttsReady) await Promise.race([ttsReady, wait(2000)]);
+      if (my !== speechSeq) return;
       if (caps.tts) {
+        const t0 = Date.now();
         try {
           await caps.tts.speak(text.slice(0, 2000), { language: "en" });
           return;
         } catch (e) {
-          const code = e && e.code;
-          if (code === "not_granted") caps.tts = null;
-          else if (code !== "rate_limited" && code !== "busy") return; // stopped or replaced: stay quiet
+          why = (e && e.code) || "error";
+          if (why === "not_granted") caps.tts = null;
+          // it had started and was then stopped or replaced on purpose: stay quiet
+          if (my !== speechSeq || (ttsLastStart >= t0 && why !== "rate_limited")) return;
         }
       }
-      await browserSpeak(text);
+      const ok = await browserSpeak(text);
+      if (!ok && my === speechSeq) {
+        toast(why ? `Voice couldn't play (${why}). Check volume, then tap Voice on.` : "This browser can't speak. Check volume or try Chrome.");
+      }
     } finally {
       state.talking = Math.max(0, state.talking - 1);
     }

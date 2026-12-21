@@ -1,71 +1,65 @@
 /* ------------------------------------------------------------------
    EDIT THIS FILE to make the portfolio yours.
-   Everything on the page and every answer the AI clone gives comes
-   from here.
+   Everything on the page and everything the AI clone knows comes
+   from here. The projects below are SAMPLES: replace them with
+   your own real projects, links and details.
 ------------------------------------------------------------------- */
 window.PROFILE = {
   name: "Lokesh",
   role: "Full-Stack Developer",
   location: "Tamil Nadu, India",
-  bio: "Full-stack developer building business software: ERPs, payments, inventory and the systems that keep real companies running.",
-  statement: "I build software businesses run on: the data, the logic, and the interface. Built with AI, finished by hand.",
+  bio: "Full-stack developer who builds clean, fast web apps, from the database to the last pixel on screen.",
+  statement: "I build web apps people enjoy using: simple on the outside, solid on the inside. Built with AI, finished by hand.",
   email: "hello@example.com",           // <- your email
   resume: "#",                          // <- link to your resume PDF
-  deck: "#work",
   github: "https://github.com/Lokeshloki-1",
-  linkedin: "#",
-  stack: ["React", "Django", "PostgreSQL", "Docker", "Python", "JavaScript", "REST APIs", "Razorpay", "Vite", "Caddy"],
+  linkedin: "#",                        // <- your LinkedIn
+  stack: ["React", "JavaScript", "Node.js", "Python", "Django", "MongoDB", "PostgreSQL", "HTML & CSS", "Git", "Docker"],
 
+  // SAMPLE projects: replace with your own
   work: [
     {
-      title: "Hazpo ERP",
+      title: "ShopEase",
       year: "2026",
-      kind: "Product / Full-stack",
-      desc: "An ERP for companies, employees, customers, products, sales orders, invoices and DDP export shipments. Django REST + PostgreSQL behind a React 19 front end.",
-      tags: ["Django", "React", "PostgreSQL", "JWT"],
-      link: "https://github.com/Lokeshloki-1/my-project",
+      kind: "E-commerce",
+      desc: "An online store with product search, cart, wishlist and checkout. Responsive on every screen, with an admin page to add products and track orders.",
+      tags: ["React", "Node.js", "MongoDB"],
     },
     {
-      title: "UPI QR collections",
+      title: "TaskFlow",
       year: "2026",
-      kind: "Payments",
-      desc: "One click on an unpaid invoice shows a one-time UPI QR for the balance. When Razorpay confirms it, the payment and UTR are recorded and the invoice turns Paid.",
-      tags: ["Razorpay", "Webhooks", "UPI"],
+      kind: "Productivity",
+      desc: "A task manager with boards, drag-and-drop cards, due dates and reminders. Sign in and your tasks sync across devices.",
+      tags: ["React", "Firebase", "Drag & drop"],
     },
     {
-      title: "Stock & inventory",
-      year: "2026",
-      kind: "Systems",
-      desc: "Multi-warehouse stock with receive, issue, adjust and transfer. Orders take stock automatically, rows are locked, and Postgres refuses anything below zero.",
-      tags: ["Row locking", "Ledger", "Constraints"],
+      title: "ChatSpace",
+      year: "2025",
+      kind: "Real-time",
+      desc: "A real-time chat app with rooms, typing indicators, online status and image sharing.",
+      tags: ["Node.js", "Socket.io", "Express"],
     },
     {
-      title: "Production deploy",
-      year: "2026",
-      kind: "DevOps",
-      desc: "Docker images for API and front end, HTTPS through Caddy, scheduled database backups and a CI that runs the Django tests on PostgreSQL.",
-      tags: ["Docker", "Caddy", "CI"],
+      title: "WeatherNow",
+      year: "2025",
+      kind: "Web app",
+      desc: "A clean weather app with a 7-day forecast, city search and your current location, with backgrounds that change with the weather.",
+      tags: ["JavaScript", "Weather API", "CSS"],
     },
   ],
 
   lab: [
-    { title: "This site's AI clone", desc: "A face that answers questions about me, out loud, from a local knowledge base." },
-    { title: "Invoice PDF engine", desc: "GST tax invoices with HSN codes, Indian number format and amount in words." },
-    { title: "DDP landed-cost calculator", desc: "CIF, duty, import VAT and margin for every export shipment." },
+    { title: "This site's AI clone", desc: "A face that answers questions about me, out loud, with real AI." },
+    { title: "Expense tracker", desc: "Track daily spending with categories and a monthly chart." },
+    { title: "Movie finder", desc: "Search any movie and see ratings, cast and trailers." },
   ],
 
-  about: "I like the unglamorous parts of software: the invariant that stops stock going negative, the payment that records itself, the report that adds up. I design the database first, keep the server as the source of truth, and make the interface calm enough that people stop noticing it.",
-
-  stats: [
-    { n: 9, label: "ERP modules shipped" },
-    { n: 4, label: "Payment methods" },
-    { n: 100, suffix: "%", label: "Server-side totals" },
-  ],
+  about: "I like building things that just work. I start with what the user needs, keep the code simple and readable, and sweat the small details until the app feels calm and fast. I'm always learning, and I use AI to move faster without letting it think for me.",
 
   timeline: [
-    { year: "2026", text: "Hazpo ERP: inventory, invoices, UPI payments and production deploy." },
-    { year: "2025", text: "Full-stack projects with Django, React and PostgreSQL." },
-    { year: "Before", text: "Learning to build: Python, JavaScript, and a lot of curiosity." },
+    { year: "Now", text: "Building full-stack web apps with React, Node.js and Python." },
+    { year: "Earlier", text: "Learned JavaScript and React, then servers, databases and deployment." },
+    { year: "Start", text: "Got curious about how websites work, and started building my own." },
   ],
 };
 
@@ -81,54 +75,47 @@ window.CHIPS = [
   "/hiring for a role?",
 ];
 
-/* The clone's knowledge. `keys` are words or phrases to match,
-   `action` (optional) moves the page after answering. */
+/* What the clone says every time someone clicks the face. {name} becomes your name. */
+window.INTRO = "Hi, this is {name}'s AI clone. I'm a full-stack developer from Tamil Nadu, and I build web apps with React, Node.js and Python. Ask me about my projects, my skills, or how to hire me.";
+
+/* Saved answers: used when real AI isn't available, and as extra facts for the AI.
+   `keys` are words to match, `action` (optional) scrolls the page after answering. */
 window.KB = [
   { keys: ["short version", "who are you", "who is", "about you", "introduce", "yourself", "tell me about"],
-    answer: "Short version: I'm Lokesh, a full-stack developer from Tamil Nadu. I build business software end to end, from the PostgreSQL schema to the React screens. My main project is Hazpo ERP." },
+    answer: "Short version: I'm Lokesh, a full-stack developer from Tamil Nadu. I build web apps end to end, from the database to the interface, mostly with React, Node.js and Python." },
   { keys: ["tour", "walk me", "guide"],
-    answer: "Let's go. I'll take you through the work, the lab, a bit about me, and how to reach me. Sit back.",
+    answer: "Let's go. I'll take you through my projects, the lab, a bit about me, and how to reach me.",
     action: "tour" },
-  { keys: ["work", "projects", "portfolio", "show me", "case stud", "built"],
-    answer: "The main piece is Hazpo ERP: sales orders, invoices with PDF export, UPI QR payments through Razorpay, multi-warehouse inventory and DDP export costing. Scrolling you there now.",
+  { keys: ["work", "projects", "portfolio", "show me", "built"],
+    answer: "I've built an e-commerce store, a task manager, a real-time chat app and a weather app. Taking you to the projects now.",
     action: "work" },
-  { keys: ["erp", "hazpo"],
-    answer: "Hazpo ERP runs companies, employees, customers, products, orders, stock, invoices and export shipments. Django REST Framework and PostgreSQL on the back, React 19 and Vite on the front, JWT for login.",
-    action: "work" },
-  { keys: ["payment", "razorpay", "upi", "qr"],
-    answer: "On any unpaid invoice you can click Collect by UPI QR. The customer scans it with any UPI app, Razorpay confirms it, and the payment is recorded with its UTR automatically." },
-  { keys: ["inventory", "stock", "warehouse"],
-    answer: "Stock lives per product per warehouse. Every change is a permanent movement record, rows are locked while stock changes, and PostgreSQL itself refuses negative stock, so two people can't sell the last item." },
   { keys: ["how he works", "how do you work", "process", "approach", "workflow"],
-    answer: "Database first. I decide what must always be true, enforce it in the schema, keep the server as the source of truth for money, then build the interface on top. Small commits, tests on real PostgreSQL." },
+    answer: "I start with what the user needs, sketch the screens, design the data, then build in small steps and test as I go. Simple code, clean interface." },
   { keys: ["stack", "tech", "skills", "languages", "tools", "framework"],
-    answer: "Python and Django REST Framework, PostgreSQL, React with Vite, Docker, Caddy for HTTPS, and Razorpay for payments. Comfortable across the whole path from database to deploy." },
+    answer: "React and JavaScript on the front end, Node.js, Python and Django on the back end, MongoDB and PostgreSQL for data, plus Git and Docker." },
   { keys: ["ai", "claude", "gpt", "artificial"],
-    answer: "I use AI as a fast pair programmer: drafting, exploring, reviewing. But I read every line and finish it by hand. This clone you're talking to is part of that experiment." },
-  { keys: ["why", "design", "motivat", "passion"],
-    answer: "Because good software disappears. When the invoice is right and the stock adds up, people stop thinking about the tool and get on with their work. That's the goal." },
+    answer: "I use AI as a fast pair programmer for drafting and reviewing, but I read every line and finish it by hand. This clone is one of my AI experiments." },
+  { keys: ["why", "motivat", "passion"],
+    answer: "Because good software makes people's day easier. I love turning an idea into something real that people can actually use." },
   { keys: ["next", "future", "plan", "learning"],
-    answer: "Next: deeper reports and dashboards in the ERP, more payment flows, and bringing AI assistants into business tools in ways that are actually useful." },
+    answer: "Next I want to build bigger products, go deeper into cloud and AI features, and join a team where I can grow fast." },
   { keys: ["hire", "hiring", "role", "job", "available", "freelance", "work with"],
-    answer: "Yes, I'm open to full-stack roles and freelance builds. The fastest way is email. I'm taking you to the contact section.",
+    answer: "Yes, I'm open to full-stack roles and freelance projects. Email is the fastest way. Taking you to the contact section.",
     action: "contact" },
   { keys: ["contact", "email", "reach", "mail", "phone", "touch"],
-    answer: "Email is best. You'll find it, along with GitHub, in the contact section. Heading there now.",
+    answer: "Email is best. You'll find it with my GitHub in the contact section. Heading there now.",
     action: "contact" },
   { keys: ["lab", "experiment", "side project"],
-    answer: "The lab has smaller pieces: this AI clone, the GST invoice PDF engine, and a DDP landed-cost calculator.",
+    answer: "The lab has smaller things: this AI clone, an expense tracker and a movie finder.",
     action: "lab" },
   { keys: ["resume", "cv"],
-    answer: "The resume link is at the top right. Or ask me anything here and I'll give you the highlights." },
+    answer: "The resume link is at the top right. Or just ask me here and I'll give you the highlights." },
   { keys: ["where", "location", "live", "from", "india", "tamil"],
     answer: "I'm based in Tamil Nadu, India, and happy to work remotely with teams anywhere." },
   { keys: ["hi", "hello", "hey", "vanakkam", "yo"],
-    answer: "Hi there! I'm Lokesh's AI clone. Ask me about his work, his skills, or whether he's available." },
+    answer: "Hi there! I'm Lokesh's AI clone. Ask me about his projects, his skills, or whether he's available." },
   { keys: ["thank", "nice", "cool", "awesome", "super"],
     answer: "Thank you! If you liked that, the real Lokesh is one email away." },
 ];
 
-/* What the clone says every time someone clicks the face. {name} becomes your name. */
-window.INTRO = "Hi, this is {name}'s AI clone. I'm a full-stack developer from Tamil Nadu, and I build business software like ERPs, payments and inventory systems. Ask me about my work, my skills, or how to hire me.";
-
-window.FALLBACK = "I don't have an answer for that one yet. Try asking about the work, the stack, how I work, or whether I'm available. Or just email the real me.";
+window.FALLBACK = "I don't have an answer for that one yet. Try asking about my projects, my skills, how I work, or whether I'm available. Or just email the real me.";
