@@ -742,6 +742,7 @@ Clone:`;
 
   function listen() {
     if (!state.clone) return setConvo(false);
+    state.busy++; // stop any answer still typing/speaking, so it can't overwrite "Hearing you"
     stopVoice();
     if (caps.dict) {
       heard = "";
