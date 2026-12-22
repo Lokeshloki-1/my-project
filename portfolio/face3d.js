@@ -156,7 +156,10 @@ void main(){
     float fade = smoothstep(CUT + .05, CUT - .01, v.y);            // stays above the clone's text panel
     const float h = .005;
     vec2 hx = vec2(h/ASP, 0.), hy = vec2(0., h);
-    float dl = liquid(v - hx), dr = liquid(v + hx), du = liquid(v - hy), dd = liquid(v + hy);
+    vec2 flow = vec2(sin(v.y*19. + T*1.3 + 2.*sin(v.x*7. - T*.6)) + .45*sin(v.y*47. - T*2.1 + v.x*13.),
+                     sin(v.x*15. - T*1.1 + 2.*sin(v.y*9. + T*.5)) + .45*sin(v.x*41. + T*1.7 - v.y*17.)) * vec2(.017/ASP, .017);
+    vec2 fv = v + flow;
+    float dl = liquid(fv - hx), dr = liquid(fv + hx), du = liquid(fv - hy), dd = liquid(fv + hy);
     float d = (dl + dr + du + dd) * .25;
     if (d > .004){
       vec2 gd = vec2(dr - dl, dd - du) / (2.*h);             // points into the liquid
@@ -315,9 +318,41 @@ void main(){
     }
     // the skull, over the face (the middle third)
     const cx = LW / 2, s = FH / 143, top = FH * (KY - 1) / 2;
+    // the two sides: repeating columns of chain, ring pairs, rails, number codes and stepped wires
+    const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+    [-1, 1].forEach((k) => {
+      const at = (dx) => Math.round(cx + k * dx * s);
+      for (let base = 54; base * s < LW / 2; base += 96) {
+        box(at(base + 48) - 50 * s, 0, Math.round(100 * s), LH, "#0b0b0b");
+        for (let y = (base % 7); y < LH; y += 9) {             // chain
+          const x = at(base + 4);
+          g.strokeStyle = "#c4c4c4"; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, 3, 4, 0, 0, 7); g.stroke(); box(x - 1, y + 2, 2, 5, "#7a7a7a");
+        }
+        g.lineWidth = 1;
+        for (let y = 6; y < LH; y += 11) for (const dx of [19, 31]) {   // ring pairs
+          if (rnd() < .18) continue;
+          g.strokeStyle = rnd() < .5 ? "#b8b8b8" : "#6c6c6c"; g.lineWidth = 2; g.beginPath(); g.arc(at(base + dx), y, 3.2, 0, 7); g.stroke();
+        }
+        g.lineWidth = 1;
+        for (const [dx, c] of [[11, "#8e8e8e"], [42, "#d0d0d0"], [46, "#5a5a5a"], [86, "#9a9a9a"]]) box(at(base + dx), 0, 2, LH, c);   // rails
+        for (let y = 10; y < LH; y += 23) { box(at(base + 42) - 2, y, 6, 4, "#e0e0e0"); box(at(base + 86) - 2, y + 11, 6, 3, "#b0b0b0"); }
+        for (let y = (rnd() * 30) | 0; y < LH; y += 58) {       // wires that step sideways, and a wedge
+          g.strokeStyle = "#a6a6a6"; g.beginPath(); g.moveTo(at(base + 52), y); g.lineTo(at(base + 52), y + 14); g.lineTo(at(base + 68), y + 30); g.lineTo(at(base + 68), y + 46); g.stroke();
+          box(at(base + 68) - 2, y + 46, 4, 4, "#eee");
+          g.fillStyle = "#777"; g.beginPath(); g.moveTo(at(base + 82), y + 8); g.lineTo(at(base + 70), y + 20); g.lineTo(at(base + 82), y + 20); g.fill();
+        }
+      }
+      const x = at(96), y = top + 108 * s;                    // a small skull on each side
+      g.fillStyle = "#050505"; g.beginPath(); g.arc(x, y + 2, 20 * s, 0, 7); g.fill();
+      g.fillStyle = "#ececec"; g.beginPath(); g.arc(x, y, 13 * s, 0, 7); g.fill(); g.fillRect(x - 8 * s, y + 6 * s, 16 * s, 12 * s);
+      g.fillStyle = "#000"; [-1, 1].forEach((e) => { g.beginPath(); g.arc(x + e * 5.5 * s, y + 2 * s, 4 * s, 0, 7); g.fill(); });
+      g.fillRect(x - s, y + 7 * s, 2 * s, 3 * s);
+      for (let t = -2; t <= 2; t++) g.fillRect(x + t * 3 * s - .5, y + 13 * s, 1, 5 * s);
+    });
+    g.lineWidth = 1;
     g.lineWidth = 1;
     const P = (x, y) => [cx + x * s, top + y * s];
-    g.fillStyle = "#000"; g.beginPath(); g.ellipse(cx, top + 78 * s, 58 * s, 76 * s, 0, 0, 7); g.fill();
+    g.fillStyle = "#000"; g.beginPath(); g.ellipse(cx, top + 78 * s, 52 * s, 73 * s, 0, 0, 7); g.fill();
     const bone = g.createRadialGradient(...P(-4, 40), 6 * s, ...P(0, 62), 74 * s);   // light on the forehead, sides and jaw in shade
     bone.addColorStop(0, "#fff"); bone.addColorStop(.42, "#f6f6f6"); bone.addColorStop(.5, "#b4b4b4"); bone.addColorStop(.72, "#808080"); bone.addColorStop(1, "#4c4c4c");
     g.fillStyle = bone;
@@ -391,9 +426,9 @@ void main(){
     G.drawImage(lo, 0, 0, big2.width, big2.height);
     // code between the traces, wherever the board is empty
     G.font = "bold 19px monospace"; G.textAlign = "center"; G.textBaseline = "middle";
-    const glyphs = "LOKESH<>{}[]()=+*/#%&;:01AI$JS";
+    const glyphs = "LOKESH<>{}[]=+*/#%&;:0123456789ABCDEF";
     for (let y = 4; y < LH - 4; y += 8) for (let x = 4; x < LW - 4; x += 8) {
-      if (Math.hypot((x - cx) / 60, (y - top - 78 * s) / 80) < 1 || rnd() < .3) continue;
+      if (Math.hypot((x - cx) / 60, (y - top - 78 * s) / 80) < .9 || rnd() < .1) continue;
       let busy = 0;
       for (let j = -3; j <= 3; j++) for (let i = -2; i <= 2; i++) busy += d[((y + j) * LW + x + i) * 4] > 40 ? 1 : 0;
       if (busy > 2) continue;
@@ -751,6 +786,8 @@ void main(){
       const ball = tall * (0.3 + 0.5 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
       const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
         mix(ball, Math.min(a * 0.46, tall * 0.98) + Math.abs(px - fx) * a * 0.25), mix(ball, tall)];
+      const wide = Math.max(0, Math.min(1, (energy - 0.5) / 0.45)) * on;
+      oval[0] += (0.5 - oval[0]) * wide * 0.7; oval[2] += Math.max(0, a * 0.47 - oval[2]) * wide; oval[3] += tall * 0.16 * wide;
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
