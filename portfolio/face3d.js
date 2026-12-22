@@ -805,8 +805,9 @@ void main(){
       const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
         mix(ball, Math.min(a * 0.46, tall * 0.98) + Math.abs(px - fx) * a * 0.25), mix(ball, tall)];
       const wide = Math.max(0, Math.min(1, (energy - 0.42) / 0.4)) * on, room = panelY / hh;
-      oval[0] += (0.5 - oval[0]) * wide; oval[1] += (room * 0.5 - oval[1]) * wide;
-      oval[2] += (a * 0.6 - oval[2]) * wide; oval[3] += (room * 0.66 - oval[3]) * wide;
+      // big, but not everything: it goes with the pointer, and the side it leaves closes
+      oval[0] += (Math.max(0.2, Math.min(0.8, px)) - oval[0]) * wide; oval[1] += (room * 0.5 + (py - room * 0.5) * 0.25 - oval[1]) * wide;
+      oval[2] += (a * 0.34 - oval[2]) * wide; oval[3] += (room * 0.58 - oval[3]) * wide;
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
