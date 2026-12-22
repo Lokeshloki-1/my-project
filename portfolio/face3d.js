@@ -370,7 +370,7 @@ void main(){
       // the opening spreads outward by itself (B: the blurred liquid), up to an oval that leaves its lip on the screen
       grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r,e=length((s-P.xy)*vec2(ASP,1.)/P.zw);o.r+=max(0.,1.05-o.r)*(1.-exp(-DT*K*smoothstep(.16,.5,b)*(1.-smoothstep(.8,1.,e))));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);gl_FragColor=o;"),
       // drying: from the edges and the far corners inward
-      shrink: prog("vec2 q=s-vec2(.5,.7);vec4 o=texture2D(A,s);o.r=max(0.,o.r-DT*(.16+K*(max(0.,1.03-texture2D(B,s).r)*.8+dot(q,q))));gl_FragColor=o;"),
+      shrink: prog("vec2 q=s-vec2(.5,.7);vec4 o=texture2D(A,s);o.r=max(0.,o.r-DT*K*(.11+(max(0.,1.03-texture2D(B,s).r)*.8+dot(q,q))));gl_FragColor=o;"),
       curl: prog("gl_FragColor=vec4(.5*(a(X).y-a(-X).y-a(Y).x+a(-Y).x));"),
       swirl: prog("float c=b(vec2(0.)).r;vec2 f=.5*vec2(abs(b(Y).r)-abs(b(-Y).r),abs(b(-X).r)-abs(b(X).r));f/=length(f)+1e-4;gl_FragColor=vec4(clamp(a(vec2(0.)).xy+f*c*K*DT,-3.,3.),0.,0.);"),
       blur: prog("vec4 c=a(vec2(0.))*.2;for(int i=1;i<5;i++){float t=float(i),w=exp(-t*t/9.);vec2 o=Q.xy*t*2.1;c+=(a(o)+a(-o))*w*.2;}gl_FragColor=c/(.2+.4*(.8948+.6412+.3679+.1690));"),
@@ -435,7 +435,7 @@ void main(){
           run(S.proj, vel, vel[0], prs[0]);
           run(S.move, dye, dye[0], vel[0], { dt });
         }
-        if (drying) run(S.shrink, dye, dye[0], wide[0], { dt, k: 1.5 });
+        if (drying) run(S.shrink, dye, dye[0], wide[0], { dt, k: drying });
         run(S.grow, dye, dye[0], wide[0], { dt, k: drying ? 0 : spread, p: oval });
         run(S.blur, wide, dye[0], null, { q: [1, 0] }); run(S.blur, wide, wide[0], null, { q: [0, 1] });
       },
@@ -500,7 +500,7 @@ void main(){
     const now = performance.now() / 1000;
     // leave ripples behind as it moves
     if (Math.hypot((x - st.mx) * AR, y - st.my) > 0.035 || now - st.last > 0.5) {
-      addDrop(x, y, 0.35); st.last = now;
+      addDrop(x, y, 0.14); st.last = now;
     }
     st.mx = x; st.my = y;
   }
@@ -595,9 +595,13 @@ void main(){
     const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000); st.lastT = now;
     if (window.__faceHold) lastStir = now;                   // tests: hold it where it is
     if (m !== "big") { energy = 0; trail = []; st.tp = null; }
-    const idle = now - lastStir > 1400;
-    energy = Math.max(0, energy - dt * (idle ? 1.2 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
-    st.close = (st.close || 0) + ((idle ? 1 : 0) - (st.close || 0)) * Math.min(1, dt * (idle ? 1.2 : 6));
+    // once open, it goes back to the face almost as soon as the pointer rests; before that, a short pause is forgiven
+    const rest = now - lastStir;
+    if (rest < 100) st.closing = false;
+    else if (rest > 300 && energy >= 0.12) { st.closing = true; drops.length = 0; }   // the ripples go with it
+    const idle = st.closing || rest > 1400;
+    energy = Math.max(0, energy - dt * (idle ? 4 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
+    st.close = (st.close || 0) + ((idle ? 1 : 0) - (st.close || 0)) * Math.min(1, dt * (idle ? 6 : 10));
     if (fluid && m === "big") {
       const a = W / H, sdt = Math.min(dt, 1 / 30);
       let left = 10;                                         // splashes at most per frame
@@ -624,7 +628,7 @@ void main(){
       trail = [];
       if (fluid.live) { 
         const hh = hero.clientHeight, cut = panelY / hh;
-        fluid.step(sdt, idle || energy < 0.12,      // until it opens, the trail keeps drying behind the pointer
+        fluid.step(sdt, idle ? 12 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
           9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
           [(fr.x + fr.w / 2) / hero.clientWidth, cut * 0.47, a * 0.5, cut * 0.53]);
         fluid.bind(); }
