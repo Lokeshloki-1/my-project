@@ -70,7 +70,7 @@ float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 3; i++){ s += a*vno
 // the skull sits a little higher and smaller than the face, so its teeth clear the buttons
 vec2 skAt(vec2 b){ return (b - vec2(.5, .02))*1.15 + vec2(.5, .02); }
 // mostly the softened field, so the liquid always has a broad, rounded lip, plus the fine swirls
-float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .85); }
+float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .94); }
 
 // the face as a dark grey mask: the picture's light and shade, without its colours
 float tone(vec3 c){ return pow(dot(c, vec3(.3, .4, .3)), .95) * .85; }
@@ -144,7 +144,7 @@ void main(){
       float soft = mix(.035, .3, CLOSE);
       float inside = smoothstep(.56 - soft, .56 + soft, d);
       // what is behind, bent by the liquid's slope, each colour a little differently
-      vec2 bend = nd * min(gl*.02, .1);
+      vec2 bend = nd * min(gl*.02, .1) * (1. - .75*smoothstep(.7, .95, d));   // calm where it is fully open
       vec2 toImg = vec2(1.) / (FR.zw * vec2(ASP, 1.));       // canvas heights -> image coords
       vec3 under = vec3(0.);
       for (int c = 0; c < 6; c++){                           // six steps through the spectrum, so colours fringe softly
@@ -168,8 +168,8 @@ void main(){
       float lit = smoothstep(-.8, .2, -nd.y + .35*sin(nd.x*3. + T*.3));
       float wob = fbm(p*3.2 + vec2(T*.12, -T*.1));
       vec3 ph = vec3(d) + vec3(-.03, 0., .03)*(1.6 - lit);
-      vec3 band = .5 + .5*cos(6.2832*(ph*mix(1.5, 3.1, lit) + wob*3.4 + nd.x*.25));
-      vec3 chrome = pow(band, vec3(mix(1.6, 1.5, lit))) * mix(.42, 1.25, lit);
+      vec3 band = .5 + .5*cos(6.2832*mix(ph*1.5 + wob*3. + nd.x*.25, (ph - .55)*2.3 + (wob - .5)*.7, lit));   // lit: one broad silver band between dark lines
+      vec3 chrome = pow(band, vec3(mix(1.6, .8, lit))) * mix(.42, 1.25, lit);
       vec3 hue = .5 + .5*cos(6.2832*(d*1.9 + wob*1.3 + nd.x*.2 + vec3(0., .33, .67)));
       chrome = mix(chrome*(.4 + hue*.95), chrome, lit*.75);
       float steep = smoothstep(.4, 1.6, gl);
@@ -265,7 +265,7 @@ void main(){
     g.fillStyle = "#050505"; g.fillRect(0, 0, LW, LH);
     // circuit board: traces, pads and chips
     g.lineWidth = 1; g.lineCap = "square";
-    for (let i = 0; i < 760; i++) {
+    for (let i = 0; i < 430; i++) {
       let x = Math.floor(rnd() * LW), y = Math.floor(rnd() * LH);
       g.strokeStyle = `rgb(${70 + rnd() * 70 | 0},${70 + rnd() * 70 | 0},${70 + rnd() * 70 | 0})`;
       g.beginPath(); g.moveTo(x + .5, y + .5);
@@ -276,7 +276,7 @@ void main(){
       g.stroke();
       g.beginPath(); g.arc(x + .5, y + .5, 1.5 + rnd() * 2, 0, 7); g.stroke();
     }
-    for (let i = 0; i < 230; i++) {
+    for (let i = 0; i < 120; i++) {
       const x = rnd() * LW | 0, y = rnd() * LH | 0, w = 6 + rnd() * 14 | 0, hh = 4 + rnd() * 9 | 0;
       g.fillStyle = "#151515"; g.fillRect(x, y, w, hh);
       g.strokeStyle = "#8a8a8a"; g.strokeRect(x + .5, y + .5, w, hh);
@@ -339,6 +339,17 @@ void main(){
     const big2 = document.createElement("canvas"); big2.width = LW * 4; big2.height = LH * 4;
     const G = big2.getContext("2d"); G.imageSmoothingEnabled = false;
     G.drawImage(lo, 0, 0, big2.width, big2.height);
+    // code between the traces, wherever the board is empty
+    G.font = "bold 19px monospace"; G.textAlign = "center"; G.textBaseline = "middle";
+    const glyphs = "LOKESH<>{}[]()=+*/#%&;:01AI$JS";
+    for (let y = 4; y < LH - 4; y += 8) for (let x = 4; x < LW - 4; x += 8) {
+      if (Math.hypot((x - cx) / 60, (y - top - 78 * s) / 80) < 1 || rnd() < .3) continue;
+      let busy = 0;
+      for (let j = -3; j <= 3; j++) for (let i = -2; i <= 2; i++) busy += d[((y + j) * LW + x + i) * 4] > 40 ? 1 : 0;
+      if (busy > 2) continue;
+      const v = 70 + rnd() * 90 | 0; G.fillStyle = `rgb(${v},${v},${v})`;
+      G.fillText(glyphs[rnd() * glyphs.length | 0], x * 4, y * 4);
+    }
     G.fillStyle = "rgba(0,0,0,.22)";
     for (let y = 0; y < big2.height; y += 3) G.fillRect(0, y, big2.width, 1);
     return big2;
@@ -381,7 +392,7 @@ void main(){
       // near the pointer the opening spreads by itself (B: the blurred liquid) into an oval round the skull. The oval's
       // edge is a slope, and that slope is the thick silver ring; what flows out past it dries. Where the pointer has
       // not been for a while it all dissolves
-      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),e=length(q)*(1.+.035*sin(n*3.+Q.x*.7)+.025*sin(n*5.-Q.x*.9)),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.7,1.2,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*smoothstep(.1,.4,b)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,3.)));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
+      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),e=length(q)*(1.+.035*sin(n*3.+Q.x*.7)+.025*sin(n*5.-Q.x*.9)),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.76-.22*max(0.,-sin(n)),1.18,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*smoothstep(.1,.4,b)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,3.)));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
       // drying: from the edges and the far corners inward
       shrink: prog("vec2 q=s-vec2(.5,.7);vec4 o=texture2D(A,s);o.r=max(0.,o.r-DT*K*(.11+(max(0.,1.03-texture2D(B,s).r)*.8+dot(q,q))));gl_FragColor=o;"),
       curl: prog("gl_FragColor=vec4(.5*(a(X).y-a(-X).y-a(Y).x+a(-Y).x));"),
@@ -441,7 +452,7 @@ void main(){
         if (flows) {
           run(S.move, vel, vel[0], vel[0], { dt, k: Math.exp(-dt * 0.9) });
           run(S.curl, tmp, vel[0]);
-          run(S.swirl, vel, vel[0], tmp[0], { dt, k: 9 });
+          run(S.swirl, vel, vel[0], tmp[0], { dt, k: 5.5 });
           run(S.div, tmp, vel[0]);
           run(S.dry, prs, prs[0], null, { k: 0.8 });
           for (let i = 0; i < 12; i++) run(S.pres, prs, prs[0], tmp[0]);
@@ -494,7 +505,7 @@ void main(){
   }).filter(Boolean);
 
   const hero = document.querySelector(".hero"), stage = document.getElementById("stage");
-  const st = { mouth: 0, blink: 0, hover: 0, mx: 0.5, my: 0.45, lx: 0, ly: 0, rx: 0, ry: 0, over: false, last: 0, young: 1 };
+  const st = { mouth: 0, blink: 0, hover: 0, mx: 0.5, my: 0.45, lx: 0, ly: 0, rx: 0, ry: 0, over: false, last: 0, young: 1, on: 0, px: null, py: null };
   const drops = [];
   function addDrop(x, y, a) {
     drops.push({ x, y, t0: performance.now() / 1000, a });
@@ -617,11 +628,19 @@ void main(){
       let due = 0;
       while (due < trail.length && (!trail[due] || now - trail[due][3] > 110)) due++;
       const hh = hero.clientHeight, tall = fr.h / hh * 0.465;   // the ring fits the skull, whatever the screen
-// the opening leans and widens toward the pointer, so its ring goes where the mouse goes
-      const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, to = st.tp && !idle ? st.tp : [fx, fy];
-      st.ox = (st.ox || 0) + ((to[0] - fx) * 0.55 - (st.ox || 0)) * Math.min(1, dt * 3);
-      st.oy = (st.oy || 0) + ((to[1] - fy) * 0.15 - (st.oy || 0)) * Math.min(1, dt * 3);
-      const oval = [fx + st.ox, fy + st.oy, Math.min(a * 0.46, tall * 0.98) + Math.abs(st.ox) * a * 0.45, tall];
+// beside the face the opening is a round bubble at the pointer; once the pointer has been on the face it is an
+      // oval round the skull, which leans and widens toward the pointer: the ring goes where the mouse goes
+      const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, to = st.tp && !idle ? st.tp : null;
+      if (!fluid.live) { st.on = 0; st.px = st.py = null; }
+      if (to) {
+        const k = Math.min(1, dt * 3);
+        st.px = st.px == null ? to[0] : st.px + (to[0] - st.px) * k; st.py = st.py == null ? to[1] : st.py + (to[1] - st.py) * k;
+        if (to[2]) st.on = Math.min(1, st.on + dt * 1.6);
+      }
+      const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = st.on * st.on * (3 - 2 * st.on), mix = (p, q) => p + (q - p) * on;
+      const ball = tall * (0.62 + 0.3 * Math.min(1, energy));
+      const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
+        mix(ball, Math.min(a * 0.46, tall * 0.98) + Math.abs(px - fx) * a * 0.25), mix(ball, tall)];
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
