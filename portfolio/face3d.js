@@ -345,7 +345,7 @@ void main(){
   addEventListener("wheel", (e) => {
     if (mode !== "big" || keepsScroll(e.target) || e.ctrlKey) return;
     e.preventDefault();
-    stir(Math.min(Math.abs(e.deltaY) + Math.abs(e.deltaX), 200) * 0.0018);
+    stir(0.08 + Math.min(Math.abs(e.deltaY) + Math.abs(e.deltaX), 200) * 0.006); // a little scroll is enough
   }, { passive: false });
   addEventListener("pointermove", (e) => {
     const t = performance.now();
@@ -362,7 +362,7 @@ void main(){
     const tt = e.touches[0];
     const y = tt && tt.clientY;
     if (tt) onMove({ clientX: tt.clientX, clientY: tt.clientY });   // the melt follows the finger
-    if (touchY != null && y != null) stir(Math.min(Math.abs(y - touchY), 60) * 0.0016);
+    if (touchY != null && y != null) stir(0.03 + Math.min(Math.abs(y - touchY), 60) * 0.008);
     touchY = y;
   }, { passive: false });
   addEventListener("touchend", () => (touchY = null), { passive: true });
@@ -419,7 +419,7 @@ void main(){
     const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000); st.lastT = now;
     energy = Math.max(0, energy - dt * 0.2);                   // settles back in about 5 s
     const goal = m === "big" ? Math.min(1, energy) : 0;
-    st.melt = (st.melt || 0) + (goal - (st.melt || 0)) * Math.min(1, dt * (goal > (st.melt || 0) ? 5 : 1.6));
+    st.melt = (st.melt || 0) + (goal - (st.melt || 0)) * Math.min(1, dt * (goal > (st.melt || 0) ? 7 : 1.6));
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
     st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.06; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.06;
