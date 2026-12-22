@@ -226,6 +226,7 @@
      4. POINTER: parallax + head tilt
   ========================================================= */
   const big = $("#bigface svg");
+  window.__faceTilt = () => state.tilt; // the 3D face (face3d.js) asks this
   function look(nx, ny) {
     state.mx = nx; state.my = ny;
     if (!state.tilt) { nx = ny = 0; }

@@ -539,3 +539,23 @@ html, body { height: 100%; }
 .story__stage canvas { cursor: grab; }
 .story__stage.dragging canvas { cursor: grabbing; }
 [data-scene="end"] canvas { touch-action: none; }
+
+/* the 3D chrome face (face3d.js); the SVG face stays only as a fallback */
+.bigface.gl > svg, .gl > svg.face { display: none; }
+.bigface .face3d { position: absolute; top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 2.3; transform: translateX(-50%); }
+.face3d-small { width: 100%; height: auto; display: block; }
+.avatar__face.gl, .story__face.gl { align-items: start; }
+.avatar__face.gl, .story__face.gl { display: block; }
+.face3d-small { width: 100% !important; height: auto; }
+/* chips: one scrolling row under the face, like a prompt strip */
+.chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; white-space: nowrap; }
+@media (max-height: 760px) and (min-width: 701px) {
+  .bigface { top: 6%; height: 64%; }
+  .chips { bottom: 268px; }
+  .chip { font-size: 12px; padding: 8px 12px; }
+  .hero__bottom { min-height: 190px; padding-top: 24px; bottom: 44px; }
+  .layer { top: 24px; }
+}
+.story__stage .story__face canvas { position: static; inset: auto; width: 100%; height: auto; cursor: default; touch-action: auto; }
