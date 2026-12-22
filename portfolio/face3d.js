@@ -26,7 +26,7 @@
 precision highp float;
 varying vec2 v;
 uniform sampler2D TEX;
-uniform float T, MOUTH, BLINK, HOVER, AR, YAW, PITCH;
+uniform float T, MOUTH, BLINK, HOVER, AR;
 const float SX = ${SX}.;    // the canvas is this many face-widths wide: water around the face too
 uniform vec2 MP;            // the pointer, in image coords
 uniform vec4 DROPS[${N}];   // x, y, age (s), strength
@@ -47,16 +47,6 @@ float wave(vec2 p){
 void main(){
   vec2 uv = vec2((v.x - .5)*SX + .5, v.y), p = vec2(uv.x*AR, uv.y);   // image coords
   vec2 base = uv;
-  // turn the head toward the pointer: the face is treated as a rounded shape,
-  // so one side squeezes and the other opens up, like a real head turning
-  vec2 hc = vec2(.5, .46);
-  float dx = (uv.x - hc.x)/.6, dy = (uv.y - hc.y)/.75;
-  float tx = asin(clamp(dx, -1., 1.)) - YAW, ty = asin(clamp(dy, -1., 1.)) - PITCH;
-  // full turn in the middle of the face, less toward the outline, so the head keeps its shape
-  float wx = 1. - smoothstep(.45, .9, abs(dx)), wy = 1. - smoothstep(.5, .95, abs(dy));
-  uv.x = mix(uv.x, hc.x + sin(clamp(tx, -1.57, 1.57))*.6, wx);
-  uv.y = mix(uv.y, hc.y + sin(clamp(ty, -1.57, 1.57))*.75, wy);
-  float turnShade = mix(1., .72 + .28*cos(tx), wx);      // the far side gets a little darker
   // a slow watery shimmer over the whole face
   uv += vec2(sin(uv.y*17. + T*1.1), cos(uv.x*15. + T*.9)) * .0011;
   // ripples bend the picture
@@ -83,7 +73,7 @@ void main(){
     uv -= dm/vec2(AR, 1.) * .45 * lz;
   }
   float inb = step(0., uv.x)*step(uv.x, 1.)*step(0., uv.y)*step(uv.y, 1.);
-  vec3 col = texture2D(TEX, uv).rgb * inb * turnShade;
+  vec3 col = texture2D(TEX, uv).rgb * inb;
   float inb0 = step(0., base.x)*step(base.x, 1.);
   float face = smoothstep(.03, .16, dot(texture2D(TEX, base, 4.).rgb, vec3(.33))) * inb0;  // where the face is
   // light on the ripples and the drop
@@ -123,7 +113,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "T", "MOUTH", "BLINK", "HOVER", "AR", "MP", "DROPS", "YAW", "PITCH"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "T", "MOUTH", "BLINK", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // load the face into a 1024x1024 texture (square, so it can have mipmaps)
@@ -170,12 +160,6 @@ void main(){
   // pointer: where it is on the face image
   function onMove(e) {
     st.lx = (e.clientX / innerWidth - 0.5) * 2; st.ly = (e.clientY / innerHeight - 0.5) * 2;
-    if (mode === "big") { // measured from the face itself, so it looks right at the pointer
-      const fr = big.getBoundingClientRect(), hr0 = hero.getBoundingClientRect();
-      const cx = fr.left + fr.width / 2, cy = fr.top + fr.height * 0.42;
-      st.lx = Math.max(-1, Math.min(1, (e.clientX - cx) / (hr0.width * 0.45)));
-      st.ly = Math.max(-1, Math.min(1, (e.clientY - cy) / (hr0.height * 0.5)));
-    }
     if (mode !== "big") return;
     const r = cv.getBoundingClientRect(), hr = hero.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width - 0.5) * SX + 0.5, y = (e.clientY - r.top) / r.height;
@@ -236,7 +220,7 @@ void main(){
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
     st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.06; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.06;
-    cv.style.transform = `translateX(calc(-50% + ${(st.rx * 14).toFixed(1)}px)) perspective(900px) rotateY(${(st.rx * 4).toFixed(2)}deg)`;
+    cv.style.transform = `translateX(-50%) perspective(900px) rotateY(${st.rx * 9}deg) rotateX(${-st.ry * 6}deg)`;
 
     dropData.fill(0);
     drops.forEach((d, i) => {
@@ -249,8 +233,6 @@ void main(){
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth));
     gl.uniform1f(U.BLINK, st.blink);
     gl.uniform1f(U.HOVER, st.hover);
-    gl.uniform1f(U.YAW, st.rx * 0.45);   // up to about 25 degrees left or right
-    gl.uniform1f(U.PITCH, st.ry * 0.15);
     gl.uniform2f(U.MP, st.mx, st.my);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
