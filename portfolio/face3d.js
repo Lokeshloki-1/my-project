@@ -31,24 +31,31 @@ mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 float head(vec3 p){
   vec3 q = vec3(abs(p.x), p.y, p.z);                       // mirror for left/right parts
-  float d = ell(p - vec3(0., .2, -.05), vec3(.74, .92, .84));               // skull
-  d = smin(d, ell(p - vec3(0., -.42, .14), vec3(.52, .62, .62)), .32);      // jaw
-  d = smin(d, ell(q - vec3(.34, -.1, .42), vec3(.25, .25, .28)), .25);      // cheeks
-  d = smin(d, ell(p - vec3(0., -.86, .34), vec3(.2, .13, .2)), .16);        // chin
-  d = smin(d, ell(q - vec3(.29, .3, .6), vec3(.25, .07, .14)), .12);        // brow ridge
-  d = smin(d, cap(p, vec3(0., .2, .76), vec3(0., -.15, .9), .062), .12);   // nose bridge
-  d = smin(d, length(p - vec3(0., -.19, .89)) - .085, .1);                  // nose tip
-  d = smin(d, length(q - vec3(.085, -.23, .8)) - .06, .08);                 // nostril wings
-  d = smin(d, ell(q - vec3(.75, .02, -.02), vec3(.07, .22, .13)), .06);     // ears
-  d = smin(d, cap(p, vec3(0., -.7, -.2), vec3(0., -1.9, -.28), .3), .25);   // neck
-  // eye sockets, then calm closed lids
-  d = smax(d, -ell(q - vec3(.29, .12, .74), vec3(.19, .09, .12)), .12);
-  d = smin(d, ell(q - vec3(.29, .12, .66), vec3(.14, .045 + EYES*.015, .08)), .08);
-  // lips, with the mouth opening while it talks
   float m = MOUTH;
-  d = smin(d, ell(p - vec3(0., -.43, .79), vec3(.17, .045, .08)), .08);
-  d = smin(d, ell(p - vec3(0., -.53 - m*.07, .77 - m*.02), vec3(.15, .05, .08)), .08);
-  d = smax(d, -ell(p - vec3(0., -.495 - m*.035, .86), vec3(.17, .008 + m*.06, .2)), .02);
+  float d = ell(p - vec3(0., .22, -.08), vec3(.7, .9, .82));                // skull
+  d = smin(d, ell(p - vec3(0., -.38, .12), vec3(.5, .62, .58)), .3);        // face mass
+  d = smin(d, ell(p - vec3(0., .4, .6), vec3(.4, .22, .16)), .32);         // forehead
+  d = smin(d, ell(q - vec3(.39, .0, .44), vec3(.18, .13, .18)), .2);        // cheekbones
+  d = smin(d, ell(q - vec3(.27, -.6, .4), vec3(.18, .16, .19)), .22);        // jaw
+  d = smin(d, ell(q - vec3(.08, -.88, .42), vec3(.13, .12, .14)), .14);     // square chin
+  vec3 bq = q - vec3(.3, .27, .69); bq.xy *= rot(-.14);
+  d = smin(d, ell(bq, vec3(.2, .035, .07)), .05);                           // brows
+  d = smin(d, cap(p, vec3(0., .2, .74), vec3(0., -.16, .9), .055), .1);    // nose bridge
+  d = smin(d, ell(p - vec3(0., -.2, .88), vec3(.075, .065, .07)), .07);     // nose tip
+  d = smin(d, ell(q - vec3(.085, -.235, .8), vec3(.065, .05, .06)), .06);   // nose wings
+  d = smax(d, -ell(q - vec3(.05, -.275, .84), vec3(.024, .014, .03)), .015);// nostrils
+  d = smin(d, ell(q - vec3(.72, .02, -.04), vec3(.06, .2, .12)), .06);      // ears
+  d = smin(d, cap(p, vec3(0., -.7, -.2), vec3(0., -1.9, -.28), .32), .25);  // neck
+  // eyes: socket, eyeball, upper lid (closes when it blinks)
+  d = smax(d, -ell(q - vec3(.29, .12, .72), vec3(.17, .085, .12)), .08);
+  d = smin(d, length(q - vec3(.29, .11, .55)) - .12, .03);
+  d = smin(d, ell(q - vec3(.29, .155 - (1.-EYES)*.04, .65), vec3(.15, .03 + (1.-EYES)*.045, .08)), .035);
+  // philtrum and lips; the mouth opens while it talks
+  d = smin(d, ell(p - vec3(0., -.34, .84), vec3(.05, .06, .03)), .05);
+  d = smin(d, ell(p - vec3(0., -.43, .8), vec3(.18, .04, .08)), .06);
+  d = smin(d, ell(p - vec3(0., -.52 - m*.07, .78 - m*.02), vec3(.15, .05, .08)), .06);
+  d = smax(d, -ell(p - vec3(0., -.475 - m*.035, .86), vec3(.17, .006 + m*.06, .2)), .015);
+  d = smax(d, -ell(p - vec3(0., -.64 - m*.06, .82), vec3(.12, .03, .05)), .05); // groove under the lip
   return d;
 }
 
@@ -95,6 +102,13 @@ vec3 env(vec3 d){
   return c;
 }
 
+// surface bend: high on sharp ridges (brows, lids, lips, ears), drawn as thin bright lines
+float curv(vec3 p){
+  const float e = .02;
+  return (map(p+vec3(e,0.,0.)) + map(p-vec3(e,0.,0.)) + map(p+vec3(0.,e,0.)) + map(p-vec3(0.,e,0.))
+        + map(p+vec3(0.,0.,e)) + map(p-vec3(0.,0.,e)) - 6.*map(p)) / (e*e);
+}
+
 void main(){
   vec2 uv = (gl_FragCoord.xy - .5*R) / R.y + OFF;
   vec3 ro = vec3(0., -.1, 4.3), rd = normalize(vec3(uv, -1.65));
@@ -108,21 +122,35 @@ void main(){
   if (hit == 0){
     // a soft rainbow glow just outside the edges (also smooths the outline)
     float gw = exp(-md*900.)*.55*smoothstep(-.42, -.3, uv.y); // none around the fading neck
-    vec3 gc = .5 + .5*cos(2.*PI*(vec3(0., .33, .67) + uv.y*1.5 + uv.x));
+    vec3 gc = mix(vec3(.85), .5 + .5*cos(2.*PI*(vec3(0., .33, .67) + uv.y*1.5 + uv.x)), .3); // mostly silver
     gl_FragColor = vec4(gc*gw, gw); return;
   }
   vec3 p = ro + rd*t, n = nrm(p), v = -rd, r = reflect(rd, n);
   float f = pow(1. - max(dot(n, v), 0.), 3.);
   float ao = clamp(map(p + n*.08)/.08, 0., 1.)*.6 + .4;
+  float ndv = max(dot(n, v), 0.);
+  // where it's chrome: the floating rings, and around the liquid drop
+  vec3 ba = TAIL - BLOB; float hh = clamp(dot(p - BLOB, ba)/max(dot(ba, ba), 1e-4), 0., 1.);
+  float near = exp(-max(length(p - BLOB - ba*hh) - .2, 0.)*3.2)*BS;
+  float chrome = clamp(max(near, step(1.35, abs(p.x))), 0., 1.);
   vec3 film = .5 + .5*cos(2.*PI*(vec3(0., .33, .67) + f*1.6 + n.y*.35 + n.x*.25));
-  vec3 col = vec3(.03)*max(dot(n, normalize(vec3(-.4, .6, .7))), 0.);   // dark skin
-  col += env(r)*(.18 + .82*f)*ao;                                         // chrome reflections
-  col += film*pow(f, 1.6)*.75*ao;                                          // rainbow on the rim
-  // oily rainbow smears where the liquid touches
-  float near = exp(-max(length(p - BLOB) - .2, 0.)*3.2)*BS;
+  // matte dark skin with soft studio light
+  vec3 L = normalize(vec3(-.35, .65, .7));
+  float dif = max(dot(n, L), 0.), back = max(dot(n, normalize(vec3(.6, .2, -.4))), 0.);
+  vec3 skin = vec3(.075, .078, .086)*(.3 + .9*dif)*ao + vec3(.03)*back;
+  skin += vec3(.16)*pow(max(dot(r, L), 0.), 18.)*ao;                       // satin sheen
+  skin += env(r)*(.03 + .35*f)*ao;
+  // thin silver lines on ridges and on the outline
+  float c = curv(p);
+  skin += vec3(.8)*smoothstep(28., 70., c)*smoothstep(.25, .75, 1. - ndv);
+  skin += vec3(.55)*pow(1. - ndv, 9.);
+  skin += film*pow(f, 2.)*.18;
+  // chrome look (drop, rings)
+  vec3 chr = vec3(.02) + env(r)*(.18 + .82*f) + film*pow(f, 1.6)*.75;
   vec3 film2 = .5 + .5*cos(2.*PI*(vec3(0., .33, .67) + dot(n, vec3(1.3, .8, .4)) + T*.08));
-  col += film2*near*(.25 + .75*f)*.8 + env(r)*near*.35;
-  col += vec3(.8)*pow(max(dot(r, normalize(vec3(-.3, .7, .6))), 0.), 90.); // hot highlight
+  chr += film2*near*(.3 + .7*f)*.8;
+  vec3 col = mix(skin, chr, chrome);
+  col += vec3(.6)*pow(max(dot(r, normalize(vec3(-.3, .7, .6))), 0.), 90.)*(.3 + .7*chrome);
   float fade = smoothstep(-1.4, -.92, p.y);                              // the neck melts away
   col = pow(col, vec3(.85));
   gl_FragColor = vec4(col*fade, fade);
@@ -231,7 +259,9 @@ void main(){
     drop.x += drop.vx; drop.y += drop.vy; drop.z += drop.vz;
     drop.s += ((m === "big" ? 1 : 0) - drop.s) * 0.06;
     gl.uniform3f(U.BLOB, drop.x, drop.y, drop.z);
-    gl.uniform3f(U.TAIL, drop.x - drop.vx * 6, drop.y - drop.vy * 6, drop.z - drop.vz * 6);
+    // a short liquid tail behind the drop (capped, so fast moves don't make a long spike)
+    const vl = Math.hypot(drop.vx, drop.vy, drop.vz), tk = vl > 0.12 ? 0.12 / vl : 1;
+    gl.uniform3f(U.TAIL, drop.x - drop.vx * 3.5 * tk, drop.y - drop.vy * 3.5 * tk, drop.z - drop.vz * 3.5 * tk);
     gl.uniform1f(U.BS, m === "big" ? Math.max(drop.s, 0.001) : 0);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
