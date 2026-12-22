@@ -32,6 +32,7 @@ varying vec2 v;
 uniform sampler2D TEX, MASK;  // MASK: white where the face is
 uniform sampler2D SK;         // the pixel skull and circuit board, over the whole canvas
 uniform float MELT;           // 0: the face; 1: melted away to the skull
+uniform float CUT;            // the melt stays above this line (canvas y, 0..1): the clone's text panel stays clear
 uniform float T, MOUTH, HOVER, AR;
 uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
 const vec2 K = vec2(${KX}., ${KY}.);   // the skull texture spans this many face widths and heights
@@ -62,7 +63,7 @@ float meltField(vec2 q, vec2 mp){
   float n = fbm(q*1.7 + vec2(T*.16, -T*.12) + .4*vec2(sin(T*.3 + q.y*3.), cos(T*.25 + q.x*3.)));
   // spreads from the middle over the face and the whole background, gathering near the pointer
   float d = length(q - mp);
-  return n*1.3 - .9 + MELT*1.3 + MELT*HOVER*.3*exp(-d*d/.06) - .3*length((q - vec2(.5*AR, .45))*vec2(.75, 1.));
+  return n*1.3 - 1.25 + MELT*1.7 + MELT*HOVER*.3*exp(-d*d/.06) - .3*length((q - vec2(.5*AR, .45))*vec2(.75, 1.));
 }
 
 void main(){
@@ -113,7 +114,7 @@ void main(){
   if (MELT > .003){
     vec3 col0 = col;
     // the melt fades out toward the canvas edges, so it blends into the page instead of sitting in a box
-    float fade = 1.;   // the canvas covers the whole screen: the melt fills it evenly
+    float fade = smoothstep(CUT, CUT - .06, v.y);   // the whole screen above the clone's text panel
     vec2 mp = vec2(MP.x*AR, MP.y);
     float fm = meltField(p, mp);
     const float h = .006;
@@ -165,7 +166,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "MELT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "MELT", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -345,7 +346,7 @@ void main(){
   addEventListener("wheel", (e) => {
     if (mode !== "big" || keepsScroll(e.target) || e.ctrlKey) return;
     e.preventDefault();
-    stir(0.08 + Math.min(Math.abs(e.deltaY) + Math.abs(e.deltaX), 200) * 0.006); // a little scroll is enough
+    stir(Math.min(Math.abs(e.deltaY) + Math.abs(e.deltaX), 200) * 0.0028); // the more you scroll, the more skull
   }, { passive: false });
   addEventListener("pointermove", (e) => {
     const t = performance.now();
@@ -362,7 +363,7 @@ void main(){
     const tt = e.touches[0];
     const y = tt && tt.clientY;
     if (tt) onMove({ clientX: tt.clientX, clientY: tt.clientY });   // the melt follows the finger
-    if (touchY != null && y != null) stir(0.03 + Math.min(Math.abs(y - touchY), 60) * 0.008);
+    if (touchY != null && y != null) stir(Math.min(Math.abs(y - touchY), 60) * 0.0035);
     touchY = y;
   }, { passive: false });
   addEventListener("touchend", () => (touchY = null), { passive: true });
@@ -389,10 +390,13 @@ void main(){
       w = Math.round(hero.clientWidth * dpr); h = Math.round(hero.clientHeight * dpr);
       fr.h = big.offsetHeight; fr.w = fr.h * AR;
       fr.x = big.offsetLeft - fr.w / 2; fr.y = big.offsetTop;   // the box is centred on its left (translate -50%)
+      const panel = hero.querySelector(".hero__bottom");
+      gl.uniform1f(U.CUT, panel ? panel.offsetTop / hero.clientHeight : 1);
       gl.uniform4f(U.FR, fr.x / hero.clientWidth, fr.y / hero.clientHeight, fr.w / hero.clientWidth, fr.h / hero.clientHeight);
     } else {
       h = 300; w = Math.round(h * AR * SX);
       gl.uniform4f(U.FR, 1 / SX, 0, 1 / SX, 1);
+      gl.uniform1f(U.CUT, 1.2);
     }
     if (w !== W || h !== H) { W = cv.width = w; H = cv.height = h; gl.viewport(0, 0, w, h); }
   }
@@ -419,7 +423,7 @@ void main(){
     const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000); st.lastT = now;
     energy = Math.max(0, energy - dt * 0.2);                   // settles back in about 5 s
     const goal = m === "big" ? Math.min(1, energy) : 0;
-    st.melt = (st.melt || 0) + (goal - (st.melt || 0)) * Math.min(1, dt * (goal > (st.melt || 0) ? 7 : 1.6));
+    st.melt = (st.melt || 0) + (goal - (st.melt || 0)) * Math.min(1, dt * (goal > (st.melt || 0) ? 4 : 1.6));
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
     st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.06; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.06;
