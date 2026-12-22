@@ -340,25 +340,32 @@ void main(){
   // scrolling, or moving fast, stirs the liquid; it settles back into the face after a few seconds
   let energy = 0, lastP = null;
   const stir = (k) => { if (mode === "big") energy = Math.max(0, Math.min(1.5, energy + k)); };
-  // while the clone is open, scrolling over it stirs the liquid instead of leaving the page
-  // (the answer and the chips still scroll; close the clone to scroll on to the story)
-  const keepsScroll = (t) => t && t.closest && t.closest(".answer, .chips, input, textarea");
+  // only scrolling over the face itself stirs the liquid (then the page stays put);
+  // anywhere else the page scrolls as usual and the skull doesn't come
+  const keepsScroll = (t) => t && t.closest && t.closest(".answer, .chips, input, textarea, button, a");
+  function onFace(cx, cy) {
+    if (mode !== "big") return false;
+    const hr = hero.getBoundingClientRect();
+    const x = (cx - hr.left - fr.x) / fr.w, y = (cy - hr.top - fr.y) / fr.h;
+    return x > 0.06 && x < 0.94 && y > 0.02 && y < 0.9;
+  }
   addEventListener("wheel", (e) => {
-    if (mode !== "big" || keepsScroll(e.target) || e.ctrlKey) return;
+    if (mode !== "big" || keepsScroll(e.target) || e.ctrlKey || !onFace(e.clientX, e.clientY)) return;
     e.preventDefault();
     stir(Math.min(Math.abs(e.deltaY) + Math.abs(e.deltaX), 200) * 0.0028); // the more you scroll, the more skull
   }, { passive: false });
   addEventListener("pointermove", (e) => {
     const t = performance.now();
-    if (lastP && st.over) {
+    if (lastP && onFace(e.clientX, e.clientY)) {
       const v = Math.hypot(e.clientX - lastP.x, e.clientY - lastP.y) / Math.max(8, t - lastP.t); // px per ms
       if (v > 0.8) stir((v - 0.8) * 0.02);
     }
     lastP = { x: e.clientX, y: e.clientY, t };
   }, { passive: true });
   let touchY = null;
+  let touchOnFace = false;
   addEventListener("touchmove", (e) => {
-    if (mode !== "big" || keepsScroll(e.target)) { touchY = null; return; }
+    if (mode !== "big" || !touchOnFace || keepsScroll(e.target)) { touchY = null; return; }
     if (e.cancelable) e.preventDefault();
     const tt = e.touches[0];
     const y = tt && tt.clientY;
@@ -368,7 +375,11 @@ void main(){
   }, { passive: false });
   addEventListener("touchend", () => (touchY = null), { passive: true });
   // the first touch on the face sets where the finger is, so the liquid follows it
-  addEventListener("touchstart", (e) => { touchY = e.touches[0] ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener("touchstart", (e) => {
+    const tt = e.touches[0];
+    touchY = tt ? tt.clientY : null;
+    touchOnFace = !!tt && onFace(tt.clientX, tt.clientY);   // a swipe that starts on the face
+  }, { passive: true });
   window.__faceMelt = (k) => stir(k == null ? 1 : k);
   window.__faceMeltLevel = () => [energy, st.melt || 0];
   addEventListener("pointerdown", (e) => {
