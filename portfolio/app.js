@@ -293,7 +293,11 @@
      own voice and the answers written in data.js.
   ========================================================= */
   const caps = { ai: null, tts: null, dict: null };
-  const VOICE = "rounded"; // Claude's voice to use: buttery, airy, glassy or rounded
+  // The voices to choose from: Claude's four, then the device's own voice made deeper.
+  // Which one sounds most like a man is up to the visitor's ear: the [ Voice n ] button tries the next one.
+  const VOICES = ["buttery", "rounded", "glassy", "airy", "device"];
+  let voiceIx = 0;
+  try { voiceIx = Math.max(0, VOICES.indexOf(localStorage.getItem("clone-voice") || "buttery")); } catch (_) {}
   let ttsReady = null, ttsLastStart = 0, speechSeq = 0;
   // What the voice is really doing, from the audio events, so the mouth and the words keep pace with it.
   // active: a line is being spoken (maybe still loading); on: sound is coming out right now;
@@ -324,6 +328,18 @@
     soundBtn.textContent = on ? "[ Voice on ]" : "[ Voice off ]";
     if (!on) stopVoice();
   }
+  const voicePick = $("#voicePick");
+  const showVoice = () => (voicePick.textContent = `[ Voice ${voiceIx + 1} ]`);
+  showVoice();
+  voicePick.addEventListener("click", () => {
+    voiceIx = (voiceIx + 1) % VOICES.length;
+    try { localStorage.setItem("clone-voice", VOICES[voiceIx]); } catch (_) {}
+    showVoice();
+    soundTouched = true;
+    if (!state.sound) setSound(true);
+    stopVoice();
+    speak("Hi, this is Lokesh's AI clone. Is this voice good?");
+  });
   soundBtn.addEventListener("click", () => {
     soundTouched = true;
     setSound(!state.sound);
@@ -372,7 +388,7 @@
           voiceOn(true);
         };
         u.lang = voice ? voice.lang : "en-US";
-        u.pitch = 0.85; u.rate = 0.97; // a little deeper and calmer
+        u.pitch = 0.7; u.rate = 0.95; // deeper and calmer, so it sounds like a man
         if (voice) u.voice = voice;
         u.onstart = () => { started = true; vs.chars = Math.max(vs.chars, offsets[i]); voiceOn(true); };
         u.onend = () => { started = true; voiceOn(false); if (--left === 0) finish(); };
@@ -391,10 +407,10 @@
       let why = "";
       if (!caps.tts && ttsReady) await Promise.race([ttsReady, wait(2000)]);
       if (my !== speechSeq) return;
-      if (caps.tts) {
+      if (caps.tts && VOICES[voiceIx] !== "device") {
         const t0 = Date.now();
         try {
-          await caps.tts.speak(text.slice(0, 2000), { language: "en", voice: VOICE, rate: 0.97 });
+          await caps.tts.speak(text.slice(0, 2000), { language: "en", voice: VOICES[voiceIx], rate: 0.95 });
           return;
         } catch (e) {
           why = (e && e.code) || "error";

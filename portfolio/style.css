@@ -559,3 +559,6 @@ html, body { height: 100%; }
   .layer { top: 24px; }
 }
 .story__stage .story__face canvas { position: static; inset: auto; width: 100%; height: auto; cursor: default; touch-action: auto; }
+
+/* voice on/off and the voice choice, side by side */
+.voicebar { display: flex; gap: 18px; align-items: center; }
