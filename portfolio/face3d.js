@@ -73,6 +73,13 @@ float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 3; i++){ s += a*vno
 // the skull sits a little higher and smaller than the face, so its teeth clear the buttons
 vec2 skAt(vec2 b){ return (b - vec2(.5, .02))*1.15 + vec2(.5, .02); }
 // mostly the softened field, so the liquid always has a broad, rounded lip, plus the fine swirls
+// the skull picture, with its chains running (columns at 58, 154, 250 units either side of the middle)
+float skull_at(vec2 b){
+  vec2 q = (skAt(b) - .5)/K + .5;
+  float x = (q.x - .5)*900.*AR, d = abs(x)/1.049, n = floor((d - 58.)/96. + .5);
+  if (n >= 0. && abs(d - 58. - 96.*n) < 5.4) q.y = fract(q.y + T*.09*sign(x)*(mod(n, 2.) < .5 ? 1. : -1.));
+  return texture2D(SK, q).r;
+}
 float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .94); }
 
 // the face as a dark grey mask: the picture's light and shade, without its colours
@@ -177,7 +184,7 @@ void main(){
         float k = float(c)/5.;
         vec2 b = base - bend * (.72 + .56*k) * toImg;
         float fc = tone(texture2D(TEX, b).rgb) * step(0., b.x) * step(b.x, 1.) * step(0., b.y) * step(b.y, 1.);
-        float sc = texture2D(SK, (skAt(b) - .5)/K + .5).r;
+        float sc = skull_at(b);
         vec3 w = max(vec3(0.), 1. - abs(vec3(k) - vec3(.1, .5, .9))*2.2);
         under += w * mix(fc, sc, inside);
       }
@@ -620,9 +627,7 @@ void main(){
     show.fromTo(act, { show: 0 }, { show: 1, duration: calmMotion ? 0.6 : 2.4, ease: "power1.inOut" }, 0.3);
     if (calmMotion) return;
     show.to(act, { turn: -0.75, nod: 0.25, duration: 2, ease: "sine.inOut" }, 0.4)
-      .to(act, { orbs: 1, duration: 1.4, ease: "power1.out" }, 1.7)
       .to(act, { turn: 0.75, nod: -0.2, duration: 3.4, ease: "sine.inOut" }, 2.6)
-      .to(act, { orbs: 0, duration: 1.4, ease: "power1.in" }, 6.6)
       .to(act, { turn: 0, nod: 0, duration: 2, ease: "sine.inOut" }, 6.4);
   }
   // the visitor's own pointer takes over from the show

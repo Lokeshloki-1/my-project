@@ -467,7 +467,7 @@
   function openClone(silent) {
     if (state.clone) return;
     if (scrollY > 40) goTo("hero");
-    state.clone = true; state.warp = 1;
+    state.clone = true;
     if (ui !== heroUI) { setConvo(false); ui = heroUI; }
     hero.classList.add("clone");
     setTimeout(() => input.focus({ preventScroll: true }), 700);
