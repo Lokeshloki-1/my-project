@@ -131,7 +131,7 @@ void main(){
   // the liquid: nothing (0) .. a glassy chrome lip .. all liquid (1), where the skull shows
   if (MELT > .5){
     vec3 col0 = col;
-    float fade = smoothstep(CUT, CUT - .06, v.y);            // stays above the clone's text panel
+    float fade = smoothstep(CUT + .05, CUT - .01, v.y);            // stays above the clone's text panel
     const float h = .005;
     vec2 hx = vec2(h/ASP, 0.), hy = vec2(0., h);
     float dl = liquid(v - hx), dr = liquid(v + hx), du = liquid(v - hy), dd = liquid(v + hy);
@@ -165,13 +165,13 @@ void main(){
       under += vec3(.55, .75, 1.) * smoothstep(.25, .55, under.g) * (run*1.1 + blink) * inside * (1. - skull);
       // the lip: bands of black and white that follow the liquid's own contours, colours split apart.
       // its lower side catches the light; the upper side is dark, with a blurry rainbow
-      float lit = smoothstep(-.5, .55, -nd.y + .35*sin(nd.x*3. + T*.3));
+      float lit = smoothstep(-.8, .2, -nd.y + .35*sin(nd.x*3. + T*.3));
       float wob = fbm(p*3.2 + vec2(T*.12, -T*.1));
-      vec3 ph = vec3(d) + vec3(-.02, 0., .02)*(1.4 - lit);
+      vec3 ph = vec3(d) + vec3(-.03, 0., .03)*(1.6 - lit);
       vec3 band = .5 + .5*cos(6.2832*(ph*mix(1.5, 3.1, lit) + wob*3.4 + nd.x*.25));
       vec3 chrome = pow(band, vec3(mix(1.6, 1.5, lit))) * mix(.42, 1.25, lit);
       vec3 hue = .5 + .5*cos(6.2832*(d*1.9 + wob*1.3 + nd.x*.2 + vec3(0., .33, .67)));
-      chrome = mix(chrome*(.45 + hue*.75), chrome, lit*.85);
+      chrome = mix(chrome*(.4 + hue*.95), chrome, lit*.75);
       float steep = smoothstep(.4, 1.6, gl);
       float lip = smoothstep(.14, .3, d) * (1. - smoothstep(.66, .86, d)) * steep * (1. - .6*CLOSE);
       // a net of liquid strings over a fresh opening; they thin out and snap one after another
@@ -195,7 +195,7 @@ void main(){
       col = mix(col, mix(vec3(.02), vec3(.97, .98, 1.)*(.72 + .5*wob), webIn), web*.95);
       // outside it: a soft mist with a faint rainbow
       float mist = smoothstep(.004, .16, d) * (1. - smoothstep(.2, .42, d)) * smoothstep(.05, .7, gl);
-      col += (hue*mix(.05, .16, smoothstep(.5, 3., gl)) + vec3(.1, .105, .13)) * mist;
+      col += (hue*mix(.05, .3, smoothstep(.5, 3., gl)) + vec3(.1, .105, .13)) * mist;
       col += vec3(.75, .78, .85) * exp(-pow((d - .15)/.014, 2.)) * smoothstep(.3, 1.5, gl) * .5 * (1. - CLOSE);   // a thin bright outline
       if (YOUNG > .01){
         vec3 pool = col0 * (1. - smoothstep(.02, .14, d)*.97);
@@ -376,9 +376,10 @@ void main(){
       // r: the liquid; g: how settled the opening is there (0 fresh, full of strings .. 1 clear);
       // b: how recently the pointer was near (1 just now .. 0 long ago)
       pour: prog("vec2 d=(s-P.xy)*vec2(ASP,1.);float l=dot(d,d);vec4 o=texture2D(A,s);o.r+=max(0.,Q.y-o.r)*Q.x*exp(-l/(P.z*P.z));o.b=max(o.b,1.1*exp(-l/(P.w*P.w)));gl_FragColor=o;"),
-      // near the pointer the opening spreads by itself (B: the blurred liquid), up to an oval that leaves its lip on
-      // the screen; where the pointer has not been for a while it dissolves
-      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r,e=length((s-P.xy)*vec2(ASP,1.)/P.zw),near=smoothstep(.18,.42,o.b);o.r+=max(0.,1.05-o.r)*(1.-exp(-DT*K*near*smoothstep(.16,.5,b)*(1.-smoothstep(.8,1.,e))));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
+      // near the pointer the opening spreads by itself (B: the blurred liquid) into an oval round the skull. The oval's
+      // edge is a slope, and that slope is the thick silver ring; what flows out past it dries. Where the pointer has
+      // not been for a while it all dissolves
+      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),e=length(q)*(1.+.035*sin(n*3.+Q.x*.7)+.025*sin(n*5.-Q.x*.9)),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.7,1.2,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*smoothstep(.1,.4,b)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,4.5)));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
       // drying: from the edges and the far corners inward
       shrink: prog("vec2 q=s-vec2(.5,.7);vec4 o=texture2D(A,s);o.r=max(0.,o.r-DT*K*(.11+(max(0.,1.03-texture2D(B,s).r)*.8+dot(q,q))));gl_FragColor=o;"),
       curl: prog("gl_FragColor=vec4(.5*(a(X).y-a(-X).y-a(Y).x+a(-Y).x));"),
@@ -446,7 +447,7 @@ void main(){
           run(S.move, dye, dye[0], vel[0], { dt });
         }
         if (drying) run(S.shrink, dye, dye[0], wide[0], { dt, k: drying });
-        run(S.grow, dye, dye[0], wide[0], { dt, k: drying ? 0 : spread, p: oval });
+        run(S.grow, dye, dye[0], wide[0], { dt, k: drying ? 0 : spread, p: oval, q: [performance.now() / 1000 % 628, 0] });
         run(S.blur, wide, dye[0], null, { q: [1, 0] }); run(S.blur, wide, wide[0], null, { q: [0, 1] });
       },
       bind() { done(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, dye[0].t); gl.uniform1i(U.DYE, 5);
@@ -613,6 +614,8 @@ void main(){
       // the liquid follows the pointer a moment later, as if it were heavy
       let due = 0;
       while (due < trail.length && (!trail[due] || now - trail[due][3] > 110)) due++;
+      const hh = hero.clientHeight, tall = fr.h / hh * 0.465;   // the ring fits the skull, whatever the screen
+      const oval = [(fr.x + fr.w / 2) / hero.clientWidth, (fr.y + fr.h * 0.418) / hh, Math.min(a * 0.44, tall * 0.88), tall];
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
@@ -629,7 +632,9 @@ void main(){
         for (let i = 1; i <= n; i++) {
           const k = i / n, sw = Math.random() - 0.5;
           const x = o[0] + (q[0] - o[0]) * k, y = o[1] + dy * k;
-          fluid.pour(x, y, r * (0.8 + 0.4 * Math.random()), 0.5, full, fr.w / hero.clientHeight * 0.6);
+          // past the ring it stays a trail of glass
+          const out = Math.hypot((x - oval[0]) * a / oval[2], (y - oval[1]) / oval[3]) > 0.9;
+          fluid.pour(x, y, r * (0.8 + 0.4 * Math.random()), 0.5, out ? Math.min(full, 0.5) : full, fr.w / hero.clientHeight * 0.6);
           fluid.push(x, y, r * 1.1, dx * v * 0.8 - dy * v * sw, dy * v * 0.8 + dx * v * sw);
         }
         left = Math.max(1, left - n);
@@ -637,10 +642,9 @@ void main(){
       // a fresh trail is a pool of black glass with a thin white edge; with more movement it turns to rainbow and chrome
       st.young = fluid.live ? Math.min(st.young, 1 - Math.max(0, Math.min(1, (energy - 0.025) / 0.06))) : 1;
       if (fluid.live) {
-        const hh = hero.clientHeight, cut = panelY / hh;
         fluid.step(sdt, st.young < 0.01 && idle ? 3 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
           9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
-          [(fr.x + fr.w / 2) / hero.clientWidth, cut * 0.47, a * 0.5, cut * 0.53]);
+          oval);
         fluid.bind();
       }
     }
