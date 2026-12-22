@@ -193,6 +193,8 @@ void main(){
       }
       col = mix(under, chrome + under*.12, lip);
       col = mix(col, mix(vec3(.02), vec3(.97, .98, 1.)*(.72 + .5*wob), webIn), web*.95);
+      // where the pointer has left, the edge turns to pale smoke, a little violet and green
+      col = mix(col, vec3(.27, .28, .37)*(.45 + .9*wob) + hue*.13, CLOSE * smoothstep(.03, .3, d) * (1. - smoothstep(.6, .98, d)) * .7);
       // outside it: a soft mist with a faint rainbow
       float mist = smoothstep(.004, .16, d) * (1. - smoothstep(.2, .42, d)) * smoothstep(.05, .7, gl);
       col += (hue*mix(.05, .3, smoothstep(.5, 3., gl)) + vec3(.1, .105, .13)) * mist;
@@ -379,7 +381,7 @@ void main(){
       // near the pointer the opening spreads by itself (B: the blurred liquid) into an oval round the skull. The oval's
       // edge is a slope, and that slope is the thick silver ring; what flows out past it dries. Where the pointer has
       // not been for a while it all dissolves
-      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),e=length(q)*(1.+.035*sin(n*3.+Q.x*.7)+.025*sin(n*5.-Q.x*.9)),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.7,1.2,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*smoothstep(.1,.4,b)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,4.5)));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
+      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),e=length(q)*(1.+.035*sin(n*3.+Q.x*.7)+.025*sin(n*5.-Q.x*.9)),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.7,1.2,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*smoothstep(.1,.4,b)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,3.)));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
       // drying: from the edges and the far corners inward
       shrink: prog("vec2 q=s-vec2(.5,.7);vec4 o=texture2D(A,s);o.r=max(0.,o.r-DT*K*(.11+(max(0.,1.03-texture2D(B,s).r)*.8+dot(q,q))));gl_FragColor=o;"),
       curl: prog("gl_FragColor=vec4(.5*(a(X).y-a(-X).y-a(Y).x+a(-Y).x));"),
@@ -615,16 +617,20 @@ void main(){
       let due = 0;
       while (due < trail.length && (!trail[due] || now - trail[due][3] > 110)) due++;
       const hh = hero.clientHeight, tall = fr.h / hh * 0.465;   // the ring fits the skull, whatever the screen
-      const oval = [(fr.x + fr.w / 2) / hero.clientWidth, (fr.y + fr.h * 0.418) / hh, Math.min(a * 0.44, tall * 0.88), tall];
+// the opening leans and widens toward the pointer, so its ring goes where the mouse goes
+      const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, to = st.tp && !idle ? st.tp : [fx, fy];
+      st.ox = (st.ox || 0) + ((to[0] - fx) * 0.55 - (st.ox || 0)) * Math.min(1, dt * 3);
+      st.oy = (st.oy || 0) + ((to[1] - fy) * 0.15 - (st.oy || 0)) * Math.min(1, dt * 3);
+      const oval = [fx + st.ox, fy + st.oy, Math.min(a * 0.46, tall * 0.98) + Math.abs(st.ox) * a * 0.45, tall];
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
         if (!q || !o) return;
         const dx = (q[0] - o[0]) * a, dy = q[1] - o[1], len = Math.hypot(dx, dy);
         if (len < 0.0005) return;
-        // only movement over the face opens it; beside the face the pointer just leaves glassy liquid
+        // movement over the face or beside it (never over the text panel) opens it
         // (about 1.7 canvas heights of movement, several strokes across the face, before the skull starts to open)
-        stir(q[2] || energy > 0.2 ? len * (energy < 0.12 ? 0.072 : 0.08) : 0);
+        stir(len * (energy < 0.12 ? 0.072 : 0.08));
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
         const full = (q[2] ? 0.5 : 0.34) * (1 - open) + 1.05 * open;
