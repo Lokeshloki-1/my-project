@@ -73,7 +73,7 @@ vec2 skAt(vec2 b){ return (b - vec2(.5, .02))*1.15 + vec2(.5, .02); }
 float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .94); }
 
 // the face as a dark grey mask: the picture's light and shade, without its colours
-float tone(vec3 c){ return pow(dot(c, vec3(.3, .4, .3)), .95) * .85; }
+float tone(vec3 c){ float l = dot(c, vec3(.3, .4, .3)); return .05*smoothstep(0., .04, l) + .40*pow(l, .85); }
 
 void main(){
   vec2 uv = (v - FR.xy) / FR.zw, p = vec2(uv.x*AR, uv.y);   // image coords
@@ -105,14 +105,14 @@ void main(){
   if (CUT < 1.1){
     float sm = fbm(p*.6 + vec2(T*.03, -T*.02) + .3*sin(p.yx*1.5 + T*.1));
     vec2 w = vec2(v.x*ASP, v.y), hd = (base - vec2(.5, .36)) * vec2(AR, 1.);
-    float glow = smoothstep(.46, .82, sm)*.10 + exp(-dot(hd, hd)*3.6)*smoothstep(.25, .75, sm)*.17;     // smoke, thicker round the head
+    float glow = smoothstep(.46, .82, sm)*.06 + exp(-dot(hd, hd)*3.6)*smoothstep(.25, .75, sm)*.10;     // smoke, thicker round the head
     // two ribbons of pale light that fold slowly, sharp on one side and blurred on the other; behind the face
     for (int i = 0; i < 2; i++){
       float k = float(i), sd = 7.3*k;
       float fold = .13*sin(w.y*13. + T*.13 + sd) + .34*(vnoise(w*2.7 + vec2(sd, T*.05)) - .5);
       float x = w.x + fold;
       float y = mix(.62, .05, k)*mix(1., CUT/.68, 1. - k) + .085*sin(x*5.2 - T*.11 + sd) + .15*(vnoise(vec2(x*2.6 + sd, T*.06)) - .5);
-      float dy = v.y - y, wd = .010 + .045*vnoise(vec2(x*1.7 - T*.04, sd));
+      float dy = v.y - y, wd = .008 + .026*vnoise(vec2(x*1.7 - T*.04, sd));
       float line = dy < 0. ? exp(dy/.009) : exp(-dy/wd);
       float away = smoothstep(.30, .62, abs(base.x - .5)*AR);                             // they fade out near the face
       glow += line * mix(.62, .42, k) * mix(.12, 1., away) * (.45 + .75*vnoise(vec2(x*1.9 + sd, 3. + T*.05)));
@@ -180,11 +180,14 @@ void main(){
       // its lower side catches the light; the upper side is dark, with a blurry rainbow
       float lit = smoothstep(-.8, .2, -nd.y + .35*sin(nd.x*3. + T*.3));
       float wob = fbm(p*3.2 + vec2(T*.12, -T*.1));
-      vec3 ph = vec3(d) + vec3(-.03, 0., .03)*(1.6 - lit);
-      vec3 band = .5 + .5*cos(6.2832*mix(ph*1.5 + wob*3. + nd.x*.25, (ph - .55)*2.3 + (wob - .5)*.7, lit));   // lit: one broad silver band between dark lines
-      vec3 chrome = pow(band, vec3(mix(1.6, .8, lit))) * mix(.42, 1.25, lit);
+      vec3 ph = vec3(d) + vec3(-.016, 0., .016)*(1.8 - lit);
+      vec3 dark = pow(.5 + .5*cos(6.2832*(ph*1.5 + wob*3. + nd.x*.25)), vec3(1.6)) * .34;
+      vec3 dw = ph + (wob - .5)*.14;
+      vec3 core = smoothstep(vec3(.44), vec3(.50), dw) * (1. - smoothstep(vec3(.62), vec3(.69), dw));
+      vec3 fine = pow(.5 + .5*cos(6.2832*(ph*6. + wob*1.5)), vec3(2.2)) * (1. - smoothstep(vec3(.36), vec3(.42), dw)*(1. - smoothstep(vec3(.70), vec3(.76), dw)));
+      vec3 chrome = mix(dark, core*(.62 + .8*wob) + fine*.62, lit);
       vec3 hue = .5 + .5*cos(6.2832*(d*1.9 + wob*1.3 + nd.x*.2 + vec3(0., .33, .67)));
-      chrome = mix(chrome*(.4 + hue*.95), chrome, lit*.75);
+      chrome = mix(chrome*(.35 + hue*.9), chrome, lit*.9);
       float steep = smoothstep(.4, 1.6, gl);
       float lip = smoothstep(.14, .3, d) * (1. - smoothstep(.66, .86, d)) * steep * (1. - .6*CLOSE);
       // a net of liquid strings over a fresh opening; they thin out and snap one after another
@@ -200,7 +203,7 @@ void main(){
           if (m < f1){ f2 = f1; f1 = m; id += hs; } else if (m < f2){ f2 = m; id += hs*.37; }
         }
         float gap = sqrt(f2) - sqrt(f1);
-        float wd = .3*max(0., 1. - set*1.15)*step(set, .25 + .75*fract(id*3.7));
+        float wd = .17*max(0., 1. - set*1.5)*step(.45 + set*.5, fract(id*3.7));
         web = (1. - smoothstep(wd*.75, wd + .02, gap)) * step(.01, wd) * inside * (1. - CLOSE);
         webIn = 1. - smoothstep(wd*.2, wd*.8, gap);
       }
@@ -210,8 +213,8 @@ void main(){
       col = mix(col, vec3(.27, .28, .37)*(.45 + .9*wob) + hue*.13, CLOSE * smoothstep(.03, .3, d) * (1. - smoothstep(.6, .98, d)) * .7);
       // outside it: a soft mist with a faint rainbow
       float mist = smoothstep(.004, .16, d) * (1. - smoothstep(.2, .42, d)) * smoothstep(.05, .7, gl);
-      col += (hue*mix(.05, .3, smoothstep(.5, 3., gl)) + vec3(.1, .105, .13)) * mist;
-      col += vec3(.75, .78, .85) * exp(-pow((d - .15)/.014, 2.)) * smoothstep(.3, 1.5, gl) * .5 * (1. - CLOSE);   // a thin bright outline
+      col += (hue*mix(.03, .11, smoothstep(.5, 3., gl)) + vec3(.12, .125, .155)) * mist;
+      col += vec3(.75, .78, .85) * exp(-pow((d - .15)/.01, 2.)) * smoothstep(.3, 1.5, gl) * .4 * (1. - CLOSE);   // a thin bright outline
       if (YOUNG > .01){
         vec3 pool = col0 * (1. - smoothstep(.02, .14, d)*.97);
         pool += vec3(.85, .88, .94) * exp(-pow((d - .15)/.013, 2.)) * smoothstep(.2, 1.2, gl);         // the edge
@@ -360,7 +363,7 @@ void main(){
       let busy = 0;
       for (let j = -3; j <= 3; j++) for (let i = -2; i <= 2; i++) busy += d[((y + j) * LW + x + i) * 4] > 40 ? 1 : 0;
       if (busy > 2) continue;
-      const v = 70 + rnd() * 90 | 0; G.fillStyle = `rgb(${v},${v},${v})`;
+      const v = 90 + rnd() * 110 | 0; G.fillStyle = `rgb(${v},${v},${v})`;
       G.fillText(glyphs[rnd() * glyphs.length | 0], x * 4, y * 4);
     }
     G.fillStyle = "rgba(0,0,0,.22)";
