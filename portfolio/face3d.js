@@ -196,6 +196,11 @@ void main(){
                 + pow(.5 + .5*sin(dot(skuv, vec2(-29., 53.))*3. - T*3.7 + 1.7), 30.);
       float blink = step(.94, hash(floor(skuv*vec2(90., 45.)) + floor(T*4.)))*.6;
       under += vec3(.55, .75, 1.) * smoothstep(.25, .55, under.g) * (run*1.1 + blink) * inside * (1. - .96*skull);
+      // wherever the board is dark it is a night sky: deep blue, with stars that twinkle
+      vec2 sq = v*vec2(ASP, 1.)*70., cell = floor(sq);
+      float star = step(.93, hash(cell)) * smoothstep(.32, .02, length(fract(sq) - .5)) * (.55 + .45*sin(T*3. + hash(cell + 7.)*40.));
+      vec3 sky = mix(vec3(.025, .08, .2), vec3(.008, .022, .07), v.y) + vec3(.025, .08, .15)*smoothstep(.35, .8, fbm(p*2.2 + T*.03)) + vec3(.85, .93, 1.)*star;
+      under += sky * (1. - smoothstep(.03, .22, under.g)) * inside * (1. - skull);
       // light sliding over the skull's metal
       float shine = sin((skuv.x*1.3 + skuv.y*.5)*22. - ROT.x*2.4 - T*.55);
       under *= 1. + skull * inside * (.38*pow(.5 + .5*shine, 5.) - .13 - ROT.x*el.x*.4);
@@ -806,13 +811,13 @@ void main(){
         if (to[2]) st.on = Math.min(1, st.on + dt * 1.6);
       }
       const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = st.on * st.on * (3 - 2 * st.on), mix = (p, q) => p + (q - p) * on;
-      const ball = tall * (0.3 + 0.5 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
+      const ball = tall * (0.38 + 0.62 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
       const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
-        mix(ball, Math.min(a * 0.46, tall * 0.98) + Math.abs(px - fx) * a * 0.25), mix(ball, tall)];
+        mix(ball, Math.min(a * 0.47, tall * 1.14) + Math.abs(px - fx) * a * 0.25), mix(ball, tall * 1.14)];
       const wide = Math.max(0, Math.min(1, (energy - 0.42) / 0.4)) * on, room = panelY / hh;
       // big, but not everything: it goes with the pointer, and the side it leaves closes
       oval[0] += (Math.max(0.2, Math.min(0.8, px)) - oval[0]) * wide; oval[1] += (room * 0.5 + (py - room * 0.5) * 0.25 - oval[1]) * wide;
-      oval[2] += (a * 0.34 - oval[2]) * wide; oval[3] += (room * 0.58 - oval[3]) * wide;
+      oval[2] += (a * 0.4 - oval[2]) * wide; oval[3] += (room * 0.64 - oval[3]) * wide;
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
