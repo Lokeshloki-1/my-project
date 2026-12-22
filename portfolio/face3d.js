@@ -55,7 +55,12 @@ float wave(vec2 p){
   return s;
 }
 
-float hash(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7)))*43758.5453); }
+// without sin(): some phone and tablet GPUs round it differently from cell to cell, which shows as torn squares
+float hash(vec2 q){
+  vec3 a = fract(vec3(q.xyx)*.1031);
+  a += dot(a, a.yzx + 33.33);
+  return fract((a.x + a.y)*a.z);
+}
 float vnoise(vec2 q){
   vec2 i = floor(q), u = fract(q); u = u*u*(3. - 2.*u);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y);
@@ -591,7 +596,7 @@ void main(){
     if (window.__faceHold) lastStir = now;                   // tests: hold it where it is
     if (m !== "big") { energy = 0; trail = []; st.tp = null; }
     const idle = now - lastStir > 1400;
-    if (idle) energy = Math.max(0, energy - dt * 1.2);
+    energy = Math.max(0, energy - dt * (idle ? 1.2 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
     st.close = (st.close || 0) + ((idle ? 1 : 0) - (st.close || 0)) * Math.min(1, dt * (idle ? 1.2 : 6));
     if (fluid && m === "big") {
       const a = W / H, sdt = Math.min(dt, 1 / 30);
@@ -602,7 +607,8 @@ void main(){
         const dx = (q[0] - o[0]) * a, dy = q[1] - o[1], len = Math.hypot(dx, dy);
         if (len < 0.0005) return;
         // only movement over the face opens it; beside the face the pointer just leaves glassy liquid
-        stir(q[2] || energy > 0.2 ? len * 0.2 : 0);
+        // (about 2.7 canvas heights of movement, many strokes across the face, before the skull starts to open)
+        stir(q[2] || energy > 0.2 ? len * (energy < 0.12 ? 0.045 : 0.08) : 0);
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
         const full = (q[2] ? 0.5 : 0.34) * (1 - open) + 1.05 * open;
@@ -618,7 +624,8 @@ void main(){
       trail = [];
       if (fluid.live) { 
         const hh = hero.clientHeight, cut = panelY / hh;
-        fluid.step(sdt, idle, 9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
+        fluid.step(sdt, idle || energy < 0.12,      // until it opens, the trail keeps drying behind the pointer
+          9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
           [(fr.x + fr.w / 2) / hero.clientWidth, cut * 0.47, a * 0.5, cut * 0.53]);
         fluid.bind(); }
     }
