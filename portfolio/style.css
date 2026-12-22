@@ -542,7 +542,10 @@ html, body { height: 100%; }
 
 /* the 3D chrome face (face3d.js); the SVG face stays only as a fallback */
 .bigface.gl > svg, .gl > svg.face { display: none; }
-.bigface .face3d { position: absolute; top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 2700 / 1270; transform: translateX(-50%); }
+/* the face canvas covers the whole hero; it shows once the clone is open */
+.hero > .face3d { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none;
+  opacity: 0; transition: opacity 0.8s 0.3s; }
+.hero.clone > .face3d { opacity: 1; }
 .face3d-small { width: 100%; height: auto; display: block; }
 .avatar__face.gl, .story__face.gl { align-items: start; }
 .avatar__face.gl, .story__face.gl { display: block; }

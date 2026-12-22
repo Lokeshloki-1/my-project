@@ -22,7 +22,8 @@
   // where things are on the image (0..1, from the top-left)
   const MOUTH_AT = [0.5, 0.712];
   const N = 16; // ripples at once
-  const SX = 3;  // the canvas spans 3 face-widths, so the water works around the face too
+  const SX = 3;  // for the small faces: the canvas spans 3 face-widths
+  const KX = 6, KY = 3; // the skull texture: the face in the middle, circuit board all around
 
   const VS = "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}";
   const FS = `
@@ -32,7 +33,8 @@ uniform sampler2D TEX, MASK;  // MASK: white where the face is
 uniform sampler2D SK;         // the pixel skull and circuit board, over the whole canvas
 uniform float MELT;           // 0: the face; 1: melted away to the skull
 uniform float T, MOUTH, HOVER, AR;
-const float SX = ${SX}.;    // the canvas is this many face-widths wide: water around the face too
+uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
+const vec2 K = vec2(${KX}., ${KY}.);   // the skull texture spans this many face widths and heights
 uniform vec2 MP;            // the pointer, in image coords
 uniform vec4 DROPS[${N}];   // x, y, age (s), strength
 const vec2 MC = vec2(${MOUTH_AT[0]}, ${MOUTH_AT[1]});
@@ -60,11 +62,11 @@ float meltField(vec2 q, vec2 mp){
   float n = fbm(q*1.7 + vec2(T*.16, -T*.12) + .4*vec2(sin(T*.3 + q.y*3.), cos(T*.25 + q.x*3.)));
   // spreads from the middle over the face and the whole background, gathering near the pointer
   float d = length(q - mp);
-  return n*1.3 - .9 + MELT*1.3 + MELT*HOVER*.3*exp(-d*d/.06) - .75*length((q - vec2(.5*AR, .45))*vec2(.75, 1.));
+  return n*1.3 - .9 + MELT*1.3 + MELT*HOVER*.3*exp(-d*d/.06) - .3*length((q - vec2(.5*AR, .45))*vec2(.75, 1.));
 }
 
 void main(){
-  vec2 uv = vec2((v.x - .5)*SX + .5, v.y), p = vec2(uv.x*AR, uv.y);   // image coords
+  vec2 uv = (v - FR.xy) / FR.zw, p = vec2(uv.x*AR, uv.y);   // image coords
   vec2 base = uv;
   // where the face is: the face itself is never bent or covered, it stays exactly as the picture
   float inb0 = step(0., base.x)*step(base.x, 1.);
@@ -111,7 +113,7 @@ void main(){
   if (MELT > .003){
     vec3 col0 = col;
     // the melt fades out toward the canvas edges, so it blends into the page instead of sitting in a box
-    float fade = smoothstep(0., .22, v.y) * smoothstep(1., .78, v.y) * smoothstep(0., .14, v.x) * smoothstep(1., .86, v.x);
+    float fade = 1.;   // the canvas covers the whole screen: the melt fills it evenly
     vec2 mp = vec2(MP.x*AR, MP.y);
     float fm = meltField(p, mp);
     const float h = .006;
@@ -122,7 +124,8 @@ void main(){
     vec2 bend = normalize(gm + 1e-5) * .03 * edge * sign(dd);                            // the rim bends what is behind it, like thick glass
     vec3 fc = texture2D(TEX, base - bend*vec2(1., 1.)).rgb * inb0;
     col = mix(col, fc*(1. - .3*edge), edge*.8);
-    vec3 sk = texture2D(SK, v - bend*vec2(1./(SX*AR), 1.)*1.5).rgb;
+    vec2 skuv = (base - .5) / K + .5;
+    vec3 sk = texture2D(SK, skuv - bend*vec2(1./(K.x*AR), 1./K.y)*1.5).rgb;
     col = mix(col, sk, inside);
     // chrome: a bright white core with rainbow film on both sides, lit from the top left
     vec3 nrm = normalize(vec3(-gm*.08, 1.));
@@ -140,9 +143,9 @@ void main(){
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
   col *= 1. - gap*.85;
-  col *= smoothstep(1., .93, v.y);                       // the neck fades out
+  col *= max(smoothstep(1., .93, base.y), a0);           // the neck fades out (not the melt)
   // the face is solid (it is dark glass, the stars must not show through it); around it, by brightness
-  float a = clamp(max(max(max(col.r, max(col.g, col.b))*1.5, face*smoothstep(1., .93, v.y)), a0), 0., 1.);
+  float a = clamp(max(max(max(col.r, max(col.g, col.b))*1.5, face*smoothstep(1., .93, base.y)), a0), 0., 1.);
   gl_FragColor = vec4(col, a);
 }`;
 
@@ -162,7 +165,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "MELT", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "MELT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -186,14 +189,14 @@ void main(){
 
   // the pixel skull on a circuit board, drawn here (no image file), on texture unit 2
   function makeSkull() {
-    const LH = 220, LW = Math.round(LH * AR * SX);            // low-res pixel grid over the whole canvas
+    const FH = 150, LH = FH * KY, LW = Math.round(FH * AR * KX);   // low-res pixel grid; the face is the middle cell
     const lo = document.createElement("canvas"); lo.width = LW; lo.height = LH;
     const g = lo.getContext("2d");
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     g.fillStyle = "#050505"; g.fillRect(0, 0, LW, LH);
     // circuit board: traces, pads and chips
     g.lineWidth = 1; g.lineCap = "square";
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 300; i++) {
       let x = Math.floor(rnd() * LW), y = Math.floor(rnd() * LH);
       g.strokeStyle = `rgb(${70 + rnd() * 70 | 0},${70 + rnd() * 70 | 0},${70 + rnd() * 70 | 0})`;
       g.beginPath(); g.moveTo(x + .5, y + .5);
@@ -204,17 +207,17 @@ void main(){
       g.stroke();
       g.beginPath(); g.arc(x + .5, y + .5, 1.5 + rnd() * 2, 0, 7); g.stroke();
     }
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 110; i++) {
       const x = rnd() * LW | 0, y = rnd() * LH | 0, w = 6 + rnd() * 14 | 0, hh = 4 + rnd() * 9 | 0;
       g.fillStyle = "#151515"; g.fillRect(x, y, w, hh);
       g.strokeStyle = "#8a8a8a"; g.strokeRect(x + .5, y + .5, w, hh);
       for (let k = 2; k < w; k += 3) { g.fillStyle = "#9a9a9a"; g.fillRect(x + k, y - 1, 1, 1); g.fillRect(x + k, y + hh + 1, 1, 1); }
     }
     // the skull, over the face (the middle third)
-    const cx = LW / 2, s = LH / 160;
+    const cx = LW / 2, s = FH / 160, top = FH * (KY - 1) / 2;
     g.lineWidth = 1;
-    const P = (x, y) => [cx + x * s, y * s];
-    g.fillStyle = "#000"; g.beginPath(); g.ellipse(cx, 78 * s, 58 * s, 76 * s, 0, 0, 7); g.fill();
+    const P = (x, y) => [cx + x * s, top + y * s];
+    g.fillStyle = "#000"; g.beginPath(); g.ellipse(cx, top + 78 * s, 58 * s, 76 * s, 0, 0, 7); g.fill();
     const bone = g.createLinearGradient(0, 8 * s, 0, 140 * s);
     bone.addColorStop(0, "#f4f4f4"); bone.addColorStop(.55, "#bdbdbd"); bone.addColorStop(1, "#7d7d7d");
     g.fillStyle = bone;
@@ -257,7 +260,7 @@ void main(){
       d[i] = d[i + 1] = d[i + 2] = q;
     }
     g.putImageData(id, 0, 0);
-    const big2 = document.createElement("canvas"); big2.width = LW * 6; big2.height = LH * 6;
+    const big2 = document.createElement("canvas"); big2.width = LW * 4; big2.height = LH * 4;
     const G = big2.getContext("2d"); G.imageSmoothingEnabled = false;
     G.drawImage(lo, 0, 0, big2.width, big2.height);
     G.fillStyle = "rgba(0,0,0,.22)";
@@ -297,7 +300,8 @@ void main(){
   };
   img.src = "face.jpg";
 
-  big.prepend(cv);
+  // the canvas covers the whole hero, so the melt and the circuit board fill the screen
+  big.parentNode.insertBefore(cv, big);
   const smalls = ["smallface", "storyFace"].map((id) => {
     const el = document.getElementById(id);
     if (!el) return null;
@@ -319,8 +323,8 @@ void main(){
   function onMove(e) {
     st.lx = (e.clientX / innerWidth - 0.5) * 2; st.ly = (e.clientY / innerHeight - 0.5) * 2;
     if (mode !== "big") return;
-    const r = cv.getBoundingClientRect(), hr = hero.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width - 0.5) * SX + 0.5, y = (e.clientY - r.top) / r.height;
+    const hr = hero.getBoundingClientRect();
+    const x = (e.clientX - hr.left - fr.x) / fr.w, y = (e.clientY - hr.top - fr.y) / fr.h;
     // anywhere over the face or the space around it (inside the hero)
     st.over = e.clientX > hr.left && e.clientX < hr.right && e.clientY > hr.top && e.clientY < hr.bottom && y > -0.05 && y < 1;
     if (!st.over) return;
@@ -376,11 +380,20 @@ void main(){
 
 
   let mode = "", W = 0, H = 0;
+  // the face's box in the hero, in CSS px (from the layout, so the open animation doesn't shift it)
+  const fr = { x: 0, y: 0, w: 1, h: 1 };
   function size(m) {
-    const b = big.getBoundingClientRect();
     const dpr = Math.min(devicePixelRatio || 1, 1.25);
-    const h = m === "big" ? Math.max(240, Math.round(b.height * dpr)) : 300;
-    const w = Math.round(h * AR * SX);
+    let w, h;
+    if (m === "big") {
+      w = Math.round(hero.clientWidth * dpr); h = Math.round(hero.clientHeight * dpr);
+      fr.h = big.offsetHeight; fr.w = fr.h * AR;
+      fr.x = big.offsetLeft - fr.w / 2; fr.y = big.offsetTop;   // the box is centred on its left (translate -50%)
+      gl.uniform4f(U.FR, fr.x / hero.clientWidth, fr.y / hero.clientHeight, fr.w / hero.clientWidth, fr.h / hero.clientHeight);
+    } else {
+      h = 300; w = Math.round(h * AR * SX);
+      gl.uniform4f(U.FR, 1 / SX, 0, 1 / SX, 1);
+    }
     if (w !== W || h !== H) { W = cv.width = w; H = cv.height = h; gl.viewport(0, 0, w, h); }
   }
   function wanted() {
@@ -410,7 +423,6 @@ void main(){
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
     st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.06; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.06;
-    cv.style.transform = "translateX(-50%)"; // the face stays still, as the picture
 
     dropData.fill(0);
     drops.forEach((d, i) => {
@@ -433,6 +445,7 @@ void main(){
       const px = Math.round(r.width * Math.min(devicePixelRatio || 1, 2));
       if (s.c.width !== px) { s.c.width = px; s.c.height = Math.round(px * 1.15); }
       s.g.clearRect(0, 0, s.c.width, s.c.height);
+      if (mode !== "small") return;
       const fw = W / SX; // just the face, from the middle of the canvas
       s.g.drawImage(cv, fw, 0, fw, fw * 1.15, 0, 0, s.c.width, s.c.height);
     });
