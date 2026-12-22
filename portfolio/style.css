@@ -557,8 +557,8 @@ html, body { height: 100%; }
 .bigface.gl > svg, .gl > svg.face { display: none; }
 /* the face canvas covers the whole hero; it shows once the clone is open */
 .hero > .face3d { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none;
-  opacity: 0; transition: opacity 0.8s 0.3s; }
-.hero.clone > .face3d { opacity: 1; }
+  opacity: 0; transition: opacity 0.25s 0.55s; }
+.hero.clone > .face3d { opacity: 1; transition: opacity 0.4s; }
 .face3d-small { width: 100%; height: auto; display: block; }
 .avatar__face.gl, .story__face.gl { align-items: start; }
 .avatar__face.gl, .story__face.gl { display: block; }

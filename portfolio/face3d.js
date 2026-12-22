@@ -38,6 +38,8 @@ uniform sampler2D DYE;        // how much liquid is at each point of the canvas 
 uniform float ASP, MELT, YOUNG;      // canvas width / height; MELT: is there any liquid at all
 uniform float CUT;            // the melt stays above this line (canvas y, 0..1): the clone's text panel stays clear
 uniform float T, MOUTH, HOVER, AR;
+uniform float SHOW;           // 0: all dark .. 1: the face is there
+uniform vec2 ROT;             // how far the head is turned: x sideways, y up and down (-1..1)
 uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
 const vec2 K = vec2(${KX}., ${KY}.);   // the skull texture spans this many face widths and heights
 uniform vec2 MP;            // the pointer, in image coords
@@ -76,7 +78,12 @@ float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(
 float tone(vec3 c){ float l = dot(c, vec3(.3, .4, .3)); return .05*smoothstep(0., .04, l) + .40*pow(l, .85); }
 
 void main(){
-  vec2 uv = (v - FR.xy) / FR.zw, p = vec2(uv.x*AR, uv.y);   // image coords
+  vec2 uv = (v - FR.xy) / FR.zw;                               // image coords
+  // the head turns: what is nearer (the middle of the face) moves further than the rim
+  vec2 el = (uv - vec2(.5, .45)) / vec2(.50, .56);
+  float deep = max(0., 1. - dot(el, el));
+  uv -= ROT * vec2(.075, .045) * deep;
+  vec2 p = vec2(uv.x*AR, uv.y);
   vec2 base = uv;
   // where the face is: the face itself is never bent or covered, it stays exactly as the picture
   float inb0 = step(0., base.x)*step(base.x, 1.);
@@ -101,6 +108,8 @@ void main(){
   float inb = step(0., uv.x)*step(uv.x, 1.)*step(0., uv.y)*step(uv.y, 1.);
   vec3 col0f = texture2D(TEX, uv).rgb * inb;
   vec3 col = mix(col0f, vec3(tone(col0f)) * vec3(.96, .98, 1.), smoothstep(.35, .75, face));
+  // the light stays where it is while the head turns, so the side turned to it brightens
+  col *= 1. + face * clamp(dot(ROT, vec2(-el.x*.9, -el.y*.5)), -.45, .6);
   // big screen only: soft grey smoke drifting slowly in the dark round the face
   if (CUT < 1.1){
     float sm = fbm(p*.6 + vec2(T*.03, -T*.02) + .3*sin(p.yx*1.5 + T*.1));
@@ -175,7 +184,10 @@ void main(){
       float run = pow(.5 + .5*sin(dot(skuv, vec2(61., 37.))*3. - T*5.), 30.)
                 + pow(.5 + .5*sin(dot(skuv, vec2(-29., 53.))*3. - T*3.7 + 1.7), 30.);
       float blink = step(.94, hash(floor(skuv*vec2(90., 45.)) + floor(T*4.)))*.6;
-      under += vec3(.55, .75, 1.) * smoothstep(.25, .55, under.g) * (run*1.1 + blink) * inside * (1. - skull);
+      under += vec3(.55, .75, 1.) * smoothstep(.25, .55, under.g) * (run*1.1 + blink) * inside * (1. - .96*skull);
+      // light sliding over the skull's metal
+      float shine = sin((skuv.x*1.3 + skuv.y*.5)*22. - ROT.x*2.4 - T*.55);
+      under *= 1. + skull * inside * (.38*pow(.5 + .5*shine, 5.) - .13 - ROT.x*el.x*.4);
       // the lip: bands of black and white that follow the liquid's own contours, colours split apart.
       // its lower side catches the light; the upper side is dark, with a blurry rainbow
       float lit = smoothstep(-.8, .2, -nd.y + .35*sin(nd.x*3. + T*.3));
@@ -231,7 +243,10 @@ void main(){
   col *= max(smoothstep(1., .93, base.y), a0);           // the neck fades out (not the melt)
   // the face is solid (it is dark glass, the stars must not show through it); around it, by brightness
   float a = clamp(max(max(max(col.r, max(col.g, col.b))*1.5, face*smoothstep(1., .93, base.y)), a0), 0., 1.);
-  gl_FragColor = vec4(col, a);
+  // out of the dark and back into it: patches of light spread over the face
+  float dawn = smoothstep(0., .55, SHOW*1.75 - .55*fbm(p*2.6 + vec2(0., T*.06)) - .35*(1. - deep) - .12);
+  dawn = mix(dawn, 1., smoothstep(.9, 1., SHOW));
+  gl_FragColor = vec4(col*dawn, max(a*dawn, 1. - dawn));
 }`;
 
   function sh(type, src) {
@@ -250,7 +265,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -332,6 +347,28 @@ void main(){
       g.fillStyle = r ? "#cfcfcf" : "#f0f0f0";
       g.fillRect(...P(k * 4.4 + .6, 107 + r * 10), 3.4 * s, 8 * s);
     }
+    // the machine: plates with seams and rivets, lens rings in the eyes, a gear at each temple, pistons on the jaw
+    const seam = (pts) => { [["#1c1c1c", 0], ["#ffffff", 1]].forEach(([c, o]) => {
+      g.strokeStyle = c; g.globalAlpha = o ? .45 : 1; g.beginPath();
+      pts.forEach(([x, y], i) => { const q = P(x, y); i ? g.lineTo(q[0], q[1] + o) : g.moveTo(q[0], q[1] + o); }); g.stroke(); }); g.globalAlpha = 1; };
+    seam([[-41, 46], [-26, 42], [-12, 46], [12, 46], [26, 42], [41, 46]]);
+    seam([[0, 9], [0, 28]]); seam([[-12, 46], [-9, 60], [0, 64], [9, 60], [12, 46]]);
+    [-1, 1].forEach((k) => {
+      seam([[k * 9, 28], [k * 14, 36], [k * 12, 46]]); seam([[k * 9, 28], [0, 28]]); seam([[k * 38, 88], [k * 24, 92], [k * 12, 88]]);
+      g.fillStyle = "#2a2a2a";
+      [[34, 50], [20, 40], [31, 36], [8, 33], [7, 52], [33, 89], [15, 93]].forEach(([x, y]) => { const q = P(k * x, y); g.fillRect(q[0] - 1, q[1] - 1, 2, 2); });
+      const [ex, ey] = P(k * 17, 76);
+      [[10.5, "#5a5a5a"], [7.5, "#8c8c8c"], [4.5, "#4a4a4a"]].forEach(([r, c]) => { g.strokeStyle = c; g.beginPath(); g.arc(ex, ey, r * s, 0, 7); g.stroke(); });
+      for (let i = 0; i < 8; i++) { const t = i * .785, c = Math.cos(t), n = Math.sin(t); g.strokeStyle = "#777"; g.beginPath(); g.moveTo(ex + c * 8 * s, ey + n * 8 * s); g.lineTo(ex + c * 10 * s, ey + n * 10 * s); g.stroke(); }
+      g.fillStyle = "#fff"; g.fillRect(ex - 2.5, ey - .5, 5, 1); g.fillRect(ex - .5, ey - 2.5, 1, 5);
+      const [gx, gy] = P(k * 41, 64);
+      g.fillStyle = "#9a9a9a"; for (let i = 0; i < 10; i++) { const t = i * .628; g.fillRect(gx + Math.cos(t) * 8 * s - 1, gy + Math.sin(t) * 8 * s - 1, 3, 3); }
+      g.beginPath(); g.arc(gx, gy, 7 * s, 0, 7); g.fill(); g.fillStyle = "#222"; g.beginPath(); g.arc(gx, gy, 4 * s, 0, 7); g.fill();
+      g.fillStyle = "#e8e8e8"; g.fillRect(gx - 1, gy - 1, 3, 3);
+      const [ax, ay] = P(k * 32, 94), [bx, by] = P(k * 26, 124);
+      [[5, "#111"], [3, "#8a8a8a"], [1, "#fff"]].forEach(([w, c]) => { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); });
+      g.lineWidth = 5; g.strokeStyle = "#b8b8b8"; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + (bx - ax) * .4, ay + (by - ay) * .4); g.stroke(); g.lineWidth = 1;
+    });
     // hairline cracks running down from the top of the cranium, with small branches
     g.strokeStyle = "#2a2a2a";
     const crack = (x, y, len, dx) => {
@@ -342,7 +379,7 @@ void main(){
       }
       g.stroke();
     };
-    [-24, -8, 9, 22].forEach((ox) => { const [x, y] = P(ox + (rnd() - .5) * 4, 12 + Math.abs(ox) * .25); crack(x, y, 7 + (rnd() * 4 | 0), ox * .02 * s); });
+    [-24, 22].forEach((ox) => { const [x, y] = P(ox + (rnd() - .5) * 4, 12 + Math.abs(ox) * .25); crack(x, y, 7 + (rnd() * 4 | 0), ox * .02 * s); });
     // posterize, then scale up with hard pixels and scanlines
     const id = g.getImageData(0, 0, LW, LH), d = id.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -523,6 +560,45 @@ void main(){
   const hero = document.querySelector(".hero"), stage = document.getElementById("stage");
   const st = { mouth: 0, blink: 0, hover: 0, mx: 0.5, my: 0.45, lx: 0, ly: 0, rx: 0, ry: 0, over: false, last: 0, young: 1, on: 0, px: null, py: null };
   const drops = [];
+
+  // the show, on GSAP timelines. show: out of the dark (0..1); melt: how far the liquid opens by itself; orbs: the
+  // drops circling the head; turn, nod: the head's own movement; scroll: how far the hero is scrolled away
+  const act = { show: window.gsap ? 0 : 1, melt: 0, orbs: 0, turn: 0, nod: 0, scroll: 0, last: 0, user: 0, playing: false, leaving: 0 };
+  const calmMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let show = null;
+  function enter() {
+    act.leaving = 0; act.melt = act.last = act.orbs = act.turn = act.nod = 0;
+    if (!window.gsap) return;
+    if (show) show.kill();
+    act.playing = !calmMotion;
+    show = gsap.timeline({ onComplete: () => (act.playing = false) });
+    show.fromTo(act, { show: 0 }, { show: 1, duration: calmMotion ? 0.6 : 2.4, ease: "power1.inOut" }, 0.3);
+    if (calmMotion) return;
+    show.to(act, { turn: -0.75, nod: 0.25, duration: 2, ease: "sine.inOut" }, 0.4)
+      .to(act, { orbs: 1, duration: 1.4, ease: "power1.out" }, 1.7)
+      .to(act, { melt: 0.55, duration: 2.4, ease: "power1.in" }, 2)          // face -> skull
+      .to(act, { turn: 0.75, nod: -0.2, duration: 3.4, ease: "sine.inOut" }, 2.6)
+      .to(act, { orbs: 0, duration: 1.4, ease: "power1.in" }, 6.6)
+      .to(act, { melt: 0, duration: 1.3, ease: "power1.out" }, 7)            // and back
+      .to(act, { turn: 0, nod: 0, duration: 2, ease: "sine.inOut" }, 6.4);
+  }
+  // the visitor's own pointer takes over from the show
+  function handOver() {
+    act.playing = false; act.melt = act.last = 0;
+    if (show) show.kill();
+    gsap.to(act, { show: 1, orbs: 0, turn: 0, nod: 0, duration: 0.9, ease: "power1.out" });
+  }
+  function leave() {
+    if (!window.gsap) return;
+    if (show) show.kill();
+    act.playing = false; act.melt = act.last = 0; act.leaving = performance.now() + 850;
+    show = gsap.timeline().to(act, { show: 0, orbs: 0, turn: 0, nod: 0, duration: 0.7, ease: "power2.out" }, 0);
+  }
+  // scrolling the hero away sends the face back into the dark; scrolling up brings it back
+  if (window.gsap && window.ScrollTrigger) {
+    gsap.registerPlugin(ScrollTrigger);
+    gsap.to(act, { scroll: 1, ease: "none", scrollTrigger: { trigger: hero, start: "top top", end: "bottom 30%", scrub: 0.4 } });
+  }
   function addDrop(x, y, a) {
     drops.push({ x, y, t0: performance.now() / 1000, a });
     if (drops.length > N) drops.shift();
@@ -564,6 +640,7 @@ void main(){
   addEventListener("pointermove", (e) => {
     if (mode !== "big") { trail = []; return; }
     const hr = hero.getBoundingClientRect();
+    act.user = performance.now();
     const x = (e.clientX - hr.left) / hr.width, y = (e.clientY - hr.top) / hr.height;
     const ok = x > 0 && x < 1 && y > 0 && y < panelY / hr.height;   // anywhere above the text panel
     trail.push(ok ? [x, y, onFace(e.clientX, e.clientY), performance.now()] : null);
@@ -591,8 +668,8 @@ void main(){
   // the face's box in the hero, in CSS px (from the layout, so the open animation doesn't shift it)
   const fr = { x: 0, y: 0, w: 1, h: 1 };
   let panelY = 1;                                            // where the text panel starts, in hero px
-  function size(m) {
-    const dpr = Math.min(devicePixelRatio || 1, m === "big" ? 1 : 1.25);   // the full-screen melt is heavy: 1 px per CSS px
+  function size(m, keep) {
+    const dpr = Math.min(devicePixelRatio || 1, m === "big" ? 1 : 1.25) * (m === "big" ? st.q || 1 : 1);   // the full-screen melt is heavy: 1 px per CSS px
     let w, h;
     if (m === "big") {
       w = Math.round(hero.clientWidth * dpr); h = Math.round(hero.clientHeight * dpr);
@@ -608,11 +685,11 @@ void main(){
       gl.uniform1f(U.CUT, 1.2);
     }
     if (w !== W || h !== H) { W = cv.width = w; H = cv.height = h; gl.viewport(0, 0, w, h); }
-    if (fluid && m === "big") fluid.resize(w / h);
+    if (fluid && m === "big" && !keep) fluid.resize(w / h);
     gl.uniform1f(U.ASP, w / h);
   }
   function wanted() {
-    if (hero.classList.contains("clone")) return "big";
+    if (hero.classList.contains("clone") || act.leaving > performance.now()) return "big";
     const hr = hero.getBoundingClientRect();
     if (hr.bottom > 0 && hr.top < innerHeight) return "small";
     if (stage && stage.dataset.scene === "end") return "small";
@@ -628,13 +705,33 @@ void main(){
     if (m !== mode) { mode = m; size(m); }
     else if (m === "small" && H !== ((window.__storyFP || 0) > 0.15 ? 600 : 300)) size(m);
     const t = now / 1000;
+    const isOpen = hero.classList.contains("clone");
+    if (isOpen !== st.isOpen) { if (isOpen) enter(); else if (st.isOpen) leave(); st.isOpen = isOpen; }
     // the mouth follows the real voice (see mouthNow in app.js)
     const mt = window.__ai && window.__ai.mouth ? window.__ai.mouth(t) : 0;
     st.mouth += (mt - st.mouth) * 0.45;
     st.hover += ((m === "big" && st.over ? 1 : 0) - st.hover) * 0.12;
     const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000); st.lastT = now;
+    // a slow graphics chip gets a slightly coarser picture instead of a stutter
+    if (m === "big" && !window.__fixedQ) {
+      st.slow = (st.slow || 0) * 0.97 + (now - (st.prev || now)) * 0.03; st.prev = now; st.nq = (st.nq || 0) + 1;
+      if (st.nq > 120 && st.slow > 21 && (st.q || 1) > 0.6) { st.q = (st.q || 1) * 0.84; st.nq = 0; size(m, true); }
+    } else st.prev = now;
     if (window.__faceHold) lastStir = now;                   // tests: hold it where it is
     if (m !== "big") { energy = 0; trail = []; st.tp = null; }
+    if (act.playing && m === "big") {
+      // the show stirs the liquid with a pointer of its own, wandering over the face
+      energy = Math.max(0, Math.min(1, energy + act.melt - act.last));
+      if (act.melt >= act.last && act.melt > 0) {
+        lastStir = now;
+        if (now - act.user > 500) {
+          const k = Math.min(1, act.melt * 3), hw = hero.clientWidth, hh = hero.clientHeight;
+          trail.push([(fr.x + fr.w * (0.5 + 0.34 * k * Math.sin(t * 5.1))) / hw, (fr.y + fr.h * (0.4 + 0.24 * k * Math.sin(t * 7.3 + 1))) / hh, true, now, true]);
+        }
+      }
+      act.last = act.melt;
+      if (st.mine > 0.05) handOver();
+    } else st.mine = 0;
     const idle = now - lastStir > (energy < 0.12 ? 1400 : 700);
     if (idle) drops.length = 0;
     energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
@@ -665,7 +762,7 @@ void main(){
         if (len < 0.0005) return;
         // movement over the face or beside it (never over the text panel) opens it
         // (about 1.7 canvas heights of movement, several strokes across the face, before the skull starts to open)
-        stir(len * (energy < 0.12 ? 0.072 : 0.08));
+        if (!q[4]) { stir(len * (energy < 0.12 ? 0.072 : 0.08)); st.mine = (st.mine || 0) + len * 0.05; }
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
         const calm = 1 - open * (0.45 + 0.35 * (1 - on));      // an open bubble keeps its shape: the pointer stirs it less
@@ -681,6 +778,15 @@ void main(){
         }
         left = Math.max(1, left - n);
       });
+      // drops of liquid circle the head while it is open; they wrap round it, stretch, and merge with the ring
+      const orbs = Math.max(act.orbs, st.on * Math.max(0, Math.min(1, (energy - 0.14) / 0.2)));
+      if (orbs > 0.02 && !calmMotion) for (let i = 0; i < 3; i++) {
+        const an = t * (0.75 + 0.12 * i) + i * 2.1, far = 1.22 + 0.12 * Math.sin(t * 0.9 + i * 1.7), r = (0.034 + 0.012 * i) * (0.5 + 0.5 * orbs);
+        const ow = Math.max(oval[2], tall * 0.98), x = oval[0] + Math.cos(an) * Math.min(ow * far * 1.22, a * 0.47) / a, y = oval[1] + Math.sin(an) * tall * far * 0.72;
+        if (y > panelY / hh - 0.02) continue;
+        fluid.pour(x, y, r, 0.3, 0.62 * orbs, r * 1.8);
+        fluid.push(x, y, r * 1.4, -Math.sin(an) * 0.05, Math.cos(an) * 0.05);
+      }
       // a fresh trail is a pool of black glass with a thin white edge; with more movement it turns to rainbow and chrome
       st.young = fluid.live ? Math.min(st.young, 1 - Math.max(0, Math.min(1, (energy - 0.05) / 0.05))) : 1;
       if (fluid.live) {
@@ -705,6 +811,10 @@ void main(){
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth));
     gl.uniform1f(U.HOVER, st.hover);
     gl.uniform1f(U.YOUNG, st.young);
+    gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
+    const sway = calmMotion ? 0 : 0.12 * Math.sin(t * 0.6);     // it never holds quite still
+    if (m === "big") gl.uniform2f(U.ROT, Math.max(-1, Math.min(1, st.rx * 0.8 + act.turn + sway)), Math.max(-1, Math.min(1, st.ry * 0.7 + act.nod + sway * 0.5 + act.scroll * 0.6)));
+    else gl.uniform2f(U.ROT, 0, 0);
     gl.uniform1f(U.MELT, fluid && m === "big" && fluid.live ? 1 : 0);
     gl.uniform2f(U.MP, st.mx, st.my);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
