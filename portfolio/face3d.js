@@ -1,9 +1,8 @@
 /* ------------------------------------------------------------------
-   The AI face: a glass/water face image (face.jpg) drawn in WebGL with
-   a water effect. Where the mouse or finger goes, a water drop sits on
-   the face like a lens and ripples spread out; now and then a drop falls
-   by itself. The lips part while the AI talks, it blinks, and the head
-   leans toward the pointer. The same picture fills the small faces.
+   The AI face: the face image (face.jpg) drawn in WebGL, exactly as the
+   picture. Around it, where the mouse or finger goes, a water drop and
+   ripples show on the dark space; the face itself is never bent. Only the
+   lips move, in step with the voice. The same picture fills the small faces.
    Without WebGL the old SVG face stays.
 ------------------------------------------------------------------- */
 (() => {
@@ -17,7 +16,7 @@
 
   const AR = 900 / 1270; // the image's width / height
   // where things are on the image (0..1, from the top-left)
-  const MOUTH_AT = [0.507, 0.727], EYES_Y = 0.446, EYE_L = 0.311, EYE_R = 0.689;
+  const MOUTH_AT = [0.507, 0.727];
   const N = 16; // ripples at once
   const SX = 3;  // the canvas spans 3 face-widths, so the water works around the face too
 
@@ -26,7 +25,7 @@
 precision highp float;
 varying vec2 v;
 uniform sampler2D TEX;
-uniform float T, MOUTH, BLINK, HOVER, AR;
+uniform float T, MOUTH, HOVER, AR;
 const float SX = ${SX}.;    // the canvas is this many face-widths wide: water around the face too
 uniform vec2 MP;            // the pointer, in image coords
 uniform vec4 DROPS[${N}];   // x, y, age (s), strength
@@ -47,47 +46,35 @@ float wave(vec2 p){
 void main(){
   vec2 uv = vec2((v.x - .5)*SX + .5, v.y), p = vec2(uv.x*AR, uv.y);   // image coords
   vec2 base = uv;
-  // a slow watery shimmer over the whole face
-  uv += vec2(sin(uv.y*17. + T*1.1), cos(uv.x*15. + T*.9)) * .0011;
-  // ripples bend the picture
+  // where the face is: the face itself is never bent or covered, it stays exactly as the picture
+  float inb0 = step(0., base.x)*step(base.x, 1.);
+  float face = smoothstep(.02, .1, dot(texture2D(TEX, base, 5.).rgb, vec3(.33))) * inb0;
+  float bg = 1. - face;
+  // ripples: only on the dark space around the face
   const float e = .0025;
   vec2 g = vec2(wave(p + vec2(e, 0.)) - wave(p - vec2(e, 0.)), wave(p + vec2(0., e)) - wave(p - vec2(0., e))) / (2.*e);
-  uv += g*.002;
-  // talking: the lower lip drops, the upper lip lifts a touch
+  uv += g*.002*bg;
+  // talking: the lower lip drops a little, the upper lip lifts a touch
   vec2 mq = (uv - MC) / vec2(.16, .07);
   float mw = exp(-dot(mq, mq)*1.6);
-  uv.y -= MOUTH * mw * (uv.y > MC.y ? .02 : -.005);
-  // blink: the lids slide down over the eyes
-  for (int k = 0; k < 2; k++){
-    vec2 ec = vec2(k == 0 ? ${EYE_L} : ${EYE_R}, ${EYES_Y});
-    vec2 eq = (uv - ec) / vec2(.085, .032);
-    float ew = exp(-dot(eq, eq)*1.3);
-    uv.y -= BLINK * ew * .03;
-  }
-  // the water drop under the pointer: a little lens that magnifies
+  uv.y -= MOUTH * mw * (uv.y > MC.y ? .016 : -.004);
+  // the water drop under the pointer (around the face only)
   vec2 dm = (p - vec2(MP.x*AR, MP.y));
   float LR = .075 * HOVER, L = LR > .001 ? length(dm)/LR : 9.;
   float lz = 0.;
   if (L < 1.){
     lz = sqrt(1. - L*L);
-    uv -= dm/vec2(AR, 1.) * .45 * lz;
+    uv -= dm/vec2(AR, 1.) * .45 * lz * bg;
   }
   float inb = step(0., uv.x)*step(uv.x, 1.)*step(0., uv.y)*step(uv.y, 1.);
   vec3 col = texture2D(TEX, uv).rgb * inb;
-  float inb0 = step(0., base.x)*step(base.x, 1.);
-  float face = smoothstep(.03, .16, dot(texture2D(TEX, base, 4.).rgb, vec3(.33))) * inb0;  // where the face is
-  // light on the ripples and the drop
   vec3 n = normalize(vec3(-g*.06, 1.));
   vec3 Ld = normalize(vec3(-.4, -.55, .75));
-  // shine on the ripples: on the face, and fainter on the water around it
-  col += vec3(.75, .85, 1.) * pow(max(dot(n, Ld), 0.), 30.) * length(g)*.3 * (.35 + .65*face);
-  col += vec3(.5, .65, 1.) * abs(wave(p))*.35 * (1. - face);
+  col += (vec3(.75, .85, 1.) * pow(max(dot(n, Ld), 0.), 30.) * length(g)*.3 + vec3(.5, .65, 1.) * abs(wave(p))*.35) * bg;
   if (L < 1.){
     vec3 ln = normalize(vec3(dm/LR, lz));
-    col += vec3(.9, .95, 1.) * pow(max(dot(reflect(vec3(0., 0., -1.), ln), Ld), 0.), 24.) * .9;
-    col += vec3(.55, .7, 1.) * smoothstep(.82, 1., L) * .35;                    // bright rim
-    col *= 1. + .25*lz;
-    col += vec3(.04, .06, .1)*lz*(1. - face);   // the drop itself shows over the dark background
+    col += (vec3(.9, .95, 1.) * pow(max(dot(reflect(vec3(0., 0., -1.), ln), Ld), 0.), 24.) * .9
+          + vec3(.55, .7, 1.) * smoothstep(.82, 1., L) * .35 + vec3(.04, .06, .1)*lz) * bg;
   }
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
@@ -113,7 +100,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "T", "MOUTH", "BLINK", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // load the face into a 1024x1024 texture (square, so it can have mipmaps)
@@ -182,11 +169,6 @@ void main(){
   addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") st.over = false; }); // finger lifted
   document.addEventListener("pointerout", (e) => { if (!e.relatedTarget) st.over = false; });
 
-  // blink now and then
-  (function blink() {
-    st.blinkUntil = performance.now() + 150;
-    setTimeout(blink, 2600 + Math.random() * 3500);
-  })();
 
   let mode = "", W = 0, H = 0;
   function size(m) {
@@ -215,12 +197,11 @@ void main(){
     // the mouth follows the real voice (see mouthNow in app.js)
     const mt = window.__ai && window.__ai.mouth ? window.__ai.mouth(t) : 0;
     st.mouth += (mt - st.mouth) * 0.45;
-    st.blink += ((now < (st.blinkUntil || 0) ? 1 : 0) - st.blink) * 0.5;
     st.hover += ((m === "big" && st.over ? 1 : 0) - st.hover) * 0.12;
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
     st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.06; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.06;
-    cv.style.transform = `translateX(-50%) perspective(900px) rotateY(${st.rx * 9}deg) rotateX(${-st.ry * 6}deg)`;
+    cv.style.transform = "translateX(-50%)"; // the face stays still, as the picture
 
     dropData.fill(0);
     drops.forEach((d, i) => {
@@ -231,7 +212,6 @@ void main(){
     gl.uniform4fv(U.DROPS, dropData);
     gl.uniform1f(U.T, t);
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth));
-    gl.uniform1f(U.BLINK, st.blink);
     gl.uniform1f(U.HOVER, st.hover);
     gl.uniform2f(U.MP, st.mx, st.my);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
