@@ -212,9 +212,9 @@ void main(){
     if (m === "off") return;
     if (m !== mode) { mode = m; size(m); }
     const t = now / 1000;
-    const talking = window.__ai && window.__ai.talking && window.__ai.talking();
-    const mt = talking ? 0.25 + 0.75 * Math.abs(Math.sin(t * 13)) * (0.45 + 0.55 * Math.sin(t * 3.7)) : 0;
-    st.mouth += (mt - st.mouth) * 0.3;
+    // the mouth follows the real voice (see mouthNow in app.js)
+    const mt = window.__ai && window.__ai.mouth ? window.__ai.mouth(t) : 0;
+    st.mouth += (mt - st.mouth) * 0.45;
     st.blink += ((now < (st.blinkUntil || 0) ? 1 : 0) - st.blink) * 0.5;
     st.hover += ((m === "big" && st.over ? 1 : 0) - st.hover) * 0.12;
     // the head leans toward the pointer

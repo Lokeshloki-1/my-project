@@ -212,9 +212,7 @@
 
     // mouth animation
     let m = 0;
-    if (state.talking) {
-      m = 0.15 + 0.55 * Math.abs(Math.sin(t * 15)) * (0.5 + 0.5 * Math.sin(t * 4.3));
-    }
+    m = mouthNow(t) * 0.75;
     state.mouth = (state.mouth || 0) + (m - (state.mouth || 0)) * 0.35;
     faces.forEach((f) => f.style.setProperty("--m", state.mouth.toFixed(3)));
 
@@ -296,12 +294,24 @@
   ========================================================= */
   const caps = { ai: null, tts: null, dict: null };
   let ttsReady = null, ttsLastStart = 0, speechSeq = 0;
+  // What the voice is really doing, from the audio events, so the mouth and the words keep pace with it.
+  // active: a line is being spoken (maybe still loading); on: sound is coming out right now;
+  // chars: how far the browser voice has read; ms: how far Claude's voice has played; pulse: last word start.
+  const vs = { active: false, on: false, start: 0, chars: -1, ms: -1, pulse: 0 };
+  function voiceOn(on) {
+    if (on && !vs.on) vs.start = performance.now();
+    vs.on = on;
+  }
   if (window.claude && typeof window.claude.use === "function") {
     const use = (n) => window.claude.use(n).catch(() => null);
     use("sample").then((x) => (caps.ai = x));
     ttsReady = use("tts").then((x) => {
       caps.tts = x;
-      if (x && x.onState) x.onState(({ state: st }) => { if (st === "speaking") ttsLastStart = Date.now(); });
+      if (x && x.onState) x.onState(({ state: st }) => {
+        if (st === "speaking") ttsLastStart = Date.now();
+        voiceOn(st === "speaking");
+      });
+      if (x && x.onPosition) x.onPosition(({ ms }) => { vs.ms = ms; });
     });
     use("dictation").then((x) => { caps.dict = x; if (x) wireDictation(x); });
   }
@@ -321,6 +331,7 @@
 
   function stopVoice() {
     speechSeq++;
+    vs.active = false; vs.on = false;
     try { caps.tts && caps.tts.stop(); } catch (_) {}
     if ("speechSynthesis" in window) speechSynthesis.cancel();
   }
@@ -341,18 +352,26 @@
     speechSynthesis.cancel();
     if (!voice) pickVoice();
     const parts = text.split(/(?<=[.!?])\s+/).filter(Boolean); // sentence ends only, so "Node.js" stays whole
+    let offset = 0;
+    const offsets = parts.map((part) => { const o = text.indexOf(part, offset); offset = o + part.length; return o; });
     return new Promise((res) => {
       let left = parts.length, done = false, started = false;
       const finish = () => { if (!done) { done = true; clearTimeout(guard); res(started); } };
       // if nothing has started after 2.5s, the browser can't speak here
       setTimeout(() => { if (!started) { speechSynthesis.cancel(); finish(); } }, 2500);
       const guard = setTimeout(finish, text.length * 85 + 4000); // never hang
-      parts.forEach((part) => {
+      parts.forEach((part, i) => {
         const u = new SpeechSynthesisUtterance(part.trim());
+        // each word the voice reaches: open the mouth and show the text up to there
+        u.onboundary = (e) => {
+          if (e.name && e.name !== "word") return;
+          vs.pulse = performance.now(); vs.chars = offsets[i] + e.charIndex;
+          voiceOn(true);
+        };
         u.lang = voice ? voice.lang : "en-US";
         if (voice) u.voice = voice;
-        u.onstart = () => { started = true; };
-        u.onend = () => { started = true; if (--left === 0) finish(); };
+        u.onstart = () => { started = true; vs.chars = Math.max(vs.chars, offsets[i]); voiceOn(true); };
+        u.onend = () => { started = true; voiceOn(false); if (--left === 0) finish(); };
         u.onerror = finish;
         speechSynthesis.speak(u);
       });
@@ -363,7 +382,7 @@
   // Tries Claude's voice first, then the browser's voice; if neither can play, says why.
   async function speak(text, quiet) {
     const my = ++speechSeq;
-    state.talking++;
+    vs.active = true; vs.on = false; vs.chars = -1; vs.ms = -1;
     try {
       let why = "";
       if (!caps.tts && ttsReady) await Promise.race([ttsReady, wait(2000)]);
@@ -385,8 +404,21 @@
         toast(why ? `Voice couldn't play (${why}). Check volume, then tap Voice on.` : "This browser can't speak. Check volume or try Chrome.");
       }
     } finally {
-      state.talking = Math.max(0, state.talking - 1);
+      if (my === speechSeq) { vs.active = false; vs.on = false; }
     }
+  }
+
+  // How open the mouth is right now (0..1). With the voice on it follows the real audio:
+  // closed while the voice loads, a fresh opening on each word; with the voice off it moves while text types.
+  function mouthNow(t) {
+    const syll = 0.2 + 0.8 * Math.abs(Math.sin(t * 11)) * (0.5 + 0.5 * Math.sin(t * 3.1));
+    if (vs.active) {
+      if (!vs.on) return 0;
+      const sinceWord = performance.now() - vs.pulse;
+      const word = sinceWord < 400 ? Math.exp(-sinceWord / 140) : 0; // browser voice: per word
+      return Math.max(syll * (vs.chars >= 0 ? 0.6 : 0.9), word);
+    }
+    return state.talking > 0 ? syll * 0.8 : 0;
   }
 
   /* =========================================================
@@ -484,15 +516,51 @@
     return true;
   }
 
+  // Show the answer in step with the voice: nothing while it loads, then the words as they are heard.
+  // Browser voice: exact, from its word events. Claude's voice: from how long it has played.
+  async function syncType(text, run, voiceP) {
+    const answerEl = ui.answer;
+    answerEl.classList.toggle("long", text.length > 48);
+    answerEl.innerHTML = '<span class="caret"></span>';
+    const node = document.createTextNode("");
+    answerEl.insertBefore(node, answerEl.firstChild);
+    let finished = false, heard = false;
+    voiceP.then(() => (finished = true));
+    const CPS = 15; // characters a second, for Claude's voice at normal pace
+    while (!finished) {
+      if (run !== state.busy) return false;
+      if (vs.on) heard = true;
+      let n = 0;
+      if (vs.chars >= 0) n = text.indexOf(" ", vs.chars + 1); // up to the end of the word being said
+      else if (vs.ms >= 0) n = Math.round((vs.ms / 1000) * CPS);
+      else if (heard) n = Math.round(((performance.now() - vs.start) / 1000) * CPS);
+      if (n < 0) n = text.length;
+      n = Math.min(text.length, n);
+      if (node.data.length !== n && n > node.data.length) {
+        node.data = text.slice(0, n);
+        answerEl.scrollTop = answerEl.scrollHeight;
+      }
+      await wait(50);
+    }
+    if (run !== state.busy) return false;
+    node.data = text; // the voice is done (or couldn't play): show it all
+    const c = answerEl.querySelector(".caret");
+    setTimeout(() => c && c.remove(), 1200);
+    return true;
+  }
+
   async function say(text, action, instant, voiceOnly) {
     const run = ++state.busy;
     setStatus("speaking");
     const voiceP = state.sound ? speak(text, voiceOnly) : null;
     if (voiceOnly) { if (voiceP) await voiceP; if (run === state.busy) setStatus("listening"); return; }
-    if (!voiceP) state.talking++;
-    const done = await type(text, run, instant);
-    if (!voiceP) state.talking = Math.max(0, state.talking - 1);
-    else await voiceP;
+    let done;
+    if (voiceP) done = await syncType(text, run, voiceP);
+    else {
+      state.talking++;
+      done = await type(text, run, instant);
+      state.talking = Math.max(0, state.talking - 1);
+    }
     if (run !== state.busy) return;
     setStatus("listening");
     // during a voice conversation, keep talking instead of scrolling the page away
@@ -554,6 +622,7 @@ Assistant:`;
           cache: false,
           onText: ({ text: t }) => {
             if (run !== state.busy || !t || /^thinking/i.test(t)) return;
+            if (state.sound) return; // the voice will read it out, and the words appear with it
             streamed = true;
             state.talking = 1;
             setStatus("speaking");
@@ -582,7 +651,8 @@ Assistant:`;
   // lets the scroll story (story.js) hand questions to the AI
   window.__ai = {
     ask: (q, where) => ask(q, where),
-    talking: () => state.talking > 0,
+    talking: () => mouthNow(performance.now() / 1000) > 0.05,
+    mouth: (t) => mouthNow(t),
     // the story reached its end (or left it)
     storyEnd(on) {
       storyOn = on;

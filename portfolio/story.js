@@ -280,7 +280,7 @@
     raf = requestAnimationFrame(frame);
     const t = now / 1000;
     if (window.__storyCover && window.__ai) {
-      const m = window.__ai.talking() ? 0.15 + 0.55 * Math.abs(Math.sin(t * 15)) * (0.5 + 0.5 * Math.sin(t * 4.3)) : 0;
+      const m = window.__ai.mouth ? window.__ai.mouth(t) * 0.75 : 0;
       mouth += (m - mouth) * 0.35;
       faceEl.style.setProperty("--m", mouth.toFixed(3));
     }
