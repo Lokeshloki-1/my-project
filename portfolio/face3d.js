@@ -17,7 +17,7 @@
 
   const AR = 900 / 1270; // the image's width / height
   // where things are on the image (0..1, from the top-left)
-  const MOUTH_AT = [0.5, 0.708], EYES_Y = 0.432, EYE_L = 0.285, EYE_R = 0.708;
+  const MOUTH_AT = [0.507, 0.728], EYES_Y = 0.454, EYE_L = 0.316, EYE_R = 0.684;
   const N = 16; // ripples at once
   const SX = 3;  // the canvas spans 3 face-widths, so the water works around the face too
 
