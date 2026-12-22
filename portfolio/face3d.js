@@ -32,6 +32,7 @@ varying vec2 v;
 uniform sampler2D TEX, MASK;  // MASK: white where the face is
 uniform sampler2D SK;         // the pixel skull and circuit board, over the whole canvas
 uniform float MELT;           // 0: the face; 1: melted away to the skull
+uniform float CLOSE;          // 1 while it is closing: the face washes back in softly, the tubes thin out
 uniform float CUT;            // the melt stays above this line (canvas y, 0..1): the clone's text panel stays clear
 uniform float T, MOUTH, HOVER, AR;
 uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
@@ -120,14 +121,15 @@ void main(){
     const float h = .006;
     vec2 gm = vec2(meltField(p + vec2(h, 0.), mp) - fm, meltField(p + vec2(0., h), mp) - fm) / h;
     float d1 = fm / max(length(gm), .2);                     // distance to the front, in image units
-    float inside = smoothstep(-.004, .004, d1);
+    float soft = mix(.004, .14, CLOSE);                      // closing: a wide, blurry hand-over
+    float inside = smoothstep(-soft, soft, d1);
     // 2) loose ribbons of liquid that keep swirling around, even once the skull is all out
     vec2 rq = p*1.25 + vec2(T*.09, -T*.07);
     float rf = fbm(rq) - .5;
     vec2 gr = vec2(fbm(rq + vec2(h*1.25, 0.)) - .5 - rf, fbm(rq + vec2(0., h*1.25)) - .5 - rf) / h;
     float d2 = rf / max(length(gr), .2);
     // the nearer tube wins; ribbons are thinner and only show once the melt has begun
-    float TH1 = .05, TH2 = .034 * smoothstep(.15, .7, MELT);
+    float TH1 = .05 * (1. - .85*CLOSE), TH2 = .034 * smoothstep(.15, .7, MELT) * (1. - .9*CLOSE);
     float t1 = abs(d1) / TH1, t2 = TH2 > .002 ? abs(d2) / TH2 : 9.;
     float tt = min(t1, t2);
     vec2 nd = t1 < t2 ? normalize(gm + 1e-5) * sign(d1) : normalize(gr + 1e-5) * sign(d2);
@@ -164,7 +166,17 @@ void main(){
     // 5) a soft rainbow haze drifting over the dark parts
     float haze = fbm(p*.9 - vec2(T*.05, T*.04));
     vec3 hz = .5 + .5*cos(6.2832*(haze*2. + T*.05 + vec3(0., .33, .67)));
-    col += hz * smoothstep(.45, .8, haze) * .07 * MELT * (1. - inside*.6);
+    col += hz * smoothstep(.45, .8, haze) * (.07 + .25*CLOSE) * MELT * (1. - inside*.6);
+    // closing: the face comes back through a soft, colour-split blur
+    if (CLOSE > .01){
+      vec3 bl = vec3(0.);
+      for (int c = 0; c < 3; c++){
+        vec2 o = vec2(.012 * (float(c) - 1.), 0.);
+        bl[c] = texture2D(TEX, base + o, 3.)[c];
+      }
+      float wash = CLOSE * (1. - inside) * smoothstep(-.3, 0., d1);
+      col = mix(col, bl * 1.15 + hz * .05, wash * .6);
+    }
     col = mix(col0, col, fade);
     a0 = max(a0, max(inside, onTube) * fade);
   }
@@ -193,7 +205,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "MELT", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "MELT", "CLOSE", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -366,7 +378,12 @@ void main(){
   addEventListener("pointermove", onMove, { passive: true });
   // scrolling, or moving fast, stirs the liquid; it settles back into the face after a few seconds
   let energy = 0, lastP = null;
-  const stir = (k) => { if (mode === "big") energy = Math.max(0, Math.min(1.5, energy + k)); };
+  let lastStir = 0;
+  const stir = (k) => {
+    if (mode !== "big") return;
+    energy = Math.max(0, Math.min(1.05, energy + k));
+    if (k > 0) lastStir = performance.now();
+  };
   // only scrolling over the face itself stirs the liquid (then the page stays put);
   // anywhere else the page scrolls as usual and the skull doesn't come
   const keepsScroll = (t) => t && t.closest && t.closest(".answer, .chips, input, textarea, button, a");
@@ -379,7 +396,7 @@ void main(){
   addEventListener("wheel", (e) => {
     if (mode !== "big" || keepsScroll(e.target) || e.ctrlKey || !onFace(e.clientX, e.clientY)) return;
     e.preventDefault();
-    stir(Math.min(Math.abs(e.deltaY) + Math.abs(e.deltaX), 200) * 0.0028); // the more you scroll, the more skull
+    stir(Math.min(Math.abs(e.deltaY) + Math.abs(e.deltaX), 200) * 0.0013); // the more you scroll, the more skull
   }, { passive: false });
   addEventListener("pointermove", (e) => {
     const t = performance.now();
@@ -397,7 +414,7 @@ void main(){
     const tt = e.touches[0];
     const y = tt && tt.clientY;
     if (tt) onMove({ clientX: tt.clientX, clientY: tt.clientY });   // the melt follows the finger
-    if (touchY != null && y != null) stir(Math.min(Math.abs(y - touchY), 60) * 0.0035);
+    if (touchY != null && y != null) stir(Math.min(Math.abs(y - touchY), 60) * 0.0018);
     touchY = y;
   }, { passive: false });
   addEventListener("touchend", () => (touchY = null), { passive: true });
@@ -460,9 +477,13 @@ void main(){
     st.mouth += (mt - st.mouth) * 0.45;
     st.hover += ((m === "big" && st.over ? 1 : 0) - st.hover) * 0.12;
     const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000); st.lastT = now;
-    energy = Math.max(0, energy - dt * 0.2);                   // settles back in about 5 s
+    // as in the reference: it builds while you keep scrolling, and about a second after you stop
+    // it closes: the face washes back in, soft and blurred, over the skull
+    const idle = now - lastStir > 250;
+    energy = Math.max(0, energy - dt * (idle ? 1.8 : 0.05));
     const goal = m === "big" ? Math.min(1, energy) : 0;
-    st.melt = (st.melt || 0) + (goal - (st.melt || 0)) * Math.min(1, dt * (goal > (st.melt || 0) ? 4 : 1.6));
+    st.melt = (st.melt || 0) + (goal - (st.melt || 0)) * Math.min(1, dt * (goal > (st.melt || 0) ? 3 : 3.5));
+    st.close = (st.close || 0) + ((idle && st.melt > 0.01 ? 1 : 0) - (st.close || 0)) * Math.min(1, dt * 4);
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
     st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.06; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.06;
@@ -478,6 +499,7 @@ void main(){
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth));
     gl.uniform1f(U.HOVER, st.hover);
     gl.uniform1f(U.MELT, st.melt);
+    gl.uniform1f(U.CLOSE, st.close || 0);
     gl.uniform2f(U.MP, st.mx, st.my);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
