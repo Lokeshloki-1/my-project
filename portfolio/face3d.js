@@ -4,8 +4,8 @@
    ripples show on the dark space; the face itself is never bent. Only the
    lips move, in step with the voice. The same picture fills the small faces.
    Scrolling or moving fast over it melts the face into liquid chrome with
-   rainbow edges, only around the pointer, showing a pixel skull on a
-   circuit board underneath there; when
+   rainbow edges across the face, starting at the pointer, showing a pixel
+   skull underneath; the space around the face stays as it is; when
    things calm down it flows back into the face.
    Without WebGL the old SVG face stays.
 ------------------------------------------------------------------- */
@@ -58,10 +58,11 @@ float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 4; i++){ s += a*vno
 // the melt: where the liquid has eaten the face (>0) or not (<0)
 float meltField(vec2 q, vec2 mp){
   float n = fbm(q*1.7 + vec2(T*.16, -T*.12) + .4*vec2(sin(T*.3 + q.y*3.), cos(T*.25 + q.x*3.)));
-  // only around the pointer: the rest of the face stays as it is
+  // over the whole face (not the space around it), starting where the pointer is
   float d = length(q - mp);
   float near = exp(-d*d/(.15*.15));
-  return (n - .5)*.55 + MELT*near*1.15 - .6;
+  float onFace = texture2D(MASK, vec2(q.x/AR, q.y)).r;
+  return (n - .5)*.55 + MELT*(onFace*1.25 + near*.35) - .62;
 }
 
 void main(){
