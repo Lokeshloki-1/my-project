@@ -330,14 +330,11 @@ void main(){
     [-1, 1].forEach((k) => {
       g.beginPath(); g.moveTo(...P(k * 36, 94)); g.lineTo(...P(k * 21, 101)); g.lineTo(...P(k * 25, 124)); g.lineTo(...P(k * 30, 100)); g.closePath(); g.fill();
     });
-    // eye sockets: deep, slanting down outward, lighter at the lower rim, a small spark in each
+    // eye sockets: big and round, a grey eyeball deep inside, a small white cross in the middle
     [-1, 1].forEach((k) => {
-      const [ex, ey] = P(k * 17, 76);
-      g.fillStyle = "#d0d0d0"; g.beginPath(); g.ellipse(ex, ey + 1.5 * s, 16 * s, 12 * s, k * 0.55, 0, 7); g.fill();
-      const hole = g.createRadialGradient(ex, ey, 1, ex, ey, 14 * s);
-      hole.addColorStop(0, "#000"); hole.addColorStop(.6, "#0c0c0c"); hole.addColorStop(1, "#3a3a3a");
-      g.fillStyle = hole; g.beginPath(); g.ellipse(ex, ey, 15 * s, 11 * s, k * 0.55, 0, 7); g.fill();
-      g.fillStyle = "#fff"; g.fillRect(ex - 2.5, ey - .5, 5, 1); g.fillRect(ex - .5, ey - 2.5, 1, 5);
+      const [ex, ey] = P(k * 18, 75);
+      const disc = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(ex, ey, r * s, 0, 7); g.fill(); };
+      disc(16.5, "#d8d8d8"); disc(15, "#050505"); disc(10.5, "#777"); disc(9, "#2e2e2e"); disc(5.5, "#484848"); disc(3.5, "#000");
     });
     // nose
     g.fillStyle = "#0a0a0a"; g.beginPath(); g.moveTo(...P(0, 88)); g.lineTo(...P(-6, 100)); g.lineTo(...P(6, 100)); g.closePath(); g.fill();
@@ -357,10 +354,6 @@ void main(){
       seam([[k * 9, 28], [k * 14, 36], [k * 12, 46]]); seam([[k * 9, 28], [0, 28]]); seam([[k * 38, 88], [k * 24, 92], [k * 12, 88]]);
       g.fillStyle = "#2a2a2a";
       [[34, 50], [20, 40], [31, 36], [8, 33], [7, 52], [33, 89], [15, 93]].forEach(([x, y]) => { const q = P(k * x, y); g.fillRect(q[0] - 1, q[1] - 1, 2, 2); });
-      const [ex, ey] = P(k * 17, 76);
-      [[10.5, "#5a5a5a"], [7.5, "#8c8c8c"], [4.5, "#4a4a4a"]].forEach(([r, c]) => { g.strokeStyle = c; g.beginPath(); g.arc(ex, ey, r * s, 0, 7); g.stroke(); });
-      for (let i = 0; i < 8; i++) { const t = i * .785, c = Math.cos(t), n = Math.sin(t); g.strokeStyle = "#777"; g.beginPath(); g.moveTo(ex + c * 8 * s, ey + n * 8 * s); g.lineTo(ex + c * 10 * s, ey + n * 10 * s); g.stroke(); }
-      g.fillStyle = "#fff"; g.fillRect(ex - 2.5, ey - .5, 5, 1); g.fillRect(ex - .5, ey - 2.5, 1, 5);
       const [gx, gy] = P(k * 41, 64);
       g.fillStyle = "#9a9a9a"; for (let i = 0; i < 10; i++) { const t = i * .628; g.fillRect(gx + Math.cos(t) * 8 * s - 1, gy + Math.sin(t) * 8 * s - 1, 3, 3); }
       g.beginPath(); g.arc(gx, gy, 7 * s, 0, 7); g.fill(); g.fillStyle = "#222"; g.beginPath(); g.arc(gx, gy, 4 * s, 0, 7); g.fill();
@@ -389,6 +382,10 @@ void main(){
       d[i] = d[i + 1] = d[i + 2] = q;
     }
     g.putImageData(id, 0, 0);
+    [-1, 1].forEach((k) => {                                  // after the posterizing, so the crosses stay crisp
+      const [ex, ey] = P(k * 18, 75), x = Math.round(ex), y = Math.round(ey);
+      g.fillStyle = "#fff"; g.fillRect(x - 3, y, 7, 1); g.fillRect(x, y - 3, 1, 7);
+    });
     const big2 = document.createElement("canvas"); big2.width = LW * 4; big2.height = LH * 4;
     const G = big2.getContext("2d"); G.imageSmoothingEnabled = false;
     G.drawImage(lo, 0, 0, big2.width, big2.height);
@@ -637,7 +634,13 @@ void main(){
     const x = (cx - hr.left - fr.x) / fr.w, y = (cy - hr.top - fr.y) / fr.h;
     return x > 0.06 && x < 0.94 && y > 0.02 && y < 0.9;
   }
+  let hov = null;            // where the pointer rests, in window px
+  const drop = () => (hov = null);
+  addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") drop(); });
+  addEventListener("pointercancel", drop);
+  document.addEventListener("pointerout", (e) => { if (!e.relatedTarget) drop(); });
   addEventListener("pointermove", (e) => {
+    hov = mode === "big" && !keepsScroll(e.target) ? [e.clientX, e.clientY] : null;
     if (mode !== "big") { trail = []; return; }
     const hr = hero.getBoundingClientRect();
     act.user = performance.now();
@@ -718,7 +721,13 @@ void main(){
       if (st.nq > 120 && st.slow > 21 && (st.q || 1) > 0.6) { st.q = (st.q || 1) * 0.84; st.nq = 0; size(m, true); }
     } else st.prev = now;
     if (window.__faceHold) lastStir = now;                   // tests: hold it where it is
-    if (m !== "big") { energy = 0; trail = []; st.tp = null; }
+    if (m !== "big") { energy = 0; trail = []; st.tp = null; hov = null; }
+    // while it rests on the face, the spot under it stays open
+    const held = m === "big" && !act.playing && hov && onFace(hov[0], hov[1]) ? hov : null;
+    if (held) {
+      lastStir = now;
+      energy = Math.max(energy, Math.min(0.42, energy + dt * 0.9));
+    }
     if (act.playing && m === "big") {
       // the show stirs the liquid with a pointer of its own, wandering over the face
       energy = Math.max(0, Math.min(1, energy + act.melt - act.last));
@@ -743,15 +752,16 @@ void main(){
       const hh = hero.clientHeight, tall = fr.h / hh * 0.465;   // the ring fits the skull, whatever the screen
 // beside the face the opening is a round bubble at the pointer; once the pointer has been on the face it is an
       // oval round the skull, which leans and widens toward the pointer: the ring goes where the mouse goes
-      const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, to = st.tp && !idle ? st.tp : null;
+      const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, hr = held && hero.getBoundingClientRect(),
+        to = held ? [(held[0] - hr.left) / hr.width, (held[1] - hr.top) / hr.height, true] : st.tp && !idle ? st.tp : null;
       if (!fluid.live) { st.on = 0; st.px = st.py = null; }
       if (to) {
-        const k = Math.min(1, dt * (st.on ? 3 : 2.2));
+        const k = Math.min(1, dt * (act.playing ? 3 : 8));
         st.px = st.px == null ? to[0] : st.px + (to[0] - st.px) * k; st.py = st.py == null ? to[1] : st.py + (to[1] - st.py) * k;
         if (to[2]) st.on = Math.min(1, st.on + dt * 1.6);
       }
-      const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = st.on * st.on * (3 - 2 * st.on), mix = (p, q) => p + (q - p) * on;
-      const ball = tall * (0.3 + 0.5 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
+      const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = act.playing ? st.on * st.on * (3 - 2 * st.on) : 0, mix = (p, q) => p + (q - p) * on;
+      const ball = tall * (0.3 + 0.22 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));  // a small round window on the pointer
       const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
         mix(ball, Math.min(a * 0.46, tall * 0.98) + Math.abs(px - fx) * a * 0.25), mix(ball, tall)];
       let left = 10;                                         // splashes at most per frame
@@ -778,8 +788,11 @@ void main(){
         }
         left = Math.max(1, left - n);
       });
-      // drops of liquid circle the head while it is open; they wrap round it, stretch, and merge with the ring
-      const orbs = Math.max(act.orbs, st.on * Math.max(0, Math.min(1, (energy - 0.14) / 0.2)));
+      if (held) {                                           // keep the window filled while the pointer is still
+        fluid.pour(px, py, ball * 0.55, 0.5, 1.05 * Math.max(0, Math.min(1, (energy - 0.12) / 0.1)), fr.w / hero.clientHeight * 0.6);
+      }
+      // drops of liquid circle the head during the show; they wrap round it, stretch, and merge with the ring
+      const orbs = act.orbs;
       if (orbs > 0.02 && !calmMotion) for (let i = 0; i < 3; i++) {
         const an = t * (0.75 + 0.12 * i) + i * 2.1, far = 1.22 + 0.12 * Math.sin(t * 0.9 + i * 1.7), r = (0.034 + 0.012 * i) * (0.5 + 0.5 * orbs);
         const ow = Math.max(oval[2], tall * 0.98), x = oval[0] + Math.cos(an) * Math.min(ow * far * 1.22, a * 0.47) / a, y = oval[1] + Math.sin(an) * tall * far * 0.72;
