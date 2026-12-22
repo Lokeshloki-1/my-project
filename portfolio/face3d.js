@@ -620,8 +620,8 @@ void main(){
         const dx = (q[0] - o[0]) * a, dy = q[1] - o[1], len = Math.hypot(dx, dy);
         if (len < 0.0005) return;
         // only movement over the face opens it; beside the face the pointer just leaves glassy liquid
-        // (about 2.7 canvas heights of movement, many strokes across the face, before the skull starts to open)
-        stir(q[2] || energy > 0.2 ? len * (energy < 0.12 ? 0.045 : 0.08) : 0);
+        // (about 1.7 canvas heights of movement, several strokes across the face, before the skull starts to open)
+        stir(q[2] || energy > 0.2 ? len * (energy < 0.12 ? 0.072 : 0.08) : 0);
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
         const full = (q[2] ? 0.5 : 0.34) * (1 - open) + 1.05 * open;
