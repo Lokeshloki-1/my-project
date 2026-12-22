@@ -243,6 +243,8 @@ body.ready .statement .w { opacity: 1; transform: none; filter: none; }
 .hero.clone .layer--idle > * { opacity: 0; transform: translateY(20px); pointer-events: none; }
 .hero.clone .layer--clone { opacity: 1; visibility: visible; transition: opacity 0.6s 0.35s; }
 .hero.clone .orb { opacity: 0; transform: translate(-50%, -50%) scale(3); }
+/* the pointer over the face: a small black arrow with a white edge */
+.hero.clone { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M3 3 L20 10.5 L12.5 13 L9.5 20.5 Z' fill='%23000' stroke='%23fff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 3 3, default; }
 .hero.clone .bigface { transform: translate(-50%, 0); opacity: 1; }
 .hero.clone .chips { pointer-events: auto; }
 .hero.clone .chip { opacity: 1; transform: none; transition-delay: calc(var(--i) * 55ms + 400ms), calc(var(--i) * 55ms + 400ms), 0s, 0s, 0s; }
@@ -565,9 +567,9 @@ html, body { height: 100%; }
 .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; white-space: nowrap; }
+@media (max-height: 760px) and (min-width: 961px) { .chips { bottom: 268px; } }
 @media (max-height: 760px) and (min-width: 701px) {
   .bigface { top: 6%; height: 64%; }
-  .chips { bottom: 268px; }
   .chip { font-size: 12px; padding: 8px 12px; }
   .hero__bottom { min-height: 190px; padding-top: 24px; bottom: 44px; }
   .layer { top: 24px; }

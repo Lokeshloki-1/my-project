@@ -6,7 +6,9 @@
    The mouse (or a finger) leaves a trail of glassy liquid behind it, a small
    fluid simulation. Moved more over the face, the liquid opens by itself into
    a round bowl: first full of strings that snap one by one, then a pixel skull
-   on a circuit board shows. Left alone, it dissolves like smoke into the face.
+   on a circuit board shows. Every spot keeps its own time: where the pointer has
+   not been for a while the liquid dissolves like smoke into the face, so going
+   left closes the right side, and resting closes it all.
    Without WebGL the old SVG face stays.
 ------------------------------------------------------------------- */
 (() => {
@@ -33,8 +35,7 @@ uniform sampler2D TEX, MASK;  // MASK: white where the face is
 uniform sampler2D SK;         // the pixel skull and circuit board, over the whole canvas
 uniform sampler2D SOFT;       // the same, blurred
 uniform sampler2D DYE;        // how much liquid is at each point of the canvas (from the fluid simulation)
-uniform float CLOSE;          // 1 while it dissolves: soft edges, like smoke
-uniform float ASP, MELT;      // canvas width / height; MELT: is there any liquid at all
+uniform float ASP, MELT, YOUNG;      // canvas width / height; MELT: is there any liquid at all
 uniform float CUT;            // the melt stays above this line (canvas y, 0..1): the clone's text panel stays clear
 uniform float T, MOUTH, HOVER, AR;
 uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
@@ -139,6 +140,7 @@ void main(){
       vec2 gd = vec2(dr - dl, dd - du) / (2.*h);             // points into the liquid
       float gl = length(gd);
       vec2 nd = gd / (gl + .001);
+      float CLOSE = 1. - smoothstep(.2, .62, texture2D(SOFT, vec2(v.x, 1. - v.y)).b);   // 1 where it is dissolving: soft, like smoke
       float soft = mix(.035, .3, CLOSE);
       float inside = smoothstep(.56 - soft, .56 + soft, d);
       // what is behind, bent by the liquid's slope, each colour a little differently
@@ -195,6 +197,12 @@ void main(){
       float mist = smoothstep(.004, .16, d) * (1. - smoothstep(.2, .42, d)) * smoothstep(.05, .7, gl);
       col += (hue*mix(.05, .16, smoothstep(.5, 3., gl)) + vec3(.1, .105, .13)) * mist;
       col += vec3(.75, .78, .85) * exp(-pow((d - .15)/.014, 2.)) * smoothstep(.3, 1.5, gl) * .5 * (1. - CLOSE);   // a thin bright outline
+      if (YOUNG > .01){
+        vec3 pool = col0 * (1. - smoothstep(.02, .14, d)*.97);
+        pool += vec3(.85, .88, .94) * exp(-pow((d - .15)/.02, 2.)) * smoothstep(.2, 1.2, gl);         // the edge
+        pool += vec3(.95) * smoothstep(.40, .47, d + .05*(wob - .5)) * smoothstep(.1, .8, nd.y + .5);  // a glint inside
+        col = mix(col, pool, YOUNG);
+      }
       col = mix(col0, col, fade * smoothstep(.004, .05, d));
       a0 = max(max(inside, lip), mist*.5) * fade;
     }
@@ -224,7 +232,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "CLOSE", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -365,10 +373,12 @@ void main(){
       move: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);gl_FragColor=texture2D(A,c)*K;"),
       dry: prog("gl_FragColor=texture2D(A,s)*K;"),
       push: prog("vec2 d=(s-P.xy)*vec2(ASP,1.);gl_FragColor=texture2D(A,s)+vec4(Q.xy*exp(-dot(d,d)/(P.z*P.z)),0.,0.);"),
-      // r: the liquid; g: how settled the opening is there (0 fresh, full of strings .. 1 clear)
-      pour: prog("vec2 d=(s-P.xy)*vec2(ASP,1.);vec4 o=texture2D(A,s);o.r+=max(0.,Q.y-o.r)*Q.x*exp(-dot(d,d)/(P.z*P.z));gl_FragColor=o;"),
-      // the opening spreads outward by itself (B: the blurred liquid), up to an oval that leaves its lip on the screen
-      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r,e=length((s-P.xy)*vec2(ASP,1.)/P.zw);o.r+=max(0.,1.05-o.r)*(1.-exp(-DT*K*smoothstep(.16,.5,b)*(1.-smoothstep(.8,1.,e))));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);gl_FragColor=o;"),
+      // r: the liquid; g: how settled the opening is there (0 fresh, full of strings .. 1 clear);
+      // b: how recently the pointer was near (1 just now .. 0 long ago)
+      pour: prog("vec2 d=(s-P.xy)*vec2(ASP,1.);float l=dot(d,d);vec4 o=texture2D(A,s);o.r+=max(0.,Q.y-o.r)*Q.x*exp(-l/(P.z*P.z));o.b=max(o.b,1.1*exp(-l/(P.w*P.w)));gl_FragColor=o;"),
+      // near the pointer the opening spreads by itself (B: the blurred liquid), up to an oval that leaves its lip on
+      // the screen; where the pointer has not been for a while it dissolves
+      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r,e=length((s-P.xy)*vec2(ASP,1.)/P.zw),near=smoothstep(.18,.42,o.b);o.r+=max(0.,1.05-o.r)*(1.-exp(-DT*K*near*smoothstep(.16,.5,b)*(1.-smoothstep(.8,1.,e))));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
       // drying: from the edges and the far corners inward
       shrink: prog("vec2 q=s-vec2(.5,.7);vec4 o=texture2D(A,s);o.r=max(0.,o.r-DT*K*(.11+(max(0.,1.03-texture2D(B,s).r)*.8+dot(q,q))));gl_FragColor=o;"),
       curl: prog("gl_FragColor=vec4(.5*(a(X).y-a(-X).y-a(Y).x+a(-Y).x));"),
@@ -420,7 +430,7 @@ void main(){
         live = 0; done();
       },
       // x, y: canvas coords (0..1, y down); sizes in canvas heights; vx, vy: heights per second (y down)
-      pour(x, y, r, k, full) { run(S.pour, dye, dye[0], null, { p: [x, y, r], q: [k, full] }); live = 5; },
+      pour(x, y, r, k, full, reach) { run(S.pour, dye, dye[0], null, { p: [x, y, r, reach], q: [k, full] }); live = 5; },
       push(x, y, r, vx, vy) { if (flows) run(S.push, vel, vel[0], null, { p: [x, y, r], q: [vx, -vy] }); },
       step(dt, drying, spread, oval) {
         if (live <= 0) return;
@@ -481,7 +491,7 @@ void main(){
   }).filter(Boolean);
 
   const hero = document.querySelector(".hero"), stage = document.getElementById("stage");
-  const st = { mouth: 0, blink: 0, hover: 0, mx: 0.5, my: 0.45, lx: 0, ly: 0, rx: 0, ry: 0, over: false, last: 0 };
+  const st = { mouth: 0, blink: 0, hover: 0, mx: 0.5, my: 0.45, lx: 0, ly: 0, rx: 0, ry: 0, over: false, last: 0, young: 1 };
   const drops = [];
   function addDrop(x, y, a) {
     drops.push({ x, y, t0: performance.now() / 1000, a });
@@ -508,7 +518,7 @@ void main(){
   // moving the pointer over the face leaves liquid along its path; scrolling just scrolls the page
   let energy = 0;            // how much it has been moved lately, 0..1: the more, the wider the liquid
   let lastStir = 0;
-  let trail = [];            // pointer positions since the last frame, on the canvas (0..1), null where it was lifted
+  let trail = [];            // pointer positions not poured yet, on the canvas (0..1), null where it was lifted
   const stir = (k) => {
     if (mode !== "big") return;
     energy = Math.max(0, Math.min(1, energy + k));
@@ -526,7 +536,7 @@ void main(){
     const hr = hero.getBoundingClientRect();
     const x = (e.clientX - hr.left) / hr.width, y = (e.clientY - hr.top) / hr.height;
     const ok = x > 0 && x < 1 && y > 0 && y < panelY / hr.height;   // anywhere above the text panel
-    trail.push(ok ? [x, y, onFace(e.clientX, e.clientY)] : null);
+    trail.push(ok ? [x, y, onFace(e.clientX, e.clientY), performance.now()] : null);
     if (trail.length > 24) trail.shift();
   }, { passive: true });
   // a finger that starts on the face moves the liquid; anywhere else it scrolls the page
@@ -595,17 +605,16 @@ void main(){
     const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000); st.lastT = now;
     if (window.__faceHold) lastStir = now;                   // tests: hold it where it is
     if (m !== "big") { energy = 0; trail = []; st.tp = null; }
-    // once open, it goes back to the face almost as soon as the pointer rests; before that, a short pause is forgiven
-    const rest = now - lastStir;
-    if (rest < 100) st.closing = false;
-    else if (rest > 300 && energy >= 0.12) { st.closing = true; drops.length = 0; }   // the ripples go with it
-    const idle = st.closing || rest > 1400;
-    energy = Math.max(0, energy - dt * (idle ? 4 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
-    st.close = (st.close || 0) + ((idle ? 1 : 0) - (st.close || 0)) * Math.min(1, dt * (idle ? 6 : 10));
+    const idle = now - lastStir > (energy < 0.12 ? 1400 : 700);
+    if (idle) drops.length = 0;
+    energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
     if (fluid && m === "big") {
       const a = W / H, sdt = Math.min(dt, 1 / 30);
+      // the liquid follows the pointer a moment later, as if it were heavy
+      let due = 0;
+      while (due < trail.length && (!trail[due] || now - trail[due][3] > 110)) due++;
       let left = 10;                                         // splashes at most per frame
-      trail.forEach((q) => {
+      trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
         if (!q || !o) return;
         const dx = (q[0] - o[0]) * a, dy = q[1] - o[1], len = Math.hypot(dx, dy);
@@ -620,18 +629,20 @@ void main(){
         for (let i = 1; i <= n; i++) {
           const k = i / n, sw = Math.random() - 0.5;
           const x = o[0] + (q[0] - o[0]) * k, y = o[1] + dy * k;
-          fluid.pour(x, y, r * (0.8 + 0.4 * Math.random()), 0.5, full);
+          fluid.pour(x, y, r * (0.8 + 0.4 * Math.random()), 0.5, full, fr.w / hero.clientHeight * 0.6);
           fluid.push(x, y, r * 1.1, dx * v * 0.8 - dy * v * sw, dy * v * 0.8 + dx * v * sw);
         }
         left = Math.max(1, left - n);
       });
-      trail = [];
-      if (fluid.live) { 
+      // a fresh trail is a pool of black glass with a thin white edge; with more movement it turns to rainbow and chrome
+      st.young = fluid.live ? Math.min(st.young, 1 - Math.max(0, Math.min(1, (energy - 0.025) / 0.06))) : 1;
+      if (fluid.live) {
         const hh = hero.clientHeight, cut = panelY / hh;
-        fluid.step(sdt, idle ? 12 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
+        fluid.step(sdt, st.young < 0.01 && idle ? 3 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
           9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
           [(fr.x + fr.w / 2) / hero.clientWidth, cut * 0.47, a * 0.5, cut * 0.53]);
-        fluid.bind(); }
+        fluid.bind();
+      }
     }
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
@@ -647,8 +658,8 @@ void main(){
     gl.uniform1f(U.T, t);
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth));
     gl.uniform1f(U.HOVER, st.hover);
+    gl.uniform1f(U.YOUNG, st.young);
     gl.uniform1f(U.MELT, fluid && m === "big" && fluid.live ? 1 : 0);
-    gl.uniform1f(U.CLOSE, st.close || 0);
     gl.uniform2f(U.MP, st.mx, st.my);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
