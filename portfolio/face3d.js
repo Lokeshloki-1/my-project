@@ -67,6 +67,9 @@ float meltField(vec2 q, vec2 mp){
   return n*1.3 - 1.25 + MELT*1.7 + MELT*HOVER*.3*exp(-d*d/.06) - .3*length((q - vec2(.5*AR, .45))*vec2(.75, 1.));
 }
 
+// the face as a dark grey mask: the picture's light and shade, without its colours
+float tone(vec3 c){ return pow(dot(c, vec3(.3, .4, .3)), .95) * .85; }
+
 void main(){
   vec2 uv = (v - FR.xy) / FR.zw, p = vec2(uv.x*AR, uv.y);   // image coords
   vec2 base = uv;
@@ -91,7 +94,11 @@ void main(){
     uv -= dm/vec2(AR, 1.) * .45 * lz * bg;
   }
   float inb = step(0., uv.x)*step(uv.x, 1.)*step(0., uv.y)*step(uv.y, 1.);
-  vec3 col = texture2D(TEX, uv).rgb * inb;
+  vec3 col0f = texture2D(TEX, uv).rgb * inb;
+  vec3 col = mix(col0f, vec3(tone(col0f)) * vec3(.96, .98, 1.), smoothstep(.35, .75, face));
+  // a thin silver line round the mask's outline
+  float m0 = texture2D(MASK, base).r * inb0;
+  col += vec3(.5, .52, .56) * smoothstep(.05, .5, m0) * smoothstep(.95, .5, m0) * 1.2;
   float a0 = 0.;
   vec3 n = normalize(vec3(-g*.06, 1.));
   vec3 Ld = normalize(vec3(-.4, -.55, .75));
@@ -129,7 +136,7 @@ void main(){
     vec2 gr = vec2(fbm(rq + vec2(h*1.25, 0.)) - .5 - rf, fbm(rq + vec2(0., h*1.25)) - .5 - rf) / h;
     float d2 = rf / max(length(gr), .2);
     // the nearer tube wins; ribbons are thinner and only show once the melt has begun
-    float TH1 = .05 * (1. - .85*CLOSE), TH2 = .034 * smoothstep(.15, .7, MELT) * (1. - .9*CLOSE);
+    float TH1 = .075 * (1. - .85*CLOSE), TH2 = .034 * smoothstep(.15, .7, MELT) * (1. - .9*CLOSE);
     float t1 = abs(d1) / TH1, t2 = TH2 > .002 ? abs(d2) / TH2 : 9.;
     float tt = min(t1, t2);
     vec2 nd = t1 < t2 ? normalize(gm + 1e-5) * sign(d1) : normalize(gr + 1e-5) * sign(d2);
@@ -137,14 +144,14 @@ void main(){
     float prof = sqrt(max(0., 1. - tt*tt));                  // the tube's round cross-section
     vec3 nrm = normalize(vec3(nd * tt, prof + .08));
     // 3) what is seen through the glass: bent by the tube, the colours split at the sides
-    vec2 refr = nrm.xy * .055 * onTube;
+    vec2 refr = nrm.xy * .11 * onTube;                       // thick glass: bends a lot
     vec2 skuv = (base - .5) / K + .5;
     vec2 ks = vec2(1./(K.x*AR), 1./K.y) * 1.6;
     vec3 under;
     for (int c = 0; c < 3; c++){
-      float s = 1. + (float(c) - 1.) * .28;                  // red bends less, blue more
+      float s = 1. + (float(c) - 1.) * .5;                   // strong rainbow split
       vec2 o = refr * s;
-      float fc = texture2D(TEX, base - o)[c] * step(0., base.x - o.x) * step(base.x - o.x, 1.);
+      float fc = tone(texture2D(TEX, base - o).rgb) * step(0., base.x - o.x) * step(base.x - o.x, 1.);
       float sc = texture2D(SK, skuv - o*ks)[c];
       under[c] = mix(fc, sc, inside);
     }
@@ -161,7 +168,9 @@ void main(){
     float env = smoothstep(-.15, .6, rd.y*-.8 + .25*sin(rd.x*5. + T*.4)) * .85 + .1;
     vec3 rb = .5 + .5*cos(6.2832*(tt*.9 + T*.15 + p.y*.8 + vec3(0., .33, .67)));
     float spec = pow(max(dot(rd, normalize(vec3(-.45, -.6, .65))), 0.), 40.);
-    vec3 tube = under*.45 + vec3(env)*.55 + rb * smoothstep(.45, 1., tt) * .75 + vec3(1.) * spec * 1.6;
+    // clear glass: what's behind, a little light mirrored, a rainbow film, hard white glints and edges
+    float rim = exp(-pow((tt - .9) / .07, 2.));
+    vec3 tube = under * 1.05 + vec3(env) * .12 + rb * smoothstep(.2, 1., tt) * .6 + vec3(1.) * (spec * 1.8 + rim * .55);
     col = mix(under, tube, onTube);
     // 5) a soft rainbow haze drifting over the dark parts
     float haze = fbm(p*.9 - vec2(T*.05, T*.04));
@@ -479,6 +488,7 @@ void main(){
     const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000); st.lastT = now;
     // as in the reference: it builds while you keep scrolling, and about a second after you stop
     // it closes: the face washes back in, soft and blurred, over the skull
+    if (window.__faceHold) lastStir = now;                      // tests: hold it open
     const idle = now - lastStir > 250;
     energy = Math.max(0, energy - dt * (idle ? 1.8 : 0.05));
     const goal = m === "big" ? Math.min(1, energy) : 0;
