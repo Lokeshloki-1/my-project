@@ -19,6 +19,7 @@
   // where things are on the image (0..1, from the top-left)
   const MOUTH_AT = [0.5, 0.708], EYES_Y = 0.432, EYE_L = 0.285, EYE_R = 0.708;
   const N = 16; // ripples at once
+  const SX = 3;  // the canvas spans 3 face-widths, so the water works around the face too
 
   const VS = "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}";
   const FS = `
@@ -26,6 +27,7 @@ precision highp float;
 varying vec2 v;
 uniform sampler2D TEX;
 uniform float T, MOUTH, BLINK, HOVER, AR;
+const float SX = ${SX}.;    // the canvas is this many face-widths wide: water around the face too
 uniform vec2 MP;            // the pointer, in image coords
 uniform vec4 DROPS[${N}];   // x, y, age (s), strength
 const vec2 MC = vec2(${MOUTH_AT[0]}, ${MOUTH_AT[1]});
@@ -43,13 +45,14 @@ float wave(vec2 p){
 }
 
 void main(){
-  vec2 uv = v, p = vec2(uv.x*AR, uv.y);
+  vec2 uv = vec2((v.x - .5)*SX + .5, v.y), p = vec2(uv.x*AR, uv.y);   // image coords
+  vec2 base = uv;
   // a slow watery shimmer over the whole face
   uv += vec2(sin(uv.y*17. + T*1.1), cos(uv.x*15. + T*.9)) * .0011;
   // ripples bend the picture
   const float e = .0025;
   vec2 g = vec2(wave(p + vec2(e, 0.)) - wave(p - vec2(e, 0.)), wave(p + vec2(0., e)) - wave(p - vec2(0., e))) / (2.*e);
-  uv += g*.0035;
+  uv += g*.002;
   // talking: the lower lip drops, the upper lip lifts a touch
   vec2 mq = (uv - MC) / vec2(.16, .07);
   float mw = exp(-dot(mq, mq)*1.6);
@@ -69,17 +72,22 @@ void main(){
     lz = sqrt(1. - L*L);
     uv -= dm/vec2(AR, 1.) * .45 * lz;
   }
-  vec3 col = texture2D(TEX, uv).rgb;
-  float face = smoothstep(.03, .16, dot(texture2D(TEX, v, 4.).rgb, vec3(.33)));  // where the face is
+  float inb = step(0., uv.x)*step(uv.x, 1.)*step(0., uv.y)*step(uv.y, 1.);
+  vec3 col = texture2D(TEX, uv).rgb * inb;
+  float inb0 = step(0., base.x)*step(base.x, 1.);
+  float face = smoothstep(.03, .16, dot(texture2D(TEX, base, 4.).rgb, vec3(.33))) * inb0;  // where the face is
   // light on the ripples and the drop
   vec3 n = normalize(vec3(-g*.06, 1.));
   vec3 Ld = normalize(vec3(-.4, -.55, .75));
-  col += vec3(.75, .85, 1.) * pow(max(dot(n, Ld), 0.), 30.) * length(g)*.35 * face;
+  // shine on the ripples: on the face, and fainter on the water around it
+  col += vec3(.75, .85, 1.) * pow(max(dot(n, Ld), 0.), 30.) * length(g)*.3 * (.35 + .65*face);
+  col += vec3(.5, .65, 1.) * abs(wave(p))*.35 * (1. - face);
   if (L < 1.){
     vec3 ln = normalize(vec3(dm/LR, lz));
     col += vec3(.9, .95, 1.) * pow(max(dot(reflect(vec3(0., 0., -1.), ln), Ld), 0.), 24.) * .9;
     col += vec3(.55, .7, 1.) * smoothstep(.82, 1., L) * .35;                    // bright rim
     col *= 1. + .25*lz;
+    col += vec3(.04, .06, .1)*lz*(1. - face);   // the drop itself shows over the dark background
   }
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
@@ -153,9 +161,10 @@ void main(){
   function onMove(e) {
     st.lx = (e.clientX / innerWidth - 0.5) * 2; st.ly = (e.clientY / innerHeight - 0.5) * 2;
     if (mode !== "big") return;
-    const r = cv.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    st.over = x > 0.05 && x < 0.95 && y > 0.02 && y < 0.92;
+    const r = cv.getBoundingClientRect(), hr = hero.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width - 0.5) * SX + 0.5, y = (e.clientY - r.top) / r.height;
+    // anywhere over the face or the space around it (inside the hero)
+    st.over = e.clientX > hr.left && e.clientX < hr.right && e.clientY > hr.top && e.clientY < hr.bottom && y > -0.05 && y < 1;
     if (!st.over) return;
     const now = performance.now() / 1000;
     // leave ripples behind as it moves
@@ -170,6 +179,7 @@ void main(){
     if (st.over) addDrop(st.mx, st.my, 1);
   }, { passive: true });
   addEventListener("pointerleave", () => (st.over = false));
+  addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") st.over = false; }); // finger lifted
   document.addEventListener("pointerout", (e) => { if (!e.relatedTarget) st.over = false; });
 
   // blink now and then
@@ -177,17 +187,13 @@ void main(){
     st.blinkUntil = performance.now() + 150;
     setTimeout(blink, 2600 + Math.random() * 3500);
   })();
-  // a drop falls on its own now and then
-  setInterval(() => {
-    if (mode === "big" && !st.over) addDrop(0.3 + Math.random() * 0.4, 0.15 + Math.random() * 0.6, 0.6);
-  }, 2600);
 
   let mode = "", W = 0, H = 0;
   function size(m) {
     const b = big.getBoundingClientRect();
-    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(devicePixelRatio || 1, 1.25);
     const h = m === "big" ? Math.max(240, Math.round(b.height * dpr)) : 300;
-    const w = Math.round(h * AR);
+    const w = Math.round(h * AR * SX);
     if (w !== W || h !== H) { W = cv.width = w; H = cv.height = h; gl.viewport(0, 0, w, h); }
   }
   function wanted() {
@@ -237,7 +243,8 @@ void main(){
       const px = Math.round(r.width * Math.min(devicePixelRatio || 1, 2));
       if (s.c.width !== px) { s.c.width = px; s.c.height = Math.round(px * 1.15); }
       s.g.clearRect(0, 0, s.c.width, s.c.height);
-      s.g.drawImage(cv, 0, 0, W, W * 1.15, 0, 0, s.c.width, s.c.height);
+      const fw = W / SX; // just the face, from the middle of the canvas
+      s.g.drawImage(cv, fw, 0, fw, fw * 1.15, 0, 0, s.c.width, s.c.height);
     });
   }
   addEventListener("resize", () => { mode = ""; });
