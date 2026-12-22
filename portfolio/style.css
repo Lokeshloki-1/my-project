@@ -97,7 +97,7 @@ button { font: inherit; color: inherit; }
 .main { margin-left: var(--side); position: relative; z-index: 2; }
 
 /* ---------- hero ---------- */
-.hero { position: relative; height: 100vh; height: 100svh; min-height: 680px; overflow: hidden; }
+.hero { position: relative; height: 100vh; height: 100svh; min-height: 680px; overflow: hidden; overflow: clip; }
 .topbar {
   position: absolute; top: 56px; left: var(--pad); right: var(--pad); z-index: 8;
   display: flex; justify-content: space-between; align-items: center;
