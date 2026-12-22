@@ -16,7 +16,7 @@
 
   const AR = 900 / 1270; // the image's width / height
   // where things are on the image (0..1, from the top-left)
-  const MOUTH_AT = [0.507, 0.727];
+  const MOUTH_AT = [0.5, 0.712];
   const N = 16; // ripples at once
   const SX = 3;  // the canvas spans 3 face-widths, so the water works around the face too
 
@@ -24,7 +24,7 @@
   const FS = `
 precision highp float;
 varying vec2 v;
-uniform sampler2D TEX;
+uniform sampler2D TEX, MASK;  // MASK: white where the face is
 uniform float T, MOUTH, HOVER, AR;
 const float SX = ${SX}.;    // the canvas is this many face-widths wide: water around the face too
 uniform vec2 MP;            // the pointer, in image coords
@@ -48,7 +48,7 @@ void main(){
   vec2 base = uv;
   // where the face is: the face itself is never bent or covered, it stays exactly as the picture
   float inb0 = step(0., base.x)*step(base.x, 1.);
-  float face = smoothstep(.02, .1, dot(texture2D(TEX, base, 5.).rgb, vec3(.33))) * inb0;
+  float face = texture2D(MASK, base).r * inb0;
   float bg = 1. - face;
   // ripples: only on the dark space around the face
   const float e = .0025;
@@ -80,7 +80,8 @@ void main(){
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
   col *= 1. - gap*.85;
   col *= smoothstep(1., .93, v.y);                       // the neck fades out
-  float a = clamp(max(col.r, max(col.g, col.b))*1.5, 0., 1.);
+  // the face is solid (it is dark glass, the stars must not show through it); around it, by brightness
+  float a = clamp(max(max(col.r, max(col.g, col.b))*1.5, face*smoothstep(1., .93, v.y)), 0., 1.);
   gl_FragColor = vec4(col, a);
 }`;
 
@@ -100,8 +101,27 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
+
+  // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
+  const maskTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  ["TEXTURE_WRAP_S", "TEXTURE_WRAP_T"].forEach((k) => gl.texParameteri(gl.TEXTURE_2D, gl[k], gl.CLAMP_TO_EDGE));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.uniform1i(U.MASK, 1);
+  gl.activeTexture(gl.TEXTURE0);
+  const maskImg = new Image();
+  maskImg.onload = () => {
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, maskTex);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskImg); } catch (_) {}
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  maskImg.src = "face-mask.png";
 
   // load the face into a 1024x1024 texture (square, so it can have mipmaps)
   let ready = false;
