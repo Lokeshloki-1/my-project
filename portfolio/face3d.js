@@ -4,7 +4,8 @@
    ripples show on the dark space; the face itself is never bent. Only the
    lips move, in step with the voice. The same picture fills the small faces.
    Scrolling or moving fast over it melts the face into liquid chrome with
-   rainbow edges, showing a pixel skull on a circuit board underneath; when
+   rainbow edges, only around the pointer, showing a pixel skull on a
+   circuit board underneath there; when
    things calm down it flows back into the face.
    Without WebGL the old SVG face stays.
 ------------------------------------------------------------------- */
@@ -57,8 +58,10 @@ float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 4; i++){ s += a*vno
 // the melt: where the liquid has eaten the face (>0) or not (<0)
 float meltField(vec2 q, vec2 mp){
   float n = fbm(q*1.7 + vec2(T*.16, -T*.12) + .4*vec2(sin(T*.3 + q.y*3.), cos(T*.25 + q.x*3.)));
+  // only around the pointer: the rest of the face stays as it is
   float d = length(q - mp);
-  return n*1.3 - .9 + MELT*1.3 + MELT*HOVER*.3*exp(-d*d/.06) - .75*length((q - vec2(.5*AR, .45))*vec2(.75, 1.));
+  float near = exp(-d*d/(.15*.15));
+  return (n - .5)*.55 + MELT*near*1.15 - .6;
 }
 
 void main(){
@@ -349,7 +352,9 @@ void main(){
   addEventListener("touchmove", (e) => {
     if (mode !== "big" || keepsScroll(e.target)) { touchY = null; return; }
     if (e.cancelable) e.preventDefault();
-    const y = e.touches[0] && e.touches[0].clientY;
+    const tt = e.touches[0];
+    const y = tt && tt.clientY;
+    if (tt) onMove({ clientX: tt.clientX, clientY: tt.clientY });   // the melt follows the finger
     if (touchY != null && y != null) stir(Math.min(Math.abs(y - touchY), 60) * 0.0016);
     touchY = y;
   }, { passive: false });
