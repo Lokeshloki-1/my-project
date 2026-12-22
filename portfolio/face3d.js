@@ -787,7 +787,7 @@ void main(){
       if (st.mine > 0.05) handOver();
     } else st.mine = 0;
     const idle = now - lastStir > (energy < 0.12 ? 1400 : 2800);
-    const resting = !idle && energy >= 0.12 && now - lastStir > 150;   // stopped, but keep it as it is
+    const resting = !idle && energy >= 0.12 && now - lastStir > 800;   // stopped, but keep it as it is
     if (idle) drops.length = 0;
     // once open, stopping dissolves it where it is; moving again brings it straight back
     const fading = m === "big" && fluid && fluid.live && idle && (energy >= 0.12 || st.dis > 0);
@@ -806,18 +806,13 @@ void main(){
       const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, to = st.tp && !idle ? st.tp : null;
       if (!fluid.live) { st.on = 0; st.px = st.py = null; }
       if (to) {
-        const k = Math.min(1, dt * (st.on ? 3 : 2.2));
+        const k = Math.min(1, dt * 11);
         st.px = st.px == null ? to[0] : st.px + (to[0] - st.px) * k; st.py = st.py == null ? to[1] : st.py + (to[1] - st.py) * k;
         if (to[2]) st.on = Math.min(1, st.on + dt * 1.6);
       }
       const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = st.on * st.on * (3 - 2 * st.on), mix = (p, q) => p + (q - p) * on;
-      const ball = tall * (0.38 + 0.62 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
-      const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
-        mix(ball, Math.min(a * 0.47, tall * 1.14) + Math.abs(px - fx) * a * 0.25), mix(ball, tall * 1.14)];
-      const wide = Math.max(0, Math.min(1, (energy - 0.42) / 0.4)) * on, room = panelY / hh;
-      // big, but not everything: it goes with the pointer, and the side it leaves closes
-      oval[0] += (Math.max(0.2, Math.min(0.8, px)) - oval[0]) * wide; oval[1] += (room * 0.5 + (py - room * 0.5) * 0.25 - oval[1]) * wide;
-      oval[2] += (a * 0.4 - oval[2]) * wide; oval[3] += (room * 0.64 - oval[3]) * wide;
+      const ball = tall * (0.34 + 0.44 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
+      const oval = [px, py, ball * 0.95, ball];          // always right on the pointer, never bigger than this
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
@@ -838,12 +833,12 @@ void main(){
           // past the ring it stays a trail of glass
           const out = Math.hypot((x - oval[0]) * a / oval[2], (y - oval[1]) / oval[3]) > 0.9;
           fluid.pour(x, y, r * (0.8 + 0.4 * Math.random()), 0.5, out ? Math.min(full, on > 0.5 ? 0.5 : 0.5 - 0.3 * open) : full, fr.w / hero.clientHeight * 0.6);
-          fluid.push(x, y, r * 1.1, (dx * v * 0.8 - dy * v * sw) * calm, (dy * v * 0.8 + dx * v * sw) * calm);
+          fluid.push(x, y, r * 1.1, (dx * v * 0.8 - dy * v * sw) * calm * 0.3, (dy * v * 0.8 + dx * v * sw) * calm * 0.3);
         }
         left = Math.max(1, left - n);
       });
       // drops of liquid circle the head while it is open; they wrap round it, stretch, and merge with the ring
-      const orbs = Math.max(act.orbs, st.on * Math.max(0, Math.min(1, (energy - 0.14) / 0.2)));
+      const orbs = 0;                                        // no stray drops away from the pointer
       if (orbs > 0.02 && !calmMotion) for (let i = 0; i < 3; i++) {
         const an = t * (0.75 + 0.12 * i) + i * 2.1, far = 1.22 + 0.12 * Math.sin(t * 0.9 + i * 1.7), r = (0.034 + 0.012 * i) * (0.5 + 0.5 * orbs);
         const ow = Math.max(oval[2], tall * 0.98), x = oval[0] + Math.cos(an) * Math.min(ow * far * 1.22, a * 0.47) / a, y = oval[1] + Math.sin(an) * tall * far * 0.72;
