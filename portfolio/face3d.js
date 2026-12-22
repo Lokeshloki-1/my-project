@@ -761,8 +761,8 @@ void main(){
         const dx = (q[0] - o[0]) * a, dy = q[1] - o[1], len = Math.hypot(dx, dy);
         if (len < 0.0005) return;
         // movement over the face or beside it (never over the text panel) opens it
-        // (about 1.7 canvas heights of movement, several strokes across the face, before the skull starts to open)
-        if (!q[4]) { stir(len * (energy < 0.12 ? 0.072 : 0.08)); st.mine = (st.mine || 0) + len * 0.05; }
+        // (about half a canvas height of movement, a stroke or two across the face, before the skull starts to open)
+        if (!q[4]) { stir(len * (energy < 0.12 ? 0.22 : 0.24)); st.mine = (st.mine || 0) + len * 0.05; }
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
         const calm = 1 - open * (0.45 + 0.35 * (1 - on));      // an open bubble keeps its shape: the pointer stirs it less
