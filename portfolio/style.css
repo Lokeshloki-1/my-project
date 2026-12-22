@@ -454,7 +454,7 @@ html, body { height: 100%; }
 .hero.clone .scroll-cue { opacity: 0; }
 
 /* ---------- the scroll story ---------- */
-.story { position: relative; height: 760vh; background: #000; }
+.story { position: relative; height: 900vh; background: #000; }
 .story__stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: #000; }
 .story__stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .story__stage.hover-node canvas { cursor: pointer; }
@@ -538,7 +538,18 @@ html, body { height: 100%; }
 /* turning the constellation */
 .story__stage canvas { cursor: grab; }
 .story__stage.dragging canvas { cursor: grabbing; }
-[data-scene="end"] canvas { touch-action: none; }
+/* at the end a finger still scrolls up and down; sideways turns the constellation */
+[data-scene="end"] canvas { touch-action: pan-y; }
+
+/* scrolling on past the constellation brings the AI face up big; scrolling back shrinks it */
+.story__stage #mindCv { opacity: calc(1 - var(--fp, 0) * 0.8); }
+.story__face {
+  --fs: calc(64px + var(--fp, 0) * (min(44vh, 400px) - 64px));
+  width: var(--fs); height: var(--fs);
+  box-shadow: 0 0 calc(30px + var(--fp, 0) * 80px) rgba(125,139,255,calc(.18 + var(--fp, 0) * .2));
+}
+.story__zoom { visibility: visible; }
+[data-scene="end"] .story__zoom { opacity: calc(1 - var(--fp, 0) * 2); }
 
 /* the 3D chrome face (face3d.js); the SVG face stays only as a fallback */
 .bigface.gl > svg, .gl > svg.face { display: none; }

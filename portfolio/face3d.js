@@ -405,7 +405,7 @@ void main(){
       gl.uniform1f(U.CUT, panel ? panel.offsetTop / hero.clientHeight : 1);
       gl.uniform4f(U.FR, fr.x / hero.clientWidth, fr.y / hero.clientHeight, fr.w / hero.clientWidth, fr.h / hero.clientHeight);
     } else {
-      h = 300; w = Math.round(h * AR * SX);
+      h = (window.__storyFP || 0) > 0.15 ? 600 : 300; w = Math.round(h * AR * SX);   // sharper when the story face is big
       gl.uniform4f(U.FR, 1 / SX, 0, 1 / SX, 1);
       gl.uniform1f(U.CUT, 1.2);
     }
@@ -426,6 +426,7 @@ void main(){
     const m = wanted();
     if (m === "off") return;
     if (m !== mode) { mode = m; size(m); }
+    else if (m === "small" && H !== ((window.__storyFP || 0) > 0.15 ? 600 : 300)) size(m);
     const t = now / 1000;
     // the mouth follows the real voice (see mouthNow in app.js)
     const mt = window.__ai && window.__ai.mouth ? window.__ai.mouth(t) : 0;

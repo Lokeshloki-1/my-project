@@ -158,15 +158,20 @@
 
   // ---- scroll drives the story (and the zoom, continuously)
   let scene = -1, prog = 0;
+  const FACE_STEPS = 1.2; // scroll after the constellation that brings the AI face up (scroll back up to shrink it)
   function onScroll() {
     const r = section.getBoundingClientRect(), vh = innerHeight;
     window.__storyCover = r.top <= 0 && r.bottom >= vh;
     const span = r.height - vh;
-    prog = clamp(-r.top / span) * (END + 0.999); // 0 .. END.999
+    // the story, one step at the constellation, then FACE_STEPS more where the AI face grows
+    prog = clamp(-r.top / span) * (END + 1 + FACE_STEPS);
     const sc = Math.min(END, Math.floor(prog));
+    const fp = clamp((prog - END - 1) / FACE_STEPS * 1.15);   // 0..1: how far the face has grown
+    stage.style.setProperty("--fp", fp.toFixed(3));
+    window.__storyFP = fp;
     // zoom slides smoothly between this scene's zoom and the next one's
     const f = prog - sc, next = SCENES[Math.min(sc + 1, SCENES.length - 1)];
-    goal.zoom = SCENES[sc].zoom + (next.zoom - SCENES[sc].zoom) * f;
+    goal.zoom = SCENES[sc].zoom + (next.zoom - SCENES[sc].zoom) * Math.min(1, f);
     if (sc !== scene) setScene(sc);
   }
   function setScene(sc) {
@@ -182,7 +187,8 @@
     if (sc < END) {
       userZoomGoal = 1;
       capEl.classList.add("fade");
-      setTimeout(() => { capEl.textContent = STORY[sc]; capEl.classList.remove("fade"); }, back ? 150 : 380);
+      // (only if still on that scene: a quick scroll to the end must not bring an old line back)
+      setTimeout(() => { if (scene !== sc) return; capEl.textContent = STORY[sc]; capEl.classList.remove("fade"); }, back ? 150 : 380);
     } else {
       capEl.classList.add("fade");
     }
