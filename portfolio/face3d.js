@@ -634,13 +634,7 @@ void main(){
     const x = (cx - hr.left - fr.x) / fr.w, y = (cy - hr.top - fr.y) / fr.h;
     return x > 0.06 && x < 0.94 && y > 0.02 && y < 0.9;
   }
-  let hov = null;            // where the pointer rests, in window px
-  const drop = () => (hov = null);
-  addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") drop(); });
-  addEventListener("pointercancel", drop);
-  document.addEventListener("pointerout", (e) => { if (!e.relatedTarget) drop(); });
   addEventListener("pointermove", (e) => {
-    hov = mode === "big" && !keepsScroll(e.target) ? [e.clientX, e.clientY] : null;
     if (mode !== "big") { trail = []; return; }
     const hr = hero.getBoundingClientRect();
     act.user = performance.now();
@@ -721,13 +715,7 @@ void main(){
       if (st.nq > 120 && st.slow > 21 && (st.q || 1) > 0.6) { st.q = (st.q || 1) * 0.84; st.nq = 0; size(m, true); }
     } else st.prev = now;
     if (window.__faceHold) lastStir = now;                   // tests: hold it where it is
-    if (m !== "big") { energy = 0; trail = []; st.tp = null; hov = null; }
-    // while it rests on the face, the spot under it stays open
-    const held = m === "big" && !act.playing && hov && onFace(hov[0], hov[1]) ? hov : null;
-    if (held) {
-      lastStir = now;
-      energy = Math.max(energy, Math.min(0.42, energy + dt * 0.9));
-    }
+    if (m !== "big") { energy = 0; trail = []; st.tp = null; }
     if (act.playing && m === "big") {
       // the show stirs the liquid with a pointer of its own, wandering over the face
       energy = Math.max(0, Math.min(1, energy + act.melt - act.last));
@@ -752,16 +740,15 @@ void main(){
       const hh = hero.clientHeight, tall = fr.h / hh * 0.465;   // the ring fits the skull, whatever the screen
 // beside the face the opening is a round bubble at the pointer; once the pointer has been on the face it is an
       // oval round the skull, which leans and widens toward the pointer: the ring goes where the mouse goes
-      const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, hr = held && hero.getBoundingClientRect(),
-        to = held ? [(held[0] - hr.left) / hr.width, (held[1] - hr.top) / hr.height, true] : st.tp && !idle ? st.tp : null;
+      const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, to = st.tp && !idle ? st.tp : null;
       if (!fluid.live) { st.on = 0; st.px = st.py = null; }
       if (to) {
-        const k = Math.min(1, dt * (act.playing ? 3 : 8));
+        const k = Math.min(1, dt * (st.on ? 3 : 2.2));
         st.px = st.px == null ? to[0] : st.px + (to[0] - st.px) * k; st.py = st.py == null ? to[1] : st.py + (to[1] - st.py) * k;
         if (to[2]) st.on = Math.min(1, st.on + dt * 1.6);
       }
-      const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = act.playing ? st.on * st.on * (3 - 2 * st.on) : 0, mix = (p, q) => p + (q - p) * on;
-      const ball = tall * (0.3 + 0.22 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));  // a small round window on the pointer
+      const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = st.on * st.on * (3 - 2 * st.on), mix = (p, q) => p + (q - p) * on;
+      const ball = tall * (0.3 + 0.5 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
       const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
         mix(ball, Math.min(a * 0.46, tall * 0.98) + Math.abs(px - fx) * a * 0.25), mix(ball, tall)];
       let left = 10;                                         // splashes at most per frame
@@ -788,11 +775,8 @@ void main(){
         }
         left = Math.max(1, left - n);
       });
-      if (held) {                                           // keep the window filled while the pointer is still
-        fluid.pour(px, py, ball * 0.55, 0.5, 1.05 * Math.max(0, Math.min(1, (energy - 0.12) / 0.1)), fr.w / hero.clientHeight * 0.6);
-      }
-      // drops of liquid circle the head during the show; they wrap round it, stretch, and merge with the ring
-      const orbs = act.orbs;
+      // drops of liquid circle the head while it is open; they wrap round it, stretch, and merge with the ring
+      const orbs = Math.max(act.orbs, st.on * Math.max(0, Math.min(1, (energy - 0.14) / 0.2)));
       if (orbs > 0.02 && !calmMotion) for (let i = 0; i < 3; i++) {
         const an = t * (0.75 + 0.12 * i) + i * 2.1, far = 1.22 + 0.12 * Math.sin(t * 0.9 + i * 1.7), r = (0.034 + 0.012 * i) * (0.5 + 0.5 * orbs);
         const ow = Math.max(oval[2], tall * 0.98), x = oval[0] + Math.cos(an) * Math.min(ow * far * 1.22, a * 0.47) / a, y = oval[1] + Math.sin(an) * tall * far * 0.72;
