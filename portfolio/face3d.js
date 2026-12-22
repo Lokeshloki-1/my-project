@@ -57,7 +57,7 @@ float vnoise(vec2 q){
   vec2 i = floor(q), u = fract(q); u = u*u*(3. - 2.*u);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y);
 }
-float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 4; i++){ s += a*vnoise(q); q *= 2.03; a *= .5; } return s; }
+float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 3; i++){ s += a*vnoise(q); q *= 2.03; a *= .5; } return s; }
 // the melt: where the liquid has eaten the face (>0) or not (<0)
 float meltField(vec2 q, vec2 mp){
   float n = fbm(q*1.7 + vec2(T*.16, -T*.12) + .4*vec2(sin(T*.3 + q.y*3.), cos(T*.25 + q.x*3.)));
@@ -113,33 +113,60 @@ void main(){
   // the melt: liquid chrome with rainbow edges eats the face and shows the skull underneath
   if (MELT > .003){
     vec3 col0 = col;
-    // the melt fades out toward the canvas edges, so it blends into the page instead of sitting in a box
     float fade = smoothstep(CUT, CUT - .06, v.y);   // the whole screen above the clone's text panel
     vec2 mp = vec2(MP.x*AR, MP.y);
+    // 1) the melt front: inside it the skull shows
     float fm = meltField(p, mp);
     const float h = .006;
     vec2 gm = vec2(meltField(p + vec2(h, 0.), mp) - fm, meltField(p + vec2(0., h), mp) - fm) / h;
-    float dd = fm / max(length(gm), .2);                     // distance to the rim, in image units
-    float edge = exp(-dd*dd/(.022*.022));                    // the liquid rim, an even thickness
-    float inside = smoothstep(-.004, .004, dd);
-    vec2 bend = normalize(gm + 1e-5) * .03 * edge * sign(dd);                            // the rim bends what is behind it, like thick glass
-    vec3 fc = texture2D(TEX, base - bend*vec2(1., 1.)).rgb * inb0;
-    col = mix(col, fc*(1. - .3*edge), edge*.8);
+    float d1 = fm / max(length(gm), .2);                     // distance to the front, in image units
+    float inside = smoothstep(-.004, .004, d1);
+    // 2) loose ribbons of liquid that keep swirling around, even once the skull is all out
+    vec2 rq = p*1.25 + vec2(T*.09, -T*.07);
+    float rf = fbm(rq) - .5;
+    vec2 gr = vec2(fbm(rq + vec2(h*1.25, 0.)) - .5 - rf, fbm(rq + vec2(0., h*1.25)) - .5 - rf) / h;
+    float d2 = rf / max(length(gr), .2);
+    // the nearer tube wins; ribbons are thinner and only show once the melt has begun
+    float TH1 = .05, TH2 = .034 * smoothstep(.15, .7, MELT);
+    float t1 = abs(d1) / TH1, t2 = TH2 > .002 ? abs(d2) / TH2 : 9.;
+    float tt = min(t1, t2);
+    vec2 nd = t1 < t2 ? normalize(gm + 1e-5) * sign(d1) : normalize(gr + 1e-5) * sign(d2);
+    float onTube = 1. - smoothstep(.85, 1., tt);
+    float prof = sqrt(max(0., 1. - tt*tt));                  // the tube's round cross-section
+    vec3 nrm = normalize(vec3(nd * tt, prof + .08));
+    // 3) what is seen through the glass: bent by the tube, the colours split at the sides
+    vec2 refr = nrm.xy * .055 * onTube;
     vec2 skuv = (base - .5) / K + .5;
-    vec3 sk = texture2D(SK, skuv - bend*vec2(1./(K.x*AR), 1./K.y)*1.5).rgb;
-    col = mix(col, sk, inside);
-    // chrome: a bright white core with rainbow film on both sides, lit from the top left
-    vec3 nrm = normalize(vec3(-gm*.08, 1.));
-    float spec = pow(max(dot(reflect(vec3(0., 0., -1.), nrm), normalize(vec3(-.5, -.6, .7))), 0.), 18.);
-    vec3 rb = .5 + .5*cos(6.2832*(dd*20. + T*.2 + p.y*1.2 + vec3(0., .33, .67)));
-    // silver body, a thin rainbow film where it is thinnest, and a hard white glint
-    float body = .25 + .55*clamp(dot(nrm, normalize(vec3(-.4, -.6, .7))), 0., 1.);
-    vec3 chrome = vec3(body) * (1. + .12*sin(dd*160. + T));
-    col = mix(col, chrome, edge*.85);
-    col += rb * edge * (1. - edge) * 1.1;
-    col += vec3(1.) * spec * edge * 1.4;
+    vec2 ks = vec2(1./(K.x*AR), 1./K.y) * 1.6;
+    vec3 under;
+    for (int c = 0; c < 3; c++){
+      float s = 1. + (float(c) - 1.) * .28;                  // red bends less, blue more
+      vec2 o = refr * s;
+      float fc = texture2D(TEX, base - o)[c] * step(0., base.x - o.x) * step(base.x - o.x, 1.);
+      float sc = texture2D(SK, skuv - o*ks)[c];
+      under[c] = mix(fc, sc, inside);
+    }
+    // the circuit board behind the skull is alive: signals run along the traces, chips flicker
+    float skull = 1. - smoothstep(.36, .44, length((base - vec2(.5, .47)) * vec2(1.05, .78)));
+    float trace = smoothstep(.25, .55, under.g);
+    float run = pow(.5 + .5*sin(dot(skuv, vec2(61., 37.)) * 3. - T*5.), 30.)
+              + pow(.5 + .5*sin(dot(skuv, vec2(-29., 53.)) * 3. - T*3.7 + 1.7), 30.);
+    vec2 cell = floor(skuv * vec2(90., 45.));
+    float blink = step(.94, hash(cell + floor(T*4.))) * .6;
+    under += vec3(.55, .75, 1.) * trace * (run*1.1 + blink) * inside * (1. - skull);
+    // 4) the liquid metal: a mirror of a soft studio, rainbow at the thin edges, a hard white glint
+    vec3 rd = reflect(vec3(0., 0., -1.), nrm);
+    float env = smoothstep(-.15, .6, rd.y*-.8 + .25*sin(rd.x*5. + T*.4)) * .85 + .1;
+    vec3 rb = .5 + .5*cos(6.2832*(tt*.9 + T*.15 + p.y*.8 + vec3(0., .33, .67)));
+    float spec = pow(max(dot(rd, normalize(vec3(-.45, -.6, .65))), 0.), 40.);
+    vec3 tube = under*.45 + vec3(env)*.55 + rb * smoothstep(.45, 1., tt) * .75 + vec3(1.) * spec * 1.6;
+    col = mix(under, tube, onTube);
+    // 5) a soft rainbow haze drifting over the dark parts
+    float haze = fbm(p*.9 - vec2(T*.05, T*.04));
+    vec3 hz = .5 + .5*cos(6.2832*(haze*2. + T*.05 + vec3(0., .33, .67)));
+    col += hz * smoothstep(.45, .8, haze) * .07 * MELT * (1. - inside*.6);
     col = mix(col0, col, fade);
-    a0 = max(a0, max(inside, edge) * fade);
+    a0 = max(a0, max(inside, onTube) * fade);
   }
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
@@ -395,7 +422,7 @@ void main(){
   // the face's box in the hero, in CSS px (from the layout, so the open animation doesn't shift it)
   const fr = { x: 0, y: 0, w: 1, h: 1 };
   function size(m) {
-    const dpr = Math.min(devicePixelRatio || 1, 1.25);
+    const dpr = Math.min(devicePixelRatio || 1, m === "big" ? 1 : 1.25);   // the full-screen melt is heavy: 1 px per CSS px
     let w, h;
     if (m === "big") {
       w = Math.round(hero.clientWidth * dpr); h = Math.round(hero.clientHeight * dpr);
