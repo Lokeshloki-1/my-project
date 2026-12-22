@@ -3,6 +3,9 @@
    picture. Around it, where the mouse or finger goes, a water drop and
    ripples show on the dark space; the face itself is never bent. Only the
    lips move, in step with the voice. The same picture fills the small faces.
+   Scrolling or moving fast over it melts the face into liquid chrome with
+   rainbow edges, showing a pixel skull on a circuit board underneath; when
+   things calm down it flows back into the face.
    Without WebGL the old SVG face stays.
 ------------------------------------------------------------------- */
 (() => {
@@ -25,6 +28,8 @@
 precision highp float;
 varying vec2 v;
 uniform sampler2D TEX, MASK;  // MASK: white where the face is
+uniform sampler2D SK;         // the pixel skull and circuit board, over the whole canvas
+uniform float MELT;           // 0: the face; 1: melted away to the skull
 uniform float T, MOUTH, HOVER, AR;
 const float SX = ${SX}.;    // the canvas is this many face-widths wide: water around the face too
 uniform vec2 MP;            // the pointer, in image coords
@@ -41,6 +46,19 @@ float wave(vec2 p){
     s += d.w * sin(x*90.) * exp(-x*x*420.) * exp(-d.z*1.4) * smoothstep(0., .06, d.z);
   }
   return s;
+}
+
+float hash(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7)))*43758.5453); }
+float vnoise(vec2 q){
+  vec2 i = floor(q), u = fract(q); u = u*u*(3. - 2.*u);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y);
+}
+float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 4; i++){ s += a*vnoise(q); q *= 2.03; a *= .5; } return s; }
+// the melt: where the liquid has eaten the face (>0) or not (<0)
+float meltField(vec2 q, vec2 mp){
+  float n = fbm(q*1.7 + vec2(T*.16, -T*.12) + .4*vec2(sin(T*.3 + q.y*3.), cos(T*.25 + q.x*3.)));
+  float d = length(q - mp);
+  return n*1.3 - .9 + MELT*1.3 + MELT*HOVER*.3*exp(-d*d/.06) - .75*length((q - vec2(.5*AR, .45))*vec2(.75, 1.));
 }
 
 void main(){
@@ -68,6 +86,7 @@ void main(){
   }
   float inb = step(0., uv.x)*step(uv.x, 1.)*step(0., uv.y)*step(uv.y, 1.);
   vec3 col = texture2D(TEX, uv).rgb * inb;
+  float a0 = 0.;
   vec3 n = normalize(vec3(-g*.06, 1.));
   vec3 Ld = normalize(vec3(-.4, -.55, .75));
   col += (vec3(.75, .85, 1.) * pow(max(dot(n, Ld), 0.), 30.) * length(g)*.3 + vec3(.5, .65, 1.) * abs(wave(p))*.35) * bg;
@@ -86,12 +105,38 @@ void main(){
     col = mix(col, col*rb*2.2, rw*.7);                 // the shine on the face turns rainbow
     col += rb * rw * (.05 + .55*lum);                  // and a soft rainbow glow over it
   }
+  // the melt: liquid chrome with rainbow edges eats the face and shows the skull underneath
+  if (MELT > .003){
+    vec2 mp = vec2(MP.x*AR, MP.y);
+    float fm = meltField(p, mp);
+    const float h = .006;
+    vec2 gm = vec2(meltField(p + vec2(h, 0.), mp) - fm, meltField(p + vec2(0., h), mp) - fm) / h;
+    float dd = fm / max(length(gm), .2);                     // distance to the rim, in image units
+    float edge = exp(-dd*dd/(.022*.022));                    // the liquid rim, an even thickness
+    float inside = smoothstep(-.004, .004, dd);
+    vec2 bend = normalize(gm + 1e-5) * .03 * edge * sign(dd);                            // the rim bends what is behind it, like thick glass
+    vec3 fc = texture2D(TEX, base - bend*vec2(1., 1.)).rgb * inb0;
+    col = mix(col, fc*(1. - .3*edge), edge*.8);
+    vec3 sk = texture2D(SK, v - bend*vec2(1./(SX*AR), 1.)*1.5).rgb;
+    col = mix(col, sk, inside);
+    // chrome: a bright white core with rainbow film on both sides, lit from the top left
+    vec3 nrm = normalize(vec3(-gm*.08, 1.));
+    float spec = pow(max(dot(reflect(vec3(0., 0., -1.), nrm), normalize(vec3(-.5, -.6, .7))), 0.), 18.);
+    vec3 rb = .5 + .5*cos(6.2832*(dd*20. + T*.2 + p.y*1.2 + vec3(0., .33, .67)));
+    // silver body, a thin rainbow film where it is thinnest, and a hard white glint
+    float body = .25 + .55*clamp(dot(nrm, normalize(vec3(-.4, -.6, .7))), 0., 1.);
+    vec3 chrome = vec3(body) * (1. + .12*sin(dd*160. + T));
+    col = mix(col, chrome, edge*.85);
+    col += rb * edge * (1. - edge) * 1.1;
+    col += vec3(1.) * spec * edge * 1.4;
+    a0 = max(a0, max(inside, edge));
+  }
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
   col *= 1. - gap*.85;
   col *= smoothstep(1., .93, v.y);                       // the neck fades out
   // the face is solid (it is dark glass, the stars must not show through it); around it, by brightness
-  float a = clamp(max(max(col.r, max(col.g, col.b))*1.5, face*smoothstep(1., .93, v.y)), 0., 1.);
+  float a = clamp(max(max(max(col.r, max(col.g, col.b))*1.5, face*smoothstep(1., .93, v.y)), a0), 0., 1.);
   gl_FragColor = vec4(col, a);
 }`;
 
@@ -111,7 +156,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "MELT", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -132,6 +177,96 @@ void main(){
     gl.activeTexture(gl.TEXTURE0);
   };
   maskImg.src = "face-mask.png";
+
+  // the pixel skull on a circuit board, drawn here (no image file), on texture unit 2
+  function makeSkull() {
+    const LH = 220, LW = Math.round(LH * AR * SX);            // low-res pixel grid over the whole canvas
+    const lo = document.createElement("canvas"); lo.width = LW; lo.height = LH;
+    const g = lo.getContext("2d");
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    g.fillStyle = "#050505"; g.fillRect(0, 0, LW, LH);
+    // circuit board: traces, pads and chips
+    g.lineWidth = 1; g.lineCap = "square";
+    for (let i = 0; i < 70; i++) {
+      let x = Math.floor(rnd() * LW), y = Math.floor(rnd() * LH);
+      g.strokeStyle = `rgb(${70 + rnd() * 70 | 0},${70 + rnd() * 70 | 0},${70 + rnd() * 70 | 0})`;
+      g.beginPath(); g.moveTo(x + .5, y + .5);
+      for (let k = 0; k < 4; k++) {
+        if (rnd() < .5) x += Math.round((rnd() - .5) * 40); else y += Math.round((rnd() - .5) * 30);
+        g.lineTo(x + .5, y + .5);
+      }
+      g.stroke();
+      g.beginPath(); g.arc(x + .5, y + .5, 1.5 + rnd() * 2, 0, 7); g.stroke();
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * LW | 0, y = rnd() * LH | 0, w = 6 + rnd() * 14 | 0, hh = 4 + rnd() * 9 | 0;
+      g.fillStyle = "#151515"; g.fillRect(x, y, w, hh);
+      g.strokeStyle = "#8a8a8a"; g.strokeRect(x + .5, y + .5, w, hh);
+      for (let k = 2; k < w; k += 3) { g.fillStyle = "#9a9a9a"; g.fillRect(x + k, y - 1, 1, 1); g.fillRect(x + k, y + hh + 1, 1, 1); }
+    }
+    // the skull, over the face (the middle third)
+    const cx = LW / 2, s = LH / 160;
+    g.lineWidth = 1;
+    const P = (x, y) => [cx + x * s, y * s];
+    g.fillStyle = "#000"; g.beginPath(); g.ellipse(cx, 78 * s, 58 * s, 76 * s, 0, 0, 7); g.fill();
+    const bone = g.createLinearGradient(0, 8 * s, 0, 140 * s);
+    bone.addColorStop(0, "#f4f4f4"); bone.addColorStop(.55, "#bdbdbd"); bone.addColorStop(1, "#7d7d7d");
+    g.fillStyle = bone;
+    g.beginPath(); g.ellipse(...P(0, 52), 42 * s, 44 * s, 0, 0, 7); g.fill();          // cranium
+    g.beginPath(); g.ellipse(...P(0, 84), 40 * s, 22 * s, 0, 0, 7); g.fill();          // cheekbones
+    g.beginPath(); g.moveTo(...P(-28, 96)); g.lineTo(...P(28, 96)); g.lineTo(...P(24, 128));
+    g.quadraticCurveTo(...P(0, 140), ...P(-24, 128)); g.closePath(); g.fill();         // jaw
+    // eye sockets: dark, with rings and a spark in each
+    [-17, 17].forEach((ex) => {
+      g.fillStyle = "#0a0a0a"; g.beginPath(); g.ellipse(...P(ex, 78), 13 * s, 12 * s, 0, 0, 7); g.fill();
+      g.strokeStyle = "#5c5c5c"; g.beginPath(); g.ellipse(...P(ex, 78), 9 * s, 8 * s, 0, 0, 7); g.stroke();
+      g.strokeStyle = "#333"; g.beginPath(); g.ellipse(...P(ex, 78), 5 * s, 4.5 * s, 0, 0, 7); g.stroke();
+      g.fillStyle = "#fff"; g.fillRect(...P(ex - 1, 77), 2 * s, 2 * s);
+    });
+    // nose
+    g.fillStyle = "#0a0a0a"; g.beginPath(); g.moveTo(...P(0, 88)); g.lineTo(...P(-6, 100)); g.lineTo(...P(6, 100)); g.closePath(); g.fill();
+    // teeth: two rows of blocks
+    g.fillStyle = "#111"; g.fillRect(...P(-22, 106), 44 * s, 20 * s);
+    for (let r = 0; r < 2; r++) for (let k = -5; k < 5; k++) {
+      g.fillStyle = r ? "#cfcfcf" : "#f0f0f0";
+      g.fillRect(...P(k * 4.4 + .6, 107 + r * 10), 3.4 * s, 8 * s);
+    }
+    // hairline cracks running down from the top of the cranium, with small branches
+    g.strokeStyle = "#2a2a2a";
+    const crack = (x, y, len, dx) => {
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < len; k++) {
+        x += dx + (rnd() - .5) * 3 * s; y += (1.5 + rnd() * 2) * s; g.lineTo(x, y);
+        if (rnd() < .18 && len > 3) { g.stroke(); crack(x, y, 3, (rnd() - .5) * 3 * s); g.beginPath(); g.moveTo(x, y); }
+      }
+      g.stroke();
+    };
+    [-24, -8, 9, 22].forEach((ox) => { const [x, y] = P(ox + (rnd() - .5) * 4, 12 + Math.abs(ox) * .25); crack(x, y, 7 + (rnd() * 4 | 0), ox * .02 * s); });
+    // posterize, then scale up with hard pixels and scanlines
+    const id = g.getImageData(0, 0, LW, LH), d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = (d[i] + d[i + 1] + d[i + 2]) / 3, x = (i / 4) % LW, y = (i / 4 / LW) | 0;
+      const dith = ((x + y) & 1) * 18 - 9;
+      const q = Math.round((l + dith) / 255 * 5) / 5 * 255;
+      d[i] = d[i + 1] = d[i + 2] = q;
+    }
+    g.putImageData(id, 0, 0);
+    const big2 = document.createElement("canvas"); big2.width = LW * 6; big2.height = LH * 6;
+    const G = big2.getContext("2d"); G.imageSmoothingEnabled = false;
+    G.drawImage(lo, 0, 0, big2.width, big2.height);
+    G.fillStyle = "rgba(0,0,0,.22)";
+    for (let y = 0; y < big2.height; y += 3) G.fillRect(0, y, big2.width, 1);
+    return big2;
+  }
+  const skTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, skTex);
+  try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, makeSkull()); } catch (_) {}
+  ["TEXTURE_WRAP_S", "TEXTURE_WRAP_T"].forEach((k) => gl.texParameteri(gl.TEXTURE_2D, gl[k], gl.CLAMP_TO_EDGE));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.uniform1i(U.SK, 2);
+  gl.activeTexture(gl.TEXTURE0);
 
   // load the face into a 1024x1024 texture (square, so it can have mipmaps)
   let ready = false;
@@ -191,6 +326,38 @@ void main(){
     st.mx = x; st.my = y;
   }
   addEventListener("pointermove", onMove, { passive: true });
+  // scrolling, or moving fast, stirs the liquid; it settles back into the face after a few seconds
+  let energy = 0, lastP = null;
+  const stir = (k) => { if (mode === "big") energy = Math.max(0, Math.min(1.5, energy + k)); };
+  // while the clone is open, scrolling over it stirs the liquid instead of leaving the page
+  // (the answer and the chips still scroll; close the clone to scroll on to the story)
+  const keepsScroll = (t) => t && t.closest && t.closest(".answer, .chips, input, textarea");
+  addEventListener("wheel", (e) => {
+    if (mode !== "big" || keepsScroll(e.target) || e.ctrlKey) return;
+    e.preventDefault();
+    stir(Math.min(Math.abs(e.deltaY) + Math.abs(e.deltaX), 200) * 0.0018);
+  }, { passive: false });
+  addEventListener("pointermove", (e) => {
+    const t = performance.now();
+    if (lastP && st.over) {
+      const v = Math.hypot(e.clientX - lastP.x, e.clientY - lastP.y) / Math.max(8, t - lastP.t); // px per ms
+      if (v > 0.8) stir((v - 0.8) * 0.02);
+    }
+    lastP = { x: e.clientX, y: e.clientY, t };
+  }, { passive: true });
+  let touchY = null;
+  addEventListener("touchmove", (e) => {
+    if (mode !== "big" || keepsScroll(e.target)) { touchY = null; return; }
+    if (e.cancelable) e.preventDefault();
+    const y = e.touches[0] && e.touches[0].clientY;
+    if (touchY != null && y != null) stir(Math.min(Math.abs(y - touchY), 60) * 0.0016);
+    touchY = y;
+  }, { passive: false });
+  addEventListener("touchend", () => (touchY = null), { passive: true });
+  // the first touch on the face sets where the finger is, so the liquid follows it
+  addEventListener("touchstart", (e) => { touchY = e.touches[0] ? e.touches[0].clientY : null; }, { passive: true });
+  window.__faceMelt = (k) => stir(k == null ? 1 : k);
+  window.__faceMeltLevel = () => [energy, st.melt || 0];
   addEventListener("pointerdown", (e) => {
     onMove(e);
     if (st.over) addDrop(st.mx, st.my, 1);
@@ -228,6 +395,10 @@ void main(){
     const mt = window.__ai && window.__ai.mouth ? window.__ai.mouth(t) : 0;
     st.mouth += (mt - st.mouth) * 0.45;
     st.hover += ((m === "big" && st.over ? 1 : 0) - st.hover) * 0.12;
+    const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000); st.lastT = now;
+    energy = Math.max(0, energy - dt * 0.2);                   // settles back in about 5 s
+    const goal = m === "big" ? Math.min(1, energy) : 0;
+    st.melt = (st.melt || 0) + (goal - (st.melt || 0)) * Math.min(1, dt * (goal > (st.melt || 0) ? 5 : 1.6));
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
     st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.06; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.06;
@@ -243,6 +414,7 @@ void main(){
     gl.uniform1f(U.T, t);
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth));
     gl.uniform1f(U.HOVER, st.hover);
+    gl.uniform1f(U.MELT, st.melt);
     gl.uniform2f(U.MP, st.mx, st.my);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
