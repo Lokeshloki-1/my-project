@@ -38,6 +38,7 @@ uniform sampler2D DYE;        // how much liquid is at each point of the canvas 
 uniform float ASP, MELT, YOUNG;      // canvas width / height; MELT: is there any liquid at all
 uniform float CUT;            // the melt stays above this line (canvas y, 0..1): the clone's text panel stays clear
 uniform float T, MOUTH, HOVER, AR;
+uniform float DIS;            // 0 .. 1: an open melt dissolving into coloured haze
 uniform float SHOW;           // 0: all dark .. 1: the face is there
 uniform vec2 ROT;             // how far the head is turned: x sideways, y up and down (-1..1)
 uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
@@ -238,6 +239,17 @@ void main(){
       }
       col = mix(col0, col, fade * smoothstep(.004, .05, d));
       a0 = max(max(inside, lip), mist*.5) * fade;
+      if (DIS > 0.){
+        // it does not shrink away: it goes soft in patches, like coloured smoke, and the face comes through
+        float n = fbm(p*2.2 + vec2(T*.09, -T*.06));
+        float gone = smoothstep(0., .45, DIS*1.9 - n*1.1);
+        float bell = sin(3.1416*clamp(DIS, 0., 1.));
+        float where = smoothstep(.0, .35, d) * fade;
+        vec3 hue = .5 + .5*cos(6.2832*(fbm(p*1.7 - T*.05)*2.6 + vec3(0., .33, .67)));
+        vec3 haze = vec3(.10, .11, .13)*smoothstep(.3, .7, n) + hue*.42*smoothstep(.45, .72, fbm(p*2.6 + 7. + T*.07));
+        col = mix(col, col0, gone*.98) + haze * bell * where;
+        a0 = max(a0*(1. - gone), bell*where*.6);
+      }
     }
   }
   // the lips part
@@ -268,7 +280,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -477,7 +489,7 @@ void main(){
       // near the pointer the opening spreads by itself (B: the blurred liquid) into an oval round the skull. The oval's
       // edge is a slope, and that slope is the thick silver ring; what flows out past it dries. Where the pointer has
       // not been for a while it all dissolves
-      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),e=length(q)*(1.+(1.-.7*Q.y)*(.022*sin(n*3.+Q.x*.7)+.014*sin(n*5.-Q.x*.9))),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.76-.22*max(0.,-sin(n)),1.18,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*max(smoothstep(.1,.4,b),Q.y*.6)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,mix(4.5,8.,Q.y))));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
+      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),box=smoothstep(.44,.56,P.z/ASP),e=mix(length(q),pow(dot(q*q,q*q),.25),box)*(1.+(1.-.7*Q.y)*(.022*sin(n*3.+Q.x*.7)+.014*sin(n*5.-Q.x*.9))),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.76-.22*max(0.,-sin(n)),1.18,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*max(smoothstep(.1,.4,b),Q.y*.6)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,mix(4.5,8.,Q.y))));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
       // drying: from the edges and the far corners inward
       shrink: prog("vec2 q=s-vec2(.5,.7);vec4 o=texture2D(A,s);o.r=max(0.,o.r-DT*K*(.11+(max(0.,1.03-texture2D(B,s).r)*.8+dot(q,q))));gl_FragColor=o;"),
       curl: prog("gl_FragColor=vec4(.5*(a(X).y-a(-X).y-a(Y).x+a(-Y).x));"),
@@ -522,6 +534,7 @@ void main(){
     let live = 0;                                            // seconds of liquid left at most, 0: dry
     return {
       get live() { return live > 0; },
+      clear() { this.resize(asp); },
       resize(a) {
         [vel, dye, prs, tmp, wide].forEach((x) => x && x.forEach((b) => { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.fb); }));
         asp = a; const w = (h) => Math.max(8, Math.round(h * a));
@@ -766,7 +779,12 @@ void main(){
     const idle = now - lastStir > (energy < 0.12 ? 1400 : 2800);
     const resting = !idle && energy >= 0.12 && now - lastStir > 150;   // stopped, but keep it as it is
     if (idle) drops.length = 0;
-    energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
+    // once open, stopping dissolves it where it is; moving again brings it straight back
+    const fading = m === "big" && fluid && fluid.live && idle && (energy >= 0.12 || st.dis > 0);
+    st.dis = fading ? (st.dis || 0) + dt / 1.8 : Math.max(0, (st.dis || 0) - dt * 3);
+    if (m !== "big") st.dis = 0;
+    else if (st.dis >= 1) { st.dis = 0; energy = 0; fluid.clear(); }
+    if (!fading) energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
     if (fluid && m === "big") {
       const a = W / H, sdt = Math.min(dt, 1 / 30);
       // the liquid follows the pointer a moment later, as if it were heavy
@@ -786,8 +804,9 @@ void main(){
       const ball = tall * (0.3 + 0.5 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
       const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
         mix(ball, Math.min(a * 0.46, tall * 0.98) + Math.abs(px - fx) * a * 0.25), mix(ball, tall)];
-      const wide = Math.max(0, Math.min(1, (energy - 0.5) / 0.45)) * on;
-      oval[0] += (0.5 - oval[0]) * wide * 0.7; oval[2] += Math.max(0, a * 0.47 - oval[2]) * wide; oval[3] += tall * 0.16 * wide;
+      const wide = Math.max(0, Math.min(1, (energy - 0.42) / 0.4)) * on, room = panelY / hh;
+      oval[0] += (0.5 - oval[0]) * wide; oval[1] += (room * 0.5 - oval[1]) * wide;
+      oval[2] += (a * 0.6 - oval[2]) * wide; oval[3] += (room * 0.66 - oval[3]) * wide;
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
@@ -824,9 +843,9 @@ void main(){
       // a fresh trail is a pool of black glass with a thin white edge; with more movement it turns to rainbow and chrome
       st.young = fluid.live ? Math.min(st.young, 1 - Math.max(0, Math.min(1, (energy - 0.05) / 0.05))) : 1;
       if (fluid.live) {
-        fluid.step(sdt, st.young < 0.01 && idle ? 3 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
+        fluid.step(sdt, fading ? 0 : st.young < 0.01 && idle ? 3 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
           9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
-          oval, 1 - on, resting ? 0.08 : 1);
+          oval, 1 - on, resting || fading ? 0.04 : 1);
         fluid.bind();
       }
     }
@@ -845,6 +864,7 @@ void main(){
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth));
     gl.uniform1f(U.HOVER, st.hover);
     gl.uniform1f(U.YOUNG, st.young);
+    gl.uniform1f(U.DIS, m === "big" ? st.dis || 0 : 0);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
     const sway = calmMotion ? 0 : 0.12 * Math.sin(t * 0.6);     // it never holds quite still
     if (m === "big") gl.uniform2f(U.ROT, Math.max(-1, Math.min(1, st.rx * 0.8 + act.turn + sway)), Math.max(-1, Math.min(1, st.ry * 0.7 + act.nod + sway * 0.5 + act.scroll * 0.6)));
