@@ -109,6 +109,9 @@ void main(){
   }
   // the melt: liquid chrome with rainbow edges eats the face and shows the skull underneath
   if (MELT > .003){
+    vec3 col0 = col;
+    // the melt fades out toward the canvas edges, so it blends into the page instead of sitting in a box
+    float fade = smoothstep(0., .22, v.y) * smoothstep(1., .78, v.y) * smoothstep(0., .14, v.x) * smoothstep(1., .86, v.x);
     vec2 mp = vec2(MP.x*AR, MP.y);
     float fm = meltField(p, mp);
     const float h = .006;
@@ -131,7 +134,8 @@ void main(){
     col = mix(col, chrome, edge*.85);
     col += rb * edge * (1. - edge) * 1.1;
     col += vec3(1.) * spec * edge * 1.4;
-    a0 = max(a0, max(inside, edge));
+    col = mix(col0, col, fade);
+    a0 = max(a0, max(inside, edge) * fade);
   }
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
