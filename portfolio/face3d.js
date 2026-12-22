@@ -76,6 +76,16 @@ void main(){
     col += (vec3(.9, .95, 1.) * pow(max(dot(reflect(vec3(0., 0., -1.), ln), Ld), 0.), 24.) * .9
           + vec3(.55, .7, 1.) * smoothstep(.82, 1., L) * .35 + vec3(.04, .06, .1)*lz) * bg;
   }
+  // the pointer on the face: a rainbow sheen like light through a soap film, following the face's shine
+  float rd = length(dm);
+  float rw = face * HOVER * exp(-rd*rd/(.2*.2));
+  if (rw > .002){
+    float lum = dot(col, vec3(.33));
+    float hue = rd*5. + lum*2.2 + (p.x*.7 - p.y*.5)*3. - T*.35;
+    vec3 rb = .5 + .5*cos(6.2832*(hue + vec3(0., .33, .67)));
+    col = mix(col, col*rb*2.2, rw*.7);                 // the shine on the face turns rainbow
+    col += rb * rw * (.05 + .55*lum);                  // and a soft rainbow glow over it
+  }
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
   col *= 1. - gap*.85;
