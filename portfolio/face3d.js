@@ -392,7 +392,7 @@ void main(){
       // near the pointer the opening spreads by itself (B: the blurred liquid) into an oval round the skull. The oval's
       // edge is a slope, and that slope is the thick silver ring; what flows out past it dries. Where the pointer has
       // not been for a while it all dissolves
-      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),e=length(q)*(1.+.035*sin(n*3.+Q.x*.7)+.025*sin(n*5.-Q.x*.9)),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.76-.22*max(0.,-sin(n)),1.18,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*smoothstep(.1,.4,b)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,3.)));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
+      grow: prog("vec4 o=texture2D(A,s);float b=texture2D(B,s).r;vec2 q=(s-P.xy)*vec2(ASP,1.)/P.zw;float n=atan(q.y,q.x),e=length(q)*(1.+(1.-.7*Q.y)*(.022*sin(n*3.+Q.x*.7)+.014*sin(n*5.-Q.x*.9))),near=smoothstep(.18,.42,o.b),top=1.05*(1.-smoothstep(.76-.22*max(0.,-sin(n)),1.18,e));o.r+=max(0.,top-o.r)*(1.-exp(-DT*K*near*max(smoothstep(.1,.4,b),Q.y*.6)));o.r-=max(0.,o.r-top)*(1.-exp(-DT*min(K,mix(4.5,8.,Q.y))));o.r=max(0.,o.r-DT*.8*(1.-near));o.g=clamp(o.g+DT*(o.r>.75?.55:-1.5),0.,1.);o.b=max(0.,o.b-DT*.42);gl_FragColor=o;"),
       // drying: from the edges and the far corners inward
       shrink: prog("vec2 q=s-vec2(.5,.7);vec4 o=texture2D(A,s);o.r=max(0.,o.r-DT*K*(.11+(max(0.,1.03-texture2D(B,s).r)*.8+dot(q,q))));gl_FragColor=o;"),
       curl: prog("gl_FragColor=vec4(.5*(a(X).y-a(-X).y-a(Y).x+a(-Y).x));"),
@@ -446,7 +446,7 @@ void main(){
       // x, y: canvas coords (0..1, y down); sizes in canvas heights; vx, vy: heights per second (y down)
       pour(x, y, r, k, full, reach) { run(S.pour, dye, dye[0], null, { p: [x, y, r, reach], q: [k, full] }); live = 5; },
       push(x, y, r, vx, vy) { if (flows) run(S.push, vel, vel[0], null, { p: [x, y, r], q: [vx, -vy] }); },
-      step(dt, drying, spread, oval) {
+      step(dt, drying, spread, oval, round) {
         if (live <= 0) return;
         if (drying) live -= dt;
         if (flows) {
@@ -460,7 +460,7 @@ void main(){
           run(S.move, dye, dye[0], vel[0], { dt });
         }
         if (drying) run(S.shrink, dye, dye[0], wide[0], { dt, k: drying });
-        run(S.grow, dye, dye[0], wide[0], { dt, k: drying ? 0 : spread, p: oval, q: [performance.now() / 1000 % 628, 0] });
+        run(S.grow, dye, dye[0], wide[0], { dt, k: drying ? 0 : spread, p: oval, q: [performance.now() / 1000 % 628, round] });   // round: 1 a circle beside the face .. 0 the oval round the skull
         run(S.blur, wide, dye[0], null, { q: [1, 0] }); run(S.blur, wide, wide[0], null, { q: [0, 1] });
       },
       bind() { done(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, dye[0].t); gl.uniform1i(U.DYE, 5);
@@ -633,12 +633,12 @@ void main(){
       const fx = (fr.x + fr.w / 2) / hero.clientWidth, fy = (fr.y + fr.h * 0.418) / hh, to = st.tp && !idle ? st.tp : null;
       if (!fluid.live) { st.on = 0; st.px = st.py = null; }
       if (to) {
-        const k = Math.min(1, dt * 3);
+        const k = Math.min(1, dt * (st.on ? 3 : 2.2));
         st.px = st.px == null ? to[0] : st.px + (to[0] - st.px) * k; st.py = st.py == null ? to[1] : st.py + (to[1] - st.py) * k;
         if (to[2]) st.on = Math.min(1, st.on + dt * 1.6);
       }
       const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = st.on * st.on * (3 - 2 * st.on), mix = (p, q) => p + (q - p) * on;
-      const ball = tall * (0.62 + 0.3 * Math.min(1, energy));
+      const ball = tall * (0.3 + 0.5 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
       const oval = [mix(px, fx + (px - fx) * 0.55), mix(py, fy + (py - fy) * 0.15),
         mix(ball, Math.min(a * 0.46, tall * 0.98) + Math.abs(px - fx) * a * 0.25), mix(ball, tall)];
       let left = 10;                                         // splashes at most per frame
@@ -652,6 +652,7 @@ void main(){
         stir(len * (energy < 0.12 ? 0.072 : 0.08));
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
+        const calm = 1 - open * (0.45 + 0.35 * (1 - on));      // an open bubble keeps its shape: the pointer stirs it less
         const full = (q[2] ? 0.5 : 0.34) * (1 - open) + 1.05 * open;
         const v = Math.min(1.6, len / Math.max(dt, 0.008)) / len;
         for (let i = 1; i <= n; i++) {
@@ -659,8 +660,8 @@ void main(){
           const x = o[0] + (q[0] - o[0]) * k, y = o[1] + dy * k;
           // past the ring it stays a trail of glass
           const out = Math.hypot((x - oval[0]) * a / oval[2], (y - oval[1]) / oval[3]) > 0.9;
-          fluid.pour(x, y, r * (0.8 + 0.4 * Math.random()), 0.5, out ? Math.min(full, 0.5) : full, fr.w / hero.clientHeight * 0.6);
-          fluid.push(x, y, r * 1.1, dx * v * 0.8 - dy * v * sw, dy * v * 0.8 + dx * v * sw);
+          fluid.pour(x, y, r * (0.8 + 0.4 * Math.random()), 0.5, out ? Math.min(full, on > 0.5 ? 0.5 : 0.5 - 0.3 * open) : full, fr.w / hero.clientHeight * 0.6);
+          fluid.push(x, y, r * 1.1, (dx * v * 0.8 - dy * v * sw) * calm, (dy * v * 0.8 + dx * v * sw) * calm);
         }
         left = Math.max(1, left - n);
       });
@@ -669,7 +670,7 @@ void main(){
       if (fluid.live) {
         fluid.step(sdt, st.young < 0.01 && idle ? 3 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
           9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
-          oval);
+          oval, 1 - on);
         fluid.bind();
       }
     }
