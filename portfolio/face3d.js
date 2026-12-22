@@ -531,7 +531,7 @@ void main(){
       // x, y: canvas coords (0..1, y down); sizes in canvas heights; vx, vy: heights per second (y down)
       pour(x, y, r, k, full, reach) { run(S.pour, dye, dye[0], null, { p: [x, y, r, reach], q: [k, full] }); live = 5; },
       push(x, y, r, vx, vy) { if (flows) run(S.push, vel, vel[0], null, { p: [x, y, r], q: [vx, -vy] }); },
-      step(dt, drying, spread, oval, round) {
+      step(dt, drying, spread, oval, round, age) {
         if (live <= 0) return;
         if (drying) live -= dt;
         if (flows) {
@@ -545,7 +545,7 @@ void main(){
           run(S.move, dye, dye[0], vel[0], { dt });
         }
         if (drying) run(S.shrink, dye, dye[0], wide[0], { dt, k: drying });
-        run(S.grow, dye, dye[0], wide[0], { dt, k: drying ? 0 : spread, p: oval, q: [performance.now() / 1000 % 628, round] });   // round: 1 a circle beside the face .. 0 the oval round the skull
+        run(S.grow, dye, dye[0], wide[0], { dt: dt * age, k: drying ? 0 : spread, p: oval, q: [performance.now() / 1000 % 628, round] });   // round: 1 a circle beside the face .. 0 the oval round the skull
         run(S.blur, wide, dye[0], null, { q: [1, 0] }); run(S.blur, wide, wide[0], null, { q: [0, 1] });
       },
       bind() { done(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, dye[0].t); gl.uniform1i(U.DYE, 5);
@@ -608,10 +608,8 @@ void main(){
     if (calmMotion) return;
     show.to(act, { turn: -0.75, nod: 0.25, duration: 2, ease: "sine.inOut" }, 0.4)
       .to(act, { orbs: 1, duration: 1.4, ease: "power1.out" }, 1.7)
-      .to(act, { melt: 0.55, duration: 2.4, ease: "power1.in" }, 2)          // face -> skull
       .to(act, { turn: 0.75, nod: -0.2, duration: 3.4, ease: "sine.inOut" }, 2.6)
       .to(act, { orbs: 0, duration: 1.4, ease: "power1.in" }, 6.6)
-      .to(act, { melt: 0, duration: 1.3, ease: "power1.out" }, 7)            // and back
       .to(act, { turn: 0, nod: 0, duration: 2, ease: "sine.inOut" }, 6.4);
   }
   // the visitor's own pointer takes over from the show
@@ -738,7 +736,7 @@ void main(){
     else if (m === "small" && H !== ((window.__storyFP || 0) > 0.15 ? 600 : 300)) size(m);
     const t = now / 1000;
     const isOpen = hero.classList.contains("clone");
-    if (isOpen !== st.isOpen) { if (isOpen) enter(); else if (st.isOpen) leave(); st.isOpen = isOpen; }
+    if (isOpen !== st.isOpen) { if (isOpen) { st.openAt = now; enter(); } else if (st.isOpen) leave(); st.isOpen = isOpen; }
     // the mouth follows the real voice (see mouthNow in app.js)
     const mt = window.__ai && window.__ai.mouth ? window.__ai.mouth(t) : 0;
     st.mouth += (mt - st.mouth) * 0.45;
@@ -751,6 +749,7 @@ void main(){
     } else st.prev = now;
     if (window.__faceHold) lastStir = now;                   // tests: hold it where it is
     if (m !== "big") { energy = 0; trail = []; st.tp = null; }
+    if (now - st.openAt < 2500) { trail = []; st.tp = null; }
     if (act.playing && m === "big") {
       // the show stirs the liquid with a pointer of its own, wandering over the face
       energy = Math.max(0, Math.min(1, energy + act.melt - act.last));
@@ -764,7 +763,8 @@ void main(){
       act.last = act.melt;
       if (st.mine > 0.05) handOver();
     } else st.mine = 0;
-    const idle = now - lastStir > (energy < 0.12 ? 1400 : 700);
+    const idle = now - lastStir > (energy < 0.12 ? 1400 : 2800);
+    const resting = !idle && energy >= 0.12 && now - lastStir > 150;   // stopped, but keep it as it is
     if (idle) drops.length = 0;
     energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
     if (fluid && m === "big") {
@@ -826,7 +826,7 @@ void main(){
       if (fluid.live) {
         fluid.step(sdt, st.young < 0.01 && idle ? 3 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
           9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
-          oval, 1 - on);
+          oval, 1 - on, resting ? 0.08 : 1);
         fluid.bind();
       }
     }
