@@ -19,6 +19,7 @@
   const FS = `
 precision highp float;
 uniform vec2 R; uniform float T, YAW, PITCH, MOUTH, EYES; uniform vec2 OFF;
+uniform vec3 BLOB, TAIL; uniform float BS;   // the liquid drop that follows your finger
 const float PI = 3.14159265;
 
 float smin(float a, float b, float k){ float h = clamp(.5+.5*(b-a)/k, 0., 1.); return mix(b, a, h) - k*h*(1.-h); }
@@ -60,11 +61,23 @@ float map(vec3 p){
   b.xz *= rot(T*.25); b.xy *= rot(.5);
   vec3 b2 = b; b2.xy *= rot(PI*.5);
   d = min(d, smin(torus(b, vec2(.2, .06)), torus(b2.yxz, vec2(.17, .055)), .08));
-  // the head
-  vec3 h = p;
+  // the liquid drop: a wobbling bead with a trailing tail
+  float drop = 1e3;
+  if (BS > .01){
+    float r = .2*BS;
+    vec3 q = p - BLOB;
+    drop = length(q) - r - sin(q.x*11. + T*3.)*sin(q.y*9. - T*2.3)*sin(q.z*10. + T*1.7)*.025*BS;
+    drop = smin(drop, cap(p, BLOB, TAIL, r*.42), .16);
+  }
+  // the head, turned; near the drop its features get pulled into the liquid
+  vec3 h = p, bh = BLOB;
   h.xz *= rot(YAW); h.yz *= rot(PITCH);
+  bh.xz *= rot(YAW); bh.yz *= rot(PITCH);
+  vec3 dv = h - bh;
+  h -= dv * exp(-dot(dv, dv)*4.5) * .38 * BS;
   float bound = length(h - vec3(0., -.2, 0.)) - 1.9;
-  return min(d, bound > .25 ? bound : head(h));
+  float hd = bound > .25 ? bound : head(h);
+  return min(d, smin(hd, drop, .34*BS + .001));
 }
 
 vec3 nrm(vec3 p){
@@ -89,7 +102,7 @@ void main(){
   for (int i = 0; i < 90; i++){
     vec3 p = ro + rd*t; d = map(p); md = min(md, d/t);
     if (d < .0012){ hit = 1; break; }
-    t += d*.9;
+    t += d*.72;
     if (t > 7.5) break;
   }
   if (hit == 0){
@@ -105,6 +118,10 @@ void main(){
   vec3 col = vec3(.03)*max(dot(n, normalize(vec3(-.4, .6, .7))), 0.);   // dark skin
   col += env(r)*(.18 + .82*f)*ao;                                         // chrome reflections
   col += film*pow(f, 1.6)*.75*ao;                                          // rainbow on the rim
+  // oily rainbow smears where the liquid touches
+  float near = exp(-max(length(p - BLOB) - .2, 0.)*3.2)*BS;
+  vec3 film2 = .5 + .5*cos(2.*PI*(vec3(0., .33, .67) + dot(n, vec3(1.3, .8, .4)) + T*.08));
+  col += film2*near*(.25 + .75*f)*.8 + env(r)*near*.35;
   col += vec3(.8)*pow(max(dot(r, normalize(vec3(-.3, .7, .6))), 0.), 90.); // hot highlight
   float fade = smoothstep(-1.4, -.92, p.y);                              // the neck melts away
   col = pow(col, vec3(.85));
@@ -127,7 +144,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["R", "T", "YAW", "PITCH", "MOUTH", "EYES", "OFF"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["R", "T", "YAW", "PITCH", "MOUTH", "EYES", "OFF", "BLOB", "TAIL", "BS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
 
   // WebGL works: swap the SVG faces for the 3D one
   big.classList.add("gl");
@@ -143,7 +160,21 @@ void main(){
 
   const hero = document.querySelector(".hero"), stage = document.getElementById("stage");
   const st = { yaw: 0, pitch: 0, mouth: 0, eyes: 1, ly: 0, lp: 0 };
+  // the drop: follows the pointer over the face, drifts around on its own when idle
+  const drop = { x: 1.4, y: .3, z: .4, tx: 1.4, ty: .3, tz: .4, vx: 0, vy: 0, vz: 0, s: 0, last: -1e9 };
+  function aim(e) {
+    const r = cv.getBoundingClientRect();
+    if (!r.height) return;
+    const ux = (e.clientX - r.left - r.width / 2) / r.height, uy = -(e.clientY - r.top - r.height / 2) / r.height;
+    // ray from the camera through the pointer, stopped at the front of the face
+    const len = Math.hypot(ux, uy, 1.65), dz = -1.65 / len, k = (0.75 - 4.3) / dz;
+    drop.tx = Math.max(-2.4, Math.min(2.4, (ux / len) * k));
+    drop.ty = Math.max(-1.1, Math.min(1.4, -0.1 + (uy / len) * k));
+    drop.tz = 0.75; drop.last = performance.now();
+  }
+  addEventListener("pointerdown", aim, { passive: true });
   addEventListener("pointermove", (e) => {
+    aim(e);
     st.ly = (e.clientX / innerWidth - 0.5) * 2; st.lp = (e.clientY / innerHeight - 0.5) * 2;
   }, { passive: true });
   // blink now and then
@@ -190,6 +221,18 @@ void main(){
     gl.uniform1f(U.YAW, st.yaw); gl.uniform1f(U.PITCH, st.pitch);
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth)); gl.uniform1f(U.EYES, st.eyes);
     gl.uniform2f(U.OFF, 0, 0);
+    // move the drop: springy, so it lags and wobbles like liquid
+    if (now - drop.last > 2500) { // idle: wander around the head
+      drop.tx = Math.cos(t * 0.45) * 1.25; drop.ty = 0.2 + Math.sin(t * 0.7) * 0.45; drop.tz = 0.35 + Math.sin(t * 0.45) * 0.45;
+    }
+    drop.vx = (drop.vx + (drop.tx - drop.x) * 0.06) * 0.82;
+    drop.vy = (drop.vy + (drop.ty - drop.y) * 0.06) * 0.82;
+    drop.vz = (drop.vz + (drop.tz - drop.z) * 0.06) * 0.82;
+    drop.x += drop.vx; drop.y += drop.vy; drop.z += drop.vz;
+    drop.s += ((m === "big" ? 1 : 0) - drop.s) * 0.06;
+    gl.uniform3f(U.BLOB, drop.x, drop.y, drop.z);
+    gl.uniform3f(U.TAIL, drop.x - drop.vx * 6, drop.y - drop.vy * 6, drop.z - drop.vz * 6);
+    gl.uniform1f(U.BS, m === "big" ? Math.max(drop.s, 0.001) : 0);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // copy the head (the middle of the picture) into the little faces
