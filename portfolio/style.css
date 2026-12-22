@@ -542,7 +542,7 @@ html, body { height: 100%; }
 
 /* the 3D chrome face (face3d.js); the SVG face stays only as a fallback */
 .bigface.gl > svg, .gl > svg.face { display: none; }
-.bigface .face3d { position: absolute; top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 2.3; transform: translateX(-50%); }
+.bigface .face3d { position: absolute; top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 900 / 1270; transform: translateX(-50%); }
 .face3d-small { width: 100%; height: auto; display: block; }
 .avatar__face.gl, .story__face.gl { align-items: start; }
 .avatar__face.gl, .story__face.gl { display: block; }
