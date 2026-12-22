@@ -192,8 +192,10 @@
 
     // ribbons
     ctx.globalCompositeOperation = "lighter";
-    const dim = state.clone ? 0.75 : 1;
-    for (const r of ribbons) {
+    // with the clone open, face3d.js draws soft smoke instead
+    state.rib = state.rib == null ? 1 : state.rib + ((state.clone && document.querySelector(".face3d") ? 0 : 1) - state.rib) * 0.05;
+    const dim = state.rib;
+    if (dim > 0.02) for (const r of ribbons) {
       const off = -scrollY * 0.35 * (r === ribbons[0] ? 1 : 0.5);
       for (let k = 0; k < r.strands; k++) {
         const d = (k / (r.strands - 1) - 0.5) * 2;

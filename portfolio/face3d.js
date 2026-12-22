@@ -104,7 +104,20 @@ void main(){
   // big screen only: soft grey smoke drifting slowly in the dark round the face
   if (CUT < 1.1){
     float sm = fbm(p*.6 + vec2(T*.03, -T*.02) + .3*sin(p.yx*1.5 + T*.1));
-    col += vec3(.11, .115, .12) * smoothstep(.42, .85, sm) * (1. - face);
+    vec2 w = vec2(v.x*ASP, v.y), hd = (base - vec2(.5, .36)) * vec2(AR, 1.);
+    float glow = smoothstep(.46, .82, sm)*.10 + exp(-dot(hd, hd)*3.6)*smoothstep(.25, .75, sm)*.17;     // smoke, thicker round the head
+    // two ribbons of pale light that fold slowly, sharp on one side and blurred on the other; behind the face
+    for (int i = 0; i < 2; i++){
+      float k = float(i), sd = 7.3*k;
+      float fold = .13*sin(w.y*13. + T*.13 + sd) + .34*(vnoise(w*2.7 + vec2(sd, T*.05)) - .5);
+      float x = w.x + fold;
+      float y = mix(.62, .05, k)*mix(1., CUT/.68, 1. - k) + .085*sin(x*5.2 - T*.11 + sd) + .15*(vnoise(vec2(x*2.6 + sd, T*.06)) - .5);
+      float dy = v.y - y, wd = .010 + .045*vnoise(vec2(x*1.7 - T*.04, sd));
+      float line = dy < 0. ? exp(dy/.009) : exp(-dy/wd);
+      float away = smoothstep(.30, .62, abs(base.x - .5)*AR);                             // they fade out near the face
+      glow += line * mix(.62, .42, k) * mix(.12, 1., away) * (.45 + .75*vnoise(vec2(x*1.9 + sd, 3. + T*.05)));
+    }
+    col += vec3(.92, .95, 1.) * glow * (1. - face) * (1. - smoothstep(CUT - .02, CUT + .12, v.y));
   }
   // a thin silver line round the mask's outline
   float m0 = texture2D(MASK, base).r * inb0;
@@ -201,7 +214,7 @@ void main(){
       col += vec3(.75, .78, .85) * exp(-pow((d - .15)/.014, 2.)) * smoothstep(.3, 1.5, gl) * .5 * (1. - CLOSE);   // a thin bright outline
       if (YOUNG > .01){
         vec3 pool = col0 * (1. - smoothstep(.02, .14, d)*.97);
-        pool += vec3(.85, .88, .94) * exp(-pow((d - .15)/.02, 2.)) * smoothstep(.2, 1.2, gl);         // the edge
+        pool += vec3(.85, .88, .94) * exp(-pow((d - .15)/.013, 2.)) * smoothstep(.2, 1.2, gl);         // the edge
         pool += vec3(.95) * smoothstep(.40, .47, d + .05*(wob - .5)) * smoothstep(.1, .8, nd.y + .5);  // a glint inside
         col = mix(col, pool, YOUNG);
       }
@@ -524,7 +537,7 @@ void main(){
     const now = performance.now() / 1000;
     // leave ripples behind as it moves
     if (Math.hypot((x - st.mx) * AR, y - st.my) > 0.035 || now - st.last > 0.5) {
-      addDrop(x, y, 0.14); st.last = now;
+      addDrop(x, y, 0.05); st.last = now;
     }
     st.mx = x; st.my = y;
   }
@@ -666,7 +679,7 @@ void main(){
         left = Math.max(1, left - n);
       });
       // a fresh trail is a pool of black glass with a thin white edge; with more movement it turns to rainbow and chrome
-      st.young = fluid.live ? Math.min(st.young, 1 - Math.max(0, Math.min(1, (energy - 0.025) / 0.06))) : 1;
+      st.young = fluid.live ? Math.min(st.young, 1 - Math.max(0, Math.min(1, (energy - 0.05) / 0.05))) : 1;
       if (fluid.live) {
         fluid.step(sdt, st.young < 0.01 && idle ? 3 : energy < 0.12 ? 1.5 : 0,      // until it opens, the trail keeps drying behind the pointer
           9 * Math.max(0, Math.min(1, (energy - 0.12) / 0.25)),
