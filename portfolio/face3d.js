@@ -318,7 +318,7 @@ void main(){
     try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskImg); } catch (_) {}
     gl.activeTexture(gl.TEXTURE0);
   };
-  maskImg.src = "face-mask.png";
+  maskImg.src = (window.FACE_FILES || {}).mask || "face-mask.png";
 
   // the pixel skull on a circuit board, drawn here (no image file), on texture unit 2
   function makeSkull() {
@@ -594,7 +594,7 @@ void main(){
     big.classList.add("gl");
     smalls.forEach((s) => s.el.classList.add("gl"));
   };
-  img.src = "face.jpg";
+  img.src = (window.FACE_FILES || {}).face || "face.jpg";
 
   // the canvas covers the whole hero, so the melt and the circuit board fill the screen
   big.parentNode.insertBefore(cv, big);
