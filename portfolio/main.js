@@ -80,6 +80,32 @@ $('sound').onclick = () => {
   gain.gain.linearRampToValueAtTime(on ? 0.6 : 0, audio.currentTime + 0.8);
 };
 
+// The car's horn, only when sound is on
+addEventListener('honk', () => {
+  if ($('sound').getAttribute('aria-pressed') !== 'true') return;
+  for (const [at, len] of [[0, 0.13], [0.2, 0.28]]) for (const f of [415, 523]) {
+    const osc = audio.createOscillator(), level = audio.createGain(), soft = audio.createBiquadFilter(), t = audio.currentTime + at;
+    osc.type = 'sawtooth'; osc.frequency.value = f; soft.frequency.value = 1900;
+    level.gain.setValueAtTime(0, t); level.gain.linearRampToValueAtTime(0.07, t + 0.015); level.gain.setValueAtTime(0.07, t + len); level.gain.linearRampToValueAtTime(0, t + len + 0.05);
+    osc.connect(soft).connect(level).connect(audio.destination); osc.start(t); osc.stop(t + len + 0.1);
+  }
+});
+
+// Engine note follows the car's speed
+let motor;
+addEventListener('drive', e => {
+  if (!audio) return;
+  if (!motor) {
+    const level = audio.createGain(), soft = audio.createBiquadFilter();
+    level.gain.value = 0; soft.connect(level).connect(audio.destination);
+    motor = { level, soft, osc: [1, 1.5, 2.01].map(k => { const o = audio.createOscillator(); o.type = 'sawtooth'; o.connect(soft); o.start(); return [o, k]; }) };
+  }
+  const go = Math.min(1, e.detail / 22), on = $('sound').getAttribute('aria-pressed') === 'true', now = audio.currentTime;
+  motor.osc.forEach(([o, k]) => o.frequency.setTargetAtTime((38 + go * 120) * k, now, 0.08));
+  motor.soft.frequency.setTargetAtTime(180 + go * 1300, now, 0.08);
+  motor.level.gain.setTargetAtTime(on ? 0.025 + go * 0.05 : 0, now, 0.1);
+});
+
 // The counter eases towards how far loading really is. The page works without WebGL.
 let goal = 0.3, shown = 0;
 const finish = () => { goal = 1; };

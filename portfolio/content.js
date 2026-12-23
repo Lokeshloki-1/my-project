@@ -1,6 +1,7 @@
 // Edit this file only: everything shown on the page comes from here.
 // All values below are placeholders. Replace them before you share the page.
 export default {
+  raceNumber: 7, // on the car's doors and bonnet
   name: 'Your Name', // the big 3D letters: first word left of the gate, the rest right of it
   role: 'Full-stack developer',
   place: 'Tamil Nadu, India',

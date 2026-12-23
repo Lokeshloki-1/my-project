@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.bundle.min.js';
-import { elephant, person } from './creatures.js';
+import { person } from './person.js';
+import { car } from './car.js';
 
 const BAY = 7, HALL_END = -238, LAST_GATE = -264;
 const LED = new THREE.Color(1, 0.62, 0.3), sunDay = new THREE.Color(0xfff1dc), sunLow = new THREE.Color(0xff9a55);
@@ -46,8 +47,8 @@ export async function start(content, calm) {
     return t;
   };
   const env = name => new THREE.EXRLoader().loadAsync(file(`env/${name}.exr`)).then(t => { t.mapping = THREE.EquirectangularReflectionMapping; return t; });
-  const [outlines, concrete, concreteN, surroundings, pet, me] = await Promise.all([
-    fetch(file('fonts/figtree-black.json')).then(r => r.json()), tile('concrete'), tile('concrete-normal'), env('day'), elephant(), person(), fonts]);
+  const [outlines, concrete, concreteN, surroundings, ride, me] = await Promise.all([
+    fetch(file('fonts/figtree-black.json')).then(r => r.json()), tile('concrete'), tile('concrete-normal'), env('day'), fonts.then(() => car(content.name.toUpperCase(), String(content.raceNumber ?? 7))), person(), fonts]);
   scene.environment = surroundings;
 
   // Helpers
@@ -237,7 +238,7 @@ export async function start(content, calm) {
     return { id, m };
   });
 
-  prop(me.root, $('#about .card')[0], 4.6, -1.5);
+  prop(me.root, $('#about .card')[0], 4.6, -1.6);
 
   const chips = [];
   $('#skills .card').forEach((el, i) => content.skills[i][2].forEach((word, n) => {
@@ -308,11 +309,17 @@ export async function start(content, calm) {
 
   // ---------- Living things ----------
   const contact = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: 0x05070c, map: paint(128, 128, g => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.75)'); r.addColorStop(0.5, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }) });
-  for (const [who, w, d] of [[pet.root, 0.85, 1.35], [me.root, 0.8, 0.6]]) { // soft darkness where feet meet the floor
+  for (const [who, w, d] of [[ride.root, 1.9, 3.7], [me.root, 0.8, 0.6]]) { // soft darkness where feet meet the floor
     const m = add(new THREE.PlaneGeometry(w, d), contact, 0, 0.008, 0, who);
     m.rotation.x = -Math.PI / 2; m.castShadow = false;
   }
-  scene.add(pet.root);
+  ride.root.scale.setScalar(0.86); // a very mini car
+  scene.add(ride.root, ride.smoke);
+  const check = paint(1024, 128, g => { g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, 1024, 128); g.fillStyle = '#0b0c10'; for (let i = 0; i < 48; i++) if ((i + (i >> 4)) % 2) g.fillRect((i % 16) * 64, (i >> 4) * 43, 64, 43); });
+  for (const [z, w] of [[-1.6, 7.6], [-243, 9]]) { // start and finish line
+    const m = add(new THREE.PlaneGeometry(w, w / 8), new THREE.MeshStandardMaterial({ map: check, roughness: 0.5, transparent: true, opacity: 0.9 }), 0, 0.011, z);
+    m.rotation.x = -Math.PI / 2; m.castShadow = false;
+  }
   const wing = new THREE.BufferGeometry();
   wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.2, 0, 0, 0.22, 0.55, 0.12, 0.02, 0.55, 0.12, 0.02, 0, 0, 0.22, 1.15, 0, 0.2], 3));
   const birdMat = new THREE.MeshBasicMaterial({ color: 0x0b1526, side: THREE.DoubleSide });
@@ -370,17 +377,17 @@ export async function start(content, calm) {
 
   const mouse = { x: 0, y: 0 }, ray = new THREE.Raycaster(), tip = new THREE.Vector3();
   addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; });
-  addEventListener('click', e => { // tap the elephant and it trumpets
+  addEventListener('click', e => { // tap the car: it flashes its lights, and honks if sound is on
     if (e.target.closest('a, button')) return;
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-    if (ray.intersectObject(pet.root, true).length) pet.trumpet();
+    if (ray.intersectObject(ride.root, true).length) { ride.honk(); dispatchEvent(new Event('honk')); }
   });
 
   // ---------- Frame ----------
   const bubble = document.getElementById('bubble'), mix = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
   const smooth = (a, b, v) => { const x = clamp((v - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }; // a may be larger than b
-  let camZ = zAt(scrollY), last = 0, t = 0, still = 9, yaw = 0, petX = 0, lookX = 0, lookY = 0, slow = 0, frames = 0;
-  let petZ = Math.min(camZ - 7, 7), sideNow = 1;
+  let camZ = zAt(scrollY), last = 0, t = 0, still = 9, yaw = Math.PI, carX = 0, lookX = 0, lookY = 0, slow = 0, frames = 0;
+  let carZ = Math.min(camZ - 9, 15), sideNow = 1;
   const fixedQuality = new URLSearchParams(location.search).has('hq');
 
   const frame = ms => {
@@ -388,7 +395,8 @@ export async function start(content, calm) {
     last = ms;
     if (!calm) t += dt;
     const ease = k => (calm ? 1 : 1 - Math.exp(-dt * k));
-    camZ += (zAt(scrollY) - camZ) * ease(4.5);
+    const aim = zAt(scrollY), rush = clamp((camZ - aim) * 0.35, 0, 6); // rush: how hard the viewer is scrolling ahead
+    camZ += (aim - camZ) * ease(4.5);
     lookX += (mouse.x - lookX) * ease(3); lookY += (mouse.y - lookY) * ease(3);
 
     // Mood
@@ -414,22 +422,24 @@ export async function start(content, calm) {
     const open = smooth(19, 7, camZ);
     doors.forEach(d => { d.scale.x = mix(1, 0.1, open); });
 
-    // Elephant: runs ahead while you scroll, turns to look at you when you stop, peeks in close before Skills
+    // Car: drives ahead while you scroll, swings round to face you when you stop, comes in close before Skills
     const peek = Math.exp(-(((camZ + 46) / 3.5) ** 2)), finale = smooth(-244, -249, camZ);
-    const goalZ = Math.min(camZ - mix(mix(6.4, 2.7, peek), tall ? 8.4 : 6.4, finale), 7);
-    const before = petZ;
-    petZ += (goalZ - petZ) * ease(7);
-    const dz = petZ - before;
+    const goalZ = Math.min(camZ - mix(mix(tall ? 8.4 : 7.4, tall ? 5 : 3.9, peek), tall ? 11 : 6.6, finale) - rush, 15);
+    const before = carZ;
+    carZ += (goalZ - carZ) * ease(5);
+    carZ = Math.min(carZ, camZ - mix(5.6, 3.7, peek)); // never closer to the camera than this
+    const dz = carZ - before;
     const near = props.reduce((best, p) => (p.obj.position.z < camZ && (!best || p.obj.position.z > best.obj.position.z) ? p : best), null);
     if (near) sideNow = Math.sign(near.x);
-    const beside = camZ < -2 ? sideNow * 0.45 : 0.9;
-    petX += (mix(beside, tall ? 0 : 3, finale) * squeeze - petX) * ease(2);
-    still = Math.abs(dz) / dt > 0.7 ? 0 : still + dt;
-    const facing = still > 0.6 || peek > 0.5 || finale > 0.5 ? -petX * 0.12 + 0.35 - 0.95 * finale : dz > 0 ? 0 : Math.PI;
-    yaw += (facing - yaw) * ease(6);
-    pet.root.position.set(petX, 0, petZ);
-    pet.root.rotation.y = yaw;
-    pet.update(t, dt, Math.abs(dz), finale, lookX);
+    const beside = camZ < -50 ? sideNow * 0.5 : camZ < 8 ? 0.4 : 0; // keeps clear of the person in About
+    carX += (mix(beside, tall ? 0 : 2.7, finale) * squeeze - carX) * ease(2);
+    still = Math.abs(dz) / dt > 1.6 ? 0 : still + dt;
+    const parked = still > 0.35 || peek > 0.5 || finale > 0.5, turn = (carX > 0 ? -1 : 1) * 0.62;
+    yaw += ((parked ? turn : dz > 0 ? 0 : Math.PI) - yaw) * ease(parked ? 3.2 : 5);
+    ride.root.position.set(carX, 0, carZ);
+    ride.root.rotation.y = yaw;
+    ride.update(t, dt, dz * Math.cos(yaw), yaw, smooth(-120, -160, camZ), camera);
+    dispatchEvent(new CustomEvent('drive', { detail: Math.abs(ride.speed) }));
 
     me.update(t, clamp(Math.atan2(camera.position.x - me.root.position.x, camZ - me.root.position.z), -0.7, 0.7));
     chips.forEach((c, n) => { c.quaternion.copy(camera.quaternion); c.position.y += Math.sin(t * 1.4 + n * 1.9) * 0.0016; });
@@ -443,12 +453,12 @@ export async function start(content, calm) {
     });
 
     // Finale
-    glow[1].position.lerp(tip.set(petX + 0.9, 2.3, petZ + 2.1), finale); // key light for the farewell
+    glow[1].position.lerp(tip.set(carX - 1.2, 2.5, carZ + 2.6), finale); // key light for the farewell
     sparks.visible = finale > 0.02;
     if (sparks.visible) {
       for (let n = 0; n < 140; n++) {
-        const age = (t * 0.32 + n * 0.0713) % 1, ang = n * 2.399, r = (1 + (n % 7) * 0.3) * (0.3 + age);
-        sparkPos.set([petX + Math.cos(ang) * r, 0.1 + age * (1.8 + (n % 5) * 0.5), petZ + Math.sin(ang) * r], n * 3);
+        const age = (t * 0.32 + n * 0.0713) % 1, ang = n * 2.399, r = (1.7 + (n % 7) * 0.3) * (0.3 + age);
+        sparkPos.set([carX + Math.cos(ang) * r, 0.1 + age * (1.8 + (n % 5) * 0.5), carZ + Math.sin(ang) * r], n * 3);
       }
       sparks.geometry.attributes.position.needsUpdate = true;
       sparks.material.opacity = finale;
@@ -457,7 +467,7 @@ export async function start(content, calm) {
     if (bubble.hidden === greet) bubble.hidden = !greet;
     if (greet) {
       camera.updateMatrixWorld();
-      tip.set(petX, 1.75, petZ).project(camera);
+      tip.set(carX, 1.5, carZ).project(camera);
       const w = bubble.offsetWidth / 2 + 10;
       bubble.style.left = clamp((tip.x + 1) / 2 * innerWidth, w, innerWidth - w) + 'px';
       bubble.style.top = (1 - tip.y) / 2 * innerHeight + 'px';

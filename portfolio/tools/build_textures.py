@@ -33,7 +33,7 @@ def save_normal(h, strength, name):
 
 
 soft = lambda d, w: 1 - np.exp(-(d / w) ** 2)
-# Elephant hide: big folds, medium plates, fine pebbles
+# Wrinkled hide (no longer used on the page; kept because it advances the random numbers the concrete depends on)
 hide = .55 * soft(cracks(70, .16, .45), .16) + .32 * soft(cracks(900, .05, .7), .22) + .16 * soft(cracks(6500, .02), .35) + .10 * cloud(1.4, 30)
 save_normal(gaussian_filter(hide, .8, mode='wrap'), 7, 'hide-normal')
 
