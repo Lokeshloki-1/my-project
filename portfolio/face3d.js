@@ -486,7 +486,7 @@ void main(){
       return { q, u };
     };
     const S = {
-      paint: prog("vec4 o=a(vec2(0.));float k=brush();o.r+=Q.x*k*max(0.,1.-o.r/.8);o.b=max(o.b,1.3*smoothstep(.02,.45,k));gl_FragColor=o;"),
+      paint: prog("vec4 o=a(vec2(0.));float k=brush();o.r+=Q.x*k*max(0.,1.-o.r/.8);o.b=max(o.b,1.75*smoothstep(.02,.45,k));gl_FragColor=o;"),
       push: prog("gl_FragColor=vec4(a(vec2(0.)).xy+Q.zw*brush(),0.,0.);"),
       calm: prog("vec2 c=s-DT*a(vec2(0.)).xy/vec2(ASP,1.);gl_FragColor=texture2D(A,c)*exp(-DT*2.6);"),
       div: prog("gl_FragColor=vec4(.5*(a(X).x-a(-X).x+a(Y).y-a(-Y).y));"),
@@ -538,7 +538,7 @@ void main(){
         const P = [from[0], from[1], to[0], to[1]];
         run(S.paint, dye, dye[0], null, 0, P, [amount, r, 0, 0]);
         if (flows) run(S.push, vel, vel[0], null, 0, P, [0, r, vx, -vy]);
-        live = 15;
+        live = 17;
       },
       step(dt) {
         if (live <= 0) return;
