@@ -791,12 +791,12 @@ void main(){
       }
       st.busy = Math.max(0, (st.busy || 0) - dt * 0.05);
       if (fluid.live) {
-        // while the pointer moves it all dries very slowly. Once it has rested for a moment (a second, then two to close) the opening shrinks little
+        // while the pointer moves it all dries very slowly. Once it has rested for a moment (a second, then about four to close) the opening shrinks little
         // by little toward the pointer, the farthest part first, and leaves mist behind
         const rest = (now - (st.ptrAt || 0)) / 1000, moving = rest < 0.3, at = st.brush || [0.5, 0.4];
-        const far = Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06, gone = (rest - 0.75) / 1.7;
+        const far = Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06, gone = (rest - 0.6) / 3.8;
         const open = moving ? -9 : gone < 0 ? 9 : far - gone * (far + 0.16);
-        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? 0.22 + 3.4 * (1 - st.open) : 9, moving ? st.open : 0, at, open);
+        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? 0.22 + 3.4 * (1 - st.open) : 5, moving ? st.open : 0, at, open);
       }
       fluid.bind();
     }
