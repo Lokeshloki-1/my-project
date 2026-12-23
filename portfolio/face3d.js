@@ -828,7 +828,12 @@ void main(){
       }
       const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = st.on * st.on * (3 - 2 * st.on), mix = (p, q) => p + (q - p) * on;
       const ball = tall * (0.34 + 0.44 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
-      const oval = [px, py, ball * 0.95, ball];          // always right on the pointer, never bigger than this
+      // a little movement is enough: the opening takes the whole skull, over the face, and never more than that
+      const full = energy >= 0.12 && !idle;
+      if (full) energy = Math.max(energy, Math.min(0.5, energy + dt * 1.2));
+      const whole = Math.max(0, Math.min(1, (energy - 0.12) / 0.2));
+      const oval = [px + (fx - px) * whole, py + (fy - py) * whole, ball * 0.95 + (tall * 1.22 - ball * 0.95) * whole, ball + (tall * 1.36 - ball) * whole];
+      if (full && fluid.live) fluid.pour(fx, fy, tall * 0.6, 0.35, 1.05, tall * 1.7);
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
@@ -837,7 +842,7 @@ void main(){
         if (len < 0.0005) return;
         // movement over the face or beside it (never over the text panel) opens it
         // (about half a canvas height of movement, a stroke or two across the face, before the skull starts to open)
-        if (!q[4]) { stir(len * (energy < 0.12 ? 0.22 : 0.24)); st.mine = (st.mine || 0) + len * 0.05; }
+        if (!q[4]) { stir(len * (energy < 0.12 ? 0.5 : 0.3)); st.mine = (st.mine || 0) + len * 0.05; }
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
         const calm = 1 - open * (0.45 + 0.35 * (1 - on));      // an open bubble keeps its shape: the pointer stirs it less
