@@ -295,11 +295,13 @@
      own voice and the answers written in data.js.
   ========================================================= */
   const caps = { ai: null, tts: null, dict: null };
-  // The voices to choose from: Claude's four, then the device's own voice made deeper.
+  // The voices to choose from: the device's own voice made deep, then deeper still, then Claude's four,
+  // whose pitch cannot be changed.
   // Which one sounds most like a man is up to the visitor's ear: the [ Voice n ] button tries the next one.
-  const VOICES = ["buttery", "rounded", "glassy", "airy", "device"];
+  const VOICES = ["deep", "deeper", "rounded", "buttery", "glassy", "airy"];
+  const DEEP = { deep: [0.55, 0.9], deeper: [0.3, 0.86] };      // pitch and pace (1 is the voice as it comes)
   let voiceIx = 0;
-  try { voiceIx = Math.max(0, VOICES.indexOf(localStorage.getItem("clone-voice") || "buttery")); } catch (_) {}
+  try { voiceIx = Math.max(0, VOICES.indexOf(localStorage.getItem("clone-voice-2") || "deep")); } catch (_) {}
   let ttsReady = null, ttsLastStart = 0, speechSeq = 0;
   // What the voice is really doing, from the audio events, so the mouth and the words keep pace with it.
   // active: a line is being spoken (maybe still loading); on: sound is coming out right now;
@@ -330,22 +332,27 @@
     soundBtn.textContent = on ? "[ Voice on ]" : "[ Voice off ]";
     if (!on) stopVoice();
   }
+  // try the voice out; the mic rests meanwhile, so it neither cuts the voice off nor hears it
+  function sample(text) {
+    const again = convo; setConvo(false);
+    speak(text).then(() => { if (again && !convo && !vs.active && live()) { misses = 0; setConvo(true); listen(); } });
+  }
   const voicePick = $("#voicePick");
   const showVoice = () => (voicePick.textContent = `[ Voice ${voiceIx + 1} ]`);
   showVoice();
   voicePick.addEventListener("click", () => {
     voiceIx = (voiceIx + 1) % VOICES.length;
-    try { localStorage.setItem("clone-voice", VOICES[voiceIx]); } catch (_) {}
+    try { localStorage.setItem("clone-voice-2", VOICES[voiceIx]); } catch (_) {}
     showVoice();
     soundTouched = true;
     if (!state.sound) setSound(true);
     stopVoice();
-    speak("Hi, this is Mukesh's AI clone. Is this voice good?");
+    sample("Hi, this is Mukesh's AI clone. Is this voice good?");
   });
   soundBtn.addEventListener("click", () => {
     soundTouched = true;
     setSound(!state.sound);
-    if (state.sound) speak("Voice is on."); // instant check that the voice works
+    if (state.sound) sample("Voice is on."); // instant check that the voice works
   });
 
   function stopVoice() {
@@ -361,7 +368,7 @@
     const vs = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang) || v.lang === "en");
     // a male voice, to match the face
     const prefer = [/(guy|andrew|brian|christopher|eric|roger|davis).*(natural|online)/i, /google uk english male/i,
-      /microsoft (guy|david|mark|ryan|james)/i, /\bdaniel\b/i, /\b(alex|aaron|arthur|fred|tom|rishi)\b/i, /\bmale\b/i];
+      /microsoft (guy|david|mark|ryan|james)/i, /\bdaniel\b/i, /en-(us-x-(iol|iom|tpd)|gb-x-(rjs|gbb|gbd)|in-x-(end|ene))/i, /\b(alex|aaron|arthur|fred|tom|rishi)\b/i, /\bmale\b/i];
     voice = null;
     for (const re of prefer) { voice = vs.find((v) => re.test(v.name)); if (voice) break; }
     voice = voice || vs.find((v) => /en[-_]US/i.test(v.lang)) || vs.find((v) => /en[-_]GB/i.test(v.lang)) || vs[0] || null;
@@ -390,7 +397,7 @@
           voiceOn(true);
         };
         u.lang = voice ? voice.lang : "en-US";
-        u.pitch = 0.7; u.rate = 0.95; // deeper and calmer, so it sounds like a man
+        [u.pitch, u.rate] = DEEP[VOICES[voiceIx]] || DEEP.deep; u.volume = 1; // deep and calm, a big man's voice
         if (voice) u.voice = voice;
         u.onstart = () => { started = true; vs.chars = Math.max(vs.chars, offsets[i]); voiceOn(true); };
         u.onend = () => { started = true; voiceOn(false); if (--left === 0) finish(); };
@@ -401,18 +408,25 @@
   }
 
   // Speak out loud. Resolves when finished. The face's mouth moves while it talks.
-  // Tries Claude's voice first, then the browser's voice; if neither can play, says why.
+  // The deep voices are the device's own; the others are Claude's. Each stands in when the other can't play.
+  let deviceSpoke = false, deviceMute = false;
   async function speak(text, quiet) {
     const my = ++speechSeq;
     vs.active = true; vs.on = false; vs.chars = -1; vs.ms = -1;
     try {
       let why = "";
-      if (!caps.tts && ttsReady) await Promise.race([ttsReady, wait(2000)]);
+      if (!DEEP[VOICES[voiceIx]] && !caps.tts && ttsReady) await Promise.race([ttsReady, wait(2000)]);
       if (my !== speechSeq) return;
-      if (caps.tts && VOICES[voiceIx] !== "device") {
+      const deep = !!DEEP[VOICES[voiceIx]];
+      if (deep) {
+        if (!deviceMute && await browserSpeak(text)) { deviceSpoke = true; return; }
+        if (my !== speechSeq) return;
+        if (!deviceSpoke) deviceMute = true;      // it has no voice of its own: no need to wait for it each time
+      }
+      if (caps.tts) {
         const t0 = Date.now();
         try {
-          await caps.tts.speak(text.slice(0, 2000), { language: "en", voice: VOICES[voiceIx], rate: 0.95 });
+          await caps.tts.speak(text.slice(0, 2000), { language: "en", voice: deep ? "rounded" : VOICES[voiceIx], rate: deep ? 0.88 : 0.95 });
           return;
         } catch (e) {
           why = (e && e.code) || "error";
@@ -421,7 +435,7 @@
           if (my !== speechSeq || (ttsLastStart >= t0 && why !== "rate_limited")) return;
         }
       }
-      const ok = await browserSpeak(text);
+      const ok = !deep && await browserSpeak(text);
       if (!ok && my === speechSeq && !quiet) {
         toast(why ? `Voice couldn't play (${why}). Check volume, then tap Voice on.` : "This browser can't speak. Check volume or try Chrome.");
       }
