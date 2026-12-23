@@ -486,13 +486,13 @@ void main(){
       return { q, u };
     };
     const S = {
-      paint: prog("vec4 o=a(vec2(0.));float k=brush();o.r+=Q.x*k*max(0.,1.-o.r/.8);o.b=max(o.b,smoothstep(.02,.45,k));gl_FragColor=o;"),
+      paint: prog("vec4 o=a(vec2(0.));float k=brush();o.r+=Q.x*k*max(0.,1.-o.r/.8);o.b=max(o.b,1.3*smoothstep(.02,.45,k));gl_FragColor=o;"),
       push: prog("gl_FragColor=vec4(a(vec2(0.)).xy+Q.zw*brush(),0.,0.);"),
       calm: prog("vec2 c=s-DT*a(vec2(0.)).xy/vec2(ASP,1.);gl_FragColor=texture2D(A,c)*exp(-DT*2.6);"),
       div: prog("gl_FragColor=vec4(.5*(a(X).x-a(-X).x+a(Y).y-a(-Y).y));"),
       pres: prog("gl_FragColor=vec4((a(X).r+a(-X).r+a(Y).r+a(-Y).r-b(vec2(0.)).r)*.25);"),
       proj: prog("gl_FragColor=vec4(a(vec2(0.)).xy-.5*vec2(b(X).r-b(-X).r,b(Y).r-b(-Y).r),0.,0.);"),
-      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;float n=(texture2D(A,c+X*t).r+texture2D(A,c-X*t).r+texture2D(A,c+Y*t).r+texture2D(A,c-Y*t).r)*.25;o.r=mix(o.r,n,min(.5,DT*22.));o.r=max(0.,o.r*exp(-DT*mix(.26,.1,o.b))-DT*.012);o.g=clamp(o.g+DT*(o.r>.42?.32:-1.2),0.,1.);o.b=max(0.,o.b-DT*.3);gl_FragColor=o;"),
+      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;float n=(texture2D(A,c+X*t).r+texture2D(A,c-X*t).r+texture2D(A,c+Y*t).r+texture2D(A,c-Y*t).r)*.25;float dry=1.-smoothstep(.98,1.03,o.b);o.r=mix(o.r,n,min(.5,DT*mix(5.,22.,dry)));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-DT*mix(.26,.1,o.b)))+DT*.012));o.g=clamp(o.g+DT*(o.r>.42?.32:-1.2),0.,1.);o.b=max(0.,o.b-DT*.3);gl_FragColor=o;"),
     };
     if (Object.values(S).some((x) => !x)) return null;
     const buf = (w, h, type) => {
@@ -538,7 +538,7 @@ void main(){
         const P = [from[0], from[1], to[0], to[1]];
         run(S.paint, dye, dye[0], null, 0, P, [amount, r, 0, 0]);
         if (flows) run(S.push, vel, vel[0], null, 0, P, [0, r, vx, -vy]);
-        live = 14;
+        live = 15;
       },
       step(dt) {
         if (live <= 0) return;
