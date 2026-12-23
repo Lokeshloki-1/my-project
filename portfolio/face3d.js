@@ -80,6 +80,20 @@ float skull_at(vec2 b){
   vec2 q = (skAt(b) - .5)/K + .5;
   return texture2D(SK, q).r;
 }
+vec3 silver(vec2 nd, float t, float wob, vec2 p){       // t: 0 at one edge of the metal's run, 1 at the other
+  float s = clamp(t*2. - 1., -1., 1.);
+  vec2 ripple = vec2(sin(p.y*23. + T*1.7 + wob*7.), cos(p.x*19. - T*1.4 + wob*6.))*.16;
+  vec3 n = normalize(vec3(nd*s*.97 + ripple*(1. - s*s), sqrt(max(.06, 1. - s*s*.94))));
+  vec3 r = reflect(vec3(0., 0., -1.), n);
+  float up = -r.y + .3*(wob - .5);
+  float room = .16 + .5*smoothstep(-.15, .9, up) + .24*smoothstep(-.35, -.9, up);
+  room += .62*exp(-pow((up - .38)/.13, 2.)) + .3*exp(-pow((r.x + .62)/.1, 2.));   // two bright strips
+  room *= 1. - .82*exp(-pow((up + .06)/.11, 2.));                                   // and the dark line between
+  float spec = pow(max(dot(n, normalize(vec3(-.4, -.62, .68))), 0.), 60.);
+  float rim = pow(1. - n.z, 2.);
+  vec3 tint = .5 + .5*cos(6.2832*(rim*.9 + wob*1.2 + vec3(0., .33, .67)));
+  return vec3(.93, .95, 1.)*room*(1. - .35*rim) + tint*rim*.22 + spec*1.1;
+}
 float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .94); }
 
 // the face as a dark grey mask: the picture's light and shade, without its colours
@@ -212,20 +226,12 @@ void main(){
       float star = step(.93, hash(cell)) * smoothstep(.32, .02, length(fract(sq) - .5)) * (.55 + .45*sin(hash(cell + 7.)*40.));
       vec3 sky = mix(vec3(.012, .016, .026), vec3(.004, .005, .009), v.y) + vec3(.012, .016, .026)*smoothstep(.35, .8, fbm(v*vec2(ASP, 1.)*2.2)) + vec3(.85, .93, 1.)*star;
       under += sky * (1. - smoothstep(.03, .22, under.g)) * inside * (1. - skull);
-      // the lip: bands of black and white that follow the liquid's own contours, colours split apart.
-      // its lower side catches the light; the upper side is dark, with a blurry rainbow
-      float lit = smoothstep(-.8, .2, -nd.y + .35*sin(nd.x*3. + T*.3));
+      // the lip: a run of poured silver round the opening
       float wob = fbm(p*3.2 + vec2(T*.12, -T*.1));
-      vec3 ph = vec3(d) + vec3(-.016, 0., .016)*(1.8 - lit);
-      vec3 dark = pow(.5 + .5*cos(6.2832*(ph*1.5 + wob*3. + nd.x*.25)), vec3(1.6)) * .34;
-      vec3 dw = ph + (wob - .5)*.14;
-      vec3 core = smoothstep(vec3(.47), vec3(.52), dw) * (1. - smoothstep(vec3(.58), vec3(.63), dw));
-      vec3 fine = pow(.5 + .5*cos(6.2832*(ph*6. + wob*1.5)), vec3(2.2)) * (1. - smoothstep(vec3(.36), vec3(.42), dw)*(1. - smoothstep(vec3(.70), vec3(.76), dw)));
-      vec3 chrome = mix(dark, core*(.62 + .8*wob) + fine*.62, lit);
       vec3 hue = .5 + .5*cos(6.2832*(d*1.9 + wob*1.3 + nd.x*.2 + vec3(0., .33, .67)));
-      chrome = mix(chrome*(.35 + hue*.9), chrome, lit*.9);
-      float steep = smoothstep(.4, 1.6, gl);
-      float lip = smoothstep(.14, .3, d) * (1. - smoothstep(.66, .86, d)) * steep * (1. - .6*CLOSE);
+      vec3 chrome = silver(nd, (d - .13)/.66, wob, p);
+      float steep = smoothstep(.2, .8, gl);
+      float lip = smoothstep(.13, .17, d) * (1. - smoothstep(.75, .8, d)) * steep * (1. - .6*CLOSE);
       // a net of liquid strings over a fresh opening; they thin out and snap one after another
       float web = 0., webIn = 0., set = texture2D(SOFT, vec2(v.x, 1. - v.y)).g;
       if (inside > .01 && set < .97 && CLOSE < .9){
@@ -244,8 +250,9 @@ void main(){
         webIn = 1. - smoothstep(wd*.2, wd*.8, gap);
       }
       web *= 1. - smoothstep(.02, .3, inside);                 // no threads across the skull
-      col = mix(under, chrome + under*.12, lip);
-      col = mix(col, mix(vec3(.02), vec3(.97, .98, 1.)*(.72 + .5*wob), webIn), web*.95);
+      col = mix(under, chrome, lip);
+      col *= 1. - .45*smoothstep(.02, .12, d)*(1. - smoothstep(.12, .15, d))*steep;   // the shadow it casts
+      col = mix(col, mix(vec3(.12), vec3(.9, .92, .96)*(.7 + .5*wob), webIn), web*.95);
       // where the pointer has left, the edge turns to pale smoke, a little violet and green
       col = mix(col, vec3(.27, .28, .37)*(.45 + .9*wob) + hue*.13, CLOSE * smoothstep(.03, .3, d) * (1. - smoothstep(.6, .98, d)) * .7);
       // outside it: a soft mist with a faint rainbow
@@ -253,9 +260,9 @@ void main(){
       col += (hue*mix(.03, .11, smoothstep(.5, 3., gl)) + vec3(.12, .125, .155)) * mist;
       col += vec3(.75, .78, .85) * exp(-pow((d - .15)/.01, 2.)) * smoothstep(.3, 1.5, gl) * .4 * (1. - CLOSE);   // a thin bright outline
       if (YOUNG > .01){
-        vec3 pool = col0 * (1. - smoothstep(.02, .14, d)*.97);
-        pool += vec3(.85, .88, .94) * exp(-pow((d - .15)/.013, 2.)) * smoothstep(.2, 1.2, gl);         // the edge
-        pool += vec3(.95) * smoothstep(.40, .47, d + .05*(wob - .5)) * smoothstep(.1, .8, nd.y + .5);  // a glint inside
+        // a fresh pour is one solid bead of silver
+        float bead = smoothstep(.13, .17, d);
+        vec3 pool = mix(col0*(1. - .5*smoothstep(.02, .13, d)), silver(nd, (d - .13)/.5, wob, p), bead);
         col = mix(col, pool, YOUNG);
       }
       col = mix(col0, col, fade * smoothstep(.004, .05, d));
