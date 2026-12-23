@@ -28,7 +28,7 @@ const api = {
   "/api/voice": (await import("./netlify/functions/voice.mjs")).default,
 };
 const { checkKey, hasKey } = await import("./netlify/lib/gemini.mjs");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".webm": "video/webm" };
 
 const server = http.createServer(async (req, res) => {
   try {

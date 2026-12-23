@@ -757,6 +757,7 @@ void main(){
   const dropData = new Float32Array(N * 4);
   function frame(now) {
     requestAnimationFrame(frame);
+    if (window.__intro) return;                       // hidden behind the opening scene
     if (!ready || document.hidden) return;
     const m = wanted();
     if (m === "off") return;

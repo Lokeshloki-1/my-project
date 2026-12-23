@@ -151,7 +151,7 @@
 
   let t0 = performance.now(), scrollY = 0;
   function frame(now) {
-    if (window.__storyCover) { requestAnimationFrame(frame); return; } // the story fills the screen
+    if (window.__storyCover || window.__intro) { requestAnimationFrame(frame); return; } // the story or the opening scene fills the screen
     const t = (now - t0) / 1000;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
@@ -1038,18 +1038,4 @@
     el.textContent = msg; el.classList.add("show");
     clearTimeout(tt); tt = setTimeout(() => el.classList.remove("show"), Math.max(2200, msg.length * 60));
   }
-
-  /* =========================================================
-     8. BOOT
-  ========================================================= */
-  const bootN = $("#bootN");
-  let n = 0;
-  const boot = setInterval(() => {
-    n = Math.min(100, n + Math.ceil(Math.random() * 9));
-    bootN.textContent = String(n).padStart(2, "0");
-    if (n >= 100) {
-      clearInterval(boot);
-      setTimeout(() => { $("#boot").classList.add("done"); document.body.classList.add("ready"); }, 200);
-    }
-  }, reduce ? 1 : 28);
 })();
