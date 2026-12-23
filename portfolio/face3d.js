@@ -90,7 +90,7 @@ void main(){
   // the head turns: what is nearer (the middle of the face) moves further than the rim
   vec2 el = (uv - vec2(.5, .45)) / vec2(.50, .56);
   float deep = max(0., 1. - dot(el, el));
-  uv -= ROT * vec2(.075, .045) * deep;
+  uv -= ROT * (vec2(.12, .07) * deep + vec2(.03, .018));     // the middle swings furthest, the whole head follows a little
   vec2 p = vec2(uv.x*AR, uv.y);
   vec2 base = uv;
   // where the face is: the face itself is never bent or covered, it stays exactly as the picture
@@ -104,7 +104,7 @@ void main(){
   // talking: the lower lip drops a little, the upper lip lifts a touch
   vec2 mq = (uv - MC) / vec2(.16, .07);
   float mw = exp(-dot(mq, mq)*1.6);
-  uv.y -= MOUTH * mw * (uv.y > MC.y ? .016 : -.004);
+  uv.y -= MOUTH * mw * (uv.y > MC.y ? .03 : -.007);
   // (the glassy liquid took the place of the water drop under the pointer)
   vec2 dm = (p - vec2(MP.x*AR, MP.y));
   float LR = 0., L = LR > .001 ? length(dm)/LR : 9.;
@@ -857,7 +857,7 @@ void main(){
     }
     // the head leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
-    st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.06; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.06;
+    st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.1; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.1;
 
     dropData.fill(0);
     drops.forEach((d, i) => {
@@ -873,7 +873,10 @@ void main(){
     gl.uniform1f(U.DIS, m === "big" ? st.dis || 0 : 0);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
     const sway = calmMotion ? 0 : 0.12 * Math.sin(t * 0.6);     // it never holds quite still
-    if (m === "big") gl.uniform2f(U.ROT, Math.max(-1, Math.min(1, st.rx * 0.8 + act.turn + sway)), Math.max(-1, Math.min(1, st.ry * 0.7 + act.nod + sway * 0.5 + act.scroll * 0.6)));
+    // while it speaks the head moves with the voice: small nods on the syllables and a slow turn
+    st.voice = (st.voice || 0) + ((st.mouth > 0.04 ? 1 : 0) - (st.voice || 0)) * 0.05;
+    const talk = calmMotion ? 0 : st.voice, nod = talk * (st.mouth * 0.3 + 0.1 * Math.sin(t * 2.7)), turn = talk * 0.16 * Math.sin(t * 1.3);
+    if (m === "big") gl.uniform2f(U.ROT, Math.max(-1, Math.min(1, st.rx + act.turn + sway + turn)), Math.max(-1, Math.min(1, st.ry * 0.85 + act.nod + sway * 0.5 + act.scroll * 0.6 + nod)));
     else gl.uniform2f(U.ROT, 0, 0);
     gl.uniform1f(U.MELT, fluid && m === "big" && fluid.live ? 1 : 0);
     gl.uniform2f(U.MP, st.mx, st.my);
