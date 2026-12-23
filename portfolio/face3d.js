@@ -183,9 +183,9 @@ void main(){
     float fade = smoothstep(CUT + .05, CUT - .01, v.y);            // stays above the clone's text panel
     const float h = .0055;
     float H = thick(v);
-    if (H > .012 && fade > 0.){
+    vec4 dye = texture2D(DYE, vec2(v.x, 1. - v.y));
+    if (max(H, dye.g*.2) > .012 && fade > 0.){
       vec3 col0 = col;
-      vec4 dye = texture2D(DYE, vec2(v.x, 1. - v.y));
       float fresh = max(smoothstep(.05, .55, dye.b), step(.05, CUR.z)*smoothstep(.0, .2, H - dye.r*2.)), set = dye.g;
       vec2 g = vec2(thick(v + vec2(h/ASP, 0.)) - thick(v - vec2(h/ASP, 0.)), thick(v + vec2(0., h)) - thick(v - vec2(0., h)))/(2.*h);
       float gl = length(g);
@@ -226,6 +226,17 @@ void main(){
       }
       col = under;
       // grey mist where the liquid is thin, a dark hem at its foot
+      // where it has closed: pale lavender mist with blurred green and blue seams, and dark hollows in it
+      float mist = smoothstep(0., .75, dye.g)*(1. - inside)*(1. - fresh*.85);
+      if (mist > .004){
+        float n1 = vnoise(p*1.9 + vec2(T*.05, 3.)) + .25*(vnoise(p*4.1 - T*.07) - .5), hollow = smoothstep(.6, .78, n1);
+        vec3 fog = vec3(.31, .305, .40)*(.75 + .5*vnoise(p*1.3 + 5. - T*.04));
+        fog = mix(fog, vec3(.12, .34, .17), .6*line(n1 - .57, .07));
+        fog = mix(fog, vec3(.16, .15, .50), .55*line(n1 - .42, .08));
+        fog = mix(fog, vec3(.34, .10, .10), .35*line(n1 - .68, .05));
+        fog *= 1. - .85*hollow;
+        col = mix(col, fog + col*.35, mist*.85);
+      }
       float body = smoothstep(.08, .6, H)*(1. - inside);
       col = mix(col, col*.55 + vec3(.085, .09, .115)*(.7 + .6*vnoise(p*3. + T*.08)), body);
       col += body*fresh*(vec3(.05, .055, .075) + .2*spectrum(fract(H*1.3 + .4*vnoise(p*2.6 - T*.1) + .15)));
@@ -252,8 +263,8 @@ void main(){
       col += spectrum(fract(H*1.6 + .2))*side*.32*fresh;
       // a hairline round the foot of it
       col += vec3(.7, .74, .82)*line((H - .045)/(gl + .2), .0022)*.35*fresh;
-      col = mix(col0, max(col, 0.), fade*smoothstep(.012, .06, H));
-      a0 = max(a0, fade*max(inside, max(body*.75, max(dark.g, film.g))));
+      col = mix(col0, max(col, 0.), fade*max(mist, smoothstep(.012, .06, H)));
+      a0 = max(a0, fade*max(max(inside, mist*.8), max(body*.75, max(dark.g, film.g))));
     }
   }
   // the lips part
@@ -493,7 +504,7 @@ void main(){
       div: prog("gl_FragColor=vec4(.5*(a(X).x-a(-X).x+a(Y).y-a(-Y).y));"),
       pres: prog("gl_FragColor=vec4((a(X).r+a(-X).r+a(Y).r+a(-Y).r-b(vec2(0.)).r)*.25);"),
       proj: prog("gl_FragColor=vec4(a(vec2(0.)).xy-.5*vec2(b(X).r-b(-X).r,b(Y).r-b(-Y).r),0.,0.);"),
-      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;float n=(texture2D(A,c+X*t).r+texture2D(A,c-X*t).r+texture2D(A,c+Y*t).r+texture2D(A,c-Y*t).r)*.25;float D=DT*Q.x*smoothstep(0.,.1,(Q.z-s.x)*Q.w+.035*sin(s.y*11.)),dry=1.-smoothstep(.98,1.03,o.b);o.r=mix(o.r,n,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));float w=Q.y*smoothstep(.15,.6,o.a);o.r+=w*max(0.,.62-o.r)*(1.-exp(-DT*3.));o.b=max(o.b,1.75*w);o.a=max(0.,o.a-DT*.1);o.g=clamp(o.g+DT*(o.r>.42?.32:-1.2),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
+      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;vec2 z=(s-P.xy)*vec2(ASP*.7,1.);float D=DT*Q.x*smoothstep(0.,.2,length(z)-Q.z+.05*sin(z.y*9.+2.)+.05*sin(z.x*7.)),dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));float w=Q.y*smoothstep(.15,.6,o.a);o.r+=w*max(0.,.62-o.r)*(1.-exp(-DT*3.));o.b=max(o.b,1.75*w);o.a=max(0.,o.a-DT*.1);o.g=clamp(o.g+DT*(o.r>.42?.32:-.14),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
     };
     if (Object.values(S).some((x) => !x)) return null;
     const buf = (w, h, type) => {
@@ -542,8 +553,8 @@ void main(){
         live = 17;
       },
       // age: how fast it dries, 1 at rest, less while the pointer is still at work; open: all that is fresh deepens and opens
-      // front, way: at rest it closes behind a front that crosses the canvas, going right (1) or left (-1)
-      step(dt, age, open, front, way) {
+      // at, left: at rest it closes from the outside in, toward the point at; left is the radius still open
+      step(dt, age, open, at, left) {
         if (live <= 0) return;
         live -= dt * Math.min(1, age);
         if (flows) {
@@ -552,7 +563,7 @@ void main(){
           for (let i = 0; i < 10; i++) run(S.pres, prs, prs[0], tmp[0]);
           run(S.proj, vel, vel[0], prs[0]);
         } else if ((owed += dt) < 0.25) return;              // coarse numbers: dry in bigger, rarer steps
-        run(S.creep, dye, dye[0], vel[0], flows ? dt : owed, null, [age, open, front, way]); owed = 0;
+        run(S.creep, dye, dye[0], vel[0], flows ? dt : owed, [at[0], at[1], 0, 0], [age, open, left, 0]); owed = 0;
       },
       bind() { done(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, dye[0].t); gl.activeTexture(gl.TEXTURE0); },
     };
@@ -782,11 +793,12 @@ void main(){
       }
       st.busy = Math.max(0, (st.busy || 0) - dt * 0.05);
       if (fluid.live) {
-        // while the pointer moves it all dries very slowly. Once it has rested for a moment it closes little by little,
-        // from the side away from the pointer to the pointer's side
-        const rest = (now - (st.movedAt || 0)) / 1000, moving = rest < 0.7, way = (st.brush ? st.brush[0] : 1) < (st.lo + st.hi) / 2 ? -1 : 1;
-        const gone = (rest - 1.2) / 4, front = moving ? 9 * way : gone < 0 ? -9 * way : (way > 0 ? st.lo : st.hi) + way * gone * (st.hi - st.lo + 0.1);
-        for (let left = dt, i = 0; left > 0.001 && i < 3; left -= sdt, i++) fluid.step(Math.min(sdt, left), moving ? 0.22 + 3.4 * (1 - st.open) : 3.5, moving ? st.open : 0, front, way);
+        // while the pointer moves it all dries very slowly. Once it has rested for a moment the opening shrinks little
+        // by little toward the pointer, the farthest part first, and leaves mist behind
+        const rest = (now - (st.movedAt || 0)) / 1000, moving = rest < 0.7, at = st.brush || [0.5, 0.4];
+        const far = Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06, gone = (rest - 0.7) / 4.2;
+        const open = moving ? -9 : gone < 0 ? 9 : far - gone * (far + 0.16);
+        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? 0.22 + 3.4 * (1 - st.open) : 3.5, moving ? st.open : 0, at, open);
       }
       fluid.bind();
     }
