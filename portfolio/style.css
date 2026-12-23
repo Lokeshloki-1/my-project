@@ -543,12 +543,12 @@ html, body { height: 100%; }
 /* at the end a finger still scrolls up and down; sideways turns the constellation */
 [data-scene="end"] canvas { touch-action: pan-y; }
 
-/* scrolling on past the constellation brings the AI face up big; scrolling back shrinks it */
+/* scrolling on past the constellation brings the AI face a little nearer; scrolling back shrinks it */
 .story__stage #mindCv { opacity: calc(1 - var(--fp, 0) * 0.8); }
 .story__face {
-  --fs: calc(64px + var(--fp, 0) * (min(44vh, 400px) - 64px));
+  --fs: calc(64px + var(--fp, 0) * (min(21vh, 140px) - 64px));
   width: var(--fs); height: var(--fs);
-  box-shadow: 0 0 calc(30px + var(--fp, 0) * 80px) rgba(125,139,255,calc(.18 + var(--fp, 0) * .2));
+  box-shadow: 0 0 calc(30px + var(--fp, 0) * 20px) rgba(125,139,255,calc(.18 + var(--fp, 0) * .2));
 }
 .story__zoom { visibility: visible; }
 [data-scene="end"] .story__zoom { opacity: calc(1 - var(--fp, 0) * 2); }
@@ -574,7 +574,9 @@ html, body { height: 100%; }
   .hero__bottom { min-height: 190px; padding-top: 24px; bottom: 44px; }
   .layer { top: 24px; }
 }
-.story__stage .story__face canvas { position: static; inset: auto; width: 100%; height: auto; cursor: default; touch-action: auto; }
+.story__stage .story__face canvas { position: static; inset: auto; width: 74% !important; height: auto; margin: 7% auto 0;      /* the whole head, its foot fading out */
+  -webkit-mask-image: linear-gradient(#000 84%, transparent 99%); mask-image: linear-gradient(#000 84%, transparent 99%);
+  cursor: default; touch-action: auto; }
 
 /* voice on/off and the voice choice, side by side */
 .voicebar { display: flex; gap: 18px; align-items: center; }

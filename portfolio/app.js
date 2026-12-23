@@ -642,6 +642,8 @@ Assistant:`;
       if (!soundTouched && !state.sound) setSound(true);
     } else if (!state.clone) openClone(true);
     else if (ui !== heroUI) { setConvo(false); ui = heroUI; }
+    // sent by hand while it was still listening: close the mic, so the same words are not sent twice
+    if (dictating || rec) { clearTimeout(quietTimer); heard = words = ""; stopMic(); dictating = false; micOn(false); }
     const answerEl = ui.answer;
     const run = ++state.busy;
     stopVoice();
@@ -788,23 +790,38 @@ Assistant:`;
     setTimeout(() => convo && listen(), 300);
   }
 
+  // what has been heard so far; when it stops changing for a moment you have finished: it is sent, no button needed
+  let words = "";
+  function hearWords(text, pause) {
+    if (!dictating || text === words) return;
+    words = text; ui.input.value = text;
+    clearTimeout(quietTimer);
+    if (text) quietTimer = setTimeout(finishWords, pause);
+  }
+  function finishWords() {
+    if (!dictating) return;
+    caps.dict.stop().catch(() => {});
+    quietTimer = setTimeout(sendWords, 700);     // the mic normally closes at once; if it doesn't say so, send anyway
+  }
+  function sendWords(reason) {
+    if (!dictating) return;
+    clearTimeout(quietTimer);
+    const q = words; words = heard = ""; ui.input.value = "";
+    dictating = false; micOn(false);
+    if (!q && reason === "viewer_stopped") return setConvo(false);
+    gotSpeech(q);
+  }
   function wireDictation(d) {
-    d.onPartial(({ text }) => {
-      ui.input.value = (heard + " " + text).trim();
-      clearTimeout(quietTimer);
-    });
+    d.onPartial(({ text }) => hearWords((heard + " " + text).trim(), 1500));
     d.onFinal(({ text }) => {
+      if (!dictating) return;
       heard = (heard + " " + text).trim();
-      ui.input.value = heard;
-      // you stopped talking for a moment: send it
-      clearTimeout(quietTimer);
-      quietTimer = setTimeout(() => dictating && d.stop().catch(() => {}), 1300);
+      if (heard === words) { clearTimeout(quietTimer); quietTimer = setTimeout(finishWords, 900); }
+      else hearWords(heard, 900);
     });
     d.onState(({ state: st, reason }) => {
-      const was = dictating;
-      dictating = st === "listening";
-      micOn(dictating);
-      if (was && !dictating) { const q = heard; heard = ""; ui.input.value = ""; if (!q && reason === "viewer_stopped") return setConvo(false); gotSpeech(q); }
+      if (st === "listening") { dictating = true; micOn(true); }
+      else setTimeout(() => sendWords(reason), 60);      // a last word may arrive together with the closing
     });
   }
 
@@ -813,7 +830,7 @@ Assistant:`;
     state.busy++; // stop any answer still typing/speaking, so it can't overwrite "Hearing you"
     stopVoice();
     if (caps.dict) {
-      heard = "";
+      heard = words = "";
       caps.dict.start().catch((e) => {
         const code = e && e.code;
         if (code === "not_granted") { caps.dict = null; if (SR) return listen(); micNo = true; setConvo(false); toast("Mic not allowed. Type instead."); }
