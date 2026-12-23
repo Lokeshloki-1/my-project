@@ -39,7 +39,8 @@
   const film = document.createElement("video");
   film.muted = film.playsInline = true; film.preload = "auto"; film.setAttribute("muted", ""); film.setAttribute("playsinline", "");
   for (const [src, type] of [["intro.mp4", 'video/mp4; codecs="avc1.64001f"'], ["intro.webm", 'video/webm; codecs="vp9"']]) { const s = document.createElement("source"); s.src = src; s.type = type; film.append(s); }
-  let started = false; film.addEventListener("playing", () => { started = true; });
+  film.lastChild.addEventListener("error", () => { held = 9; });   // no version of the film loads: use the still at once
+  let held = 0, started = false; film.addEventListener("playing", () => { started = true; });
   const play = film.play(); if (play) play.catch(() => {});
 
   /* ---------- the glass ---------- */
@@ -118,7 +119,7 @@
   const fit = () => { size(); seed = 7; cracks.length = 0; [0, 1, 2].forEach(crack); };
   fit(); addEventListener("resize", () => { if (!shards && !over) fit(); });
   if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").catch(() => {});
-  let t = 0, last = 0, broke = 0, held = 0;
+  let t = 0, last = 0, broke = 0;
   const breakNow = () => { if (!broke) { shatter(); broke = t || 0.001; film.pause(); reveal(); } };
   const skip = (e) => { if (over) return; if (e.type === "keydown") { e.preventDefault(); e.stopImmediatePropagation(); } breakNow(); };
   boot.addEventListener("pointerdown", skip); addEventListener("keydown", skip, true);
