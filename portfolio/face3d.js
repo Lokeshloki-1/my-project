@@ -80,19 +80,24 @@ float skull_at(vec2 b){
   vec2 q = (skAt(b) - .5)/K + .5;
   return texture2D(SK, q).r;
 }
-vec3 silver(vec2 nd, float t, float wob, vec2 p){       // t: 0 at one edge of the metal's run, 1 at the other
+// a thick clear bubble: what is behind shows through, the edges go dark, sharp white reflections split into
+// colours run along it, and a film of rainbow lies on it
+vec3 glass(vec3 behind, vec2 nd, float t, float wob, vec2 p){        // t: 0 at one edge of its run, 1 at the other
   float s = clamp(t*2. - 1., -1., 1.);
-  vec2 ripple = vec2(sin(p.y*23. + T*1.7 + wob*7.), cos(p.x*19. - T*1.4 + wob*6.))*.16;
+  vec2 ripple = vec2(sin(p.y*17. + T*1.5 + wob*6.), cos(p.x*15. - T*1.2 + wob*5.))*.13;
   vec3 n = normalize(vec3(nd*s*.97 + ripple*(1. - s*s), sqrt(max(.06, 1. - s*s*.94))));
   vec3 r = reflect(vec3(0., 0., -1.), n);
-  float up = -r.y + .3*(wob - .5);
-  float room = .16 + .5*smoothstep(-.15, .9, up) + .24*smoothstep(-.35, -.9, up);
-  room += .62*exp(-pow((up - .38)/.13, 2.)) + .3*exp(-pow((r.x + .62)/.1, 2.));   // two bright strips
-  room *= 1. - .82*exp(-pow((up + .06)/.11, 2.));                                   // and the dark line between
-  float spec = pow(max(dot(n, normalize(vec3(-.4, -.62, .68))), 0.), 60.);
-  float rim = pow(1. - n.z, 2.);
-  vec3 tint = .5 + .5*cos(6.2832*(rim*.9 + wob*1.2 + vec3(0., .33, .67)));
-  return vec3(.93, .95, 1.)*room*(1. - .35*rim) + tint*rim*.22 + spec*1.1;
+  float rim = 1. - n.z;
+  vec3 up = vec3(-r.y + .3*(wob - .5)) + vec3(-.045, 0., .045);            // red, green and blue a little apart
+  vec3 strips = .9*exp(-pow((up - .42)/.085, vec3(2.))) + .55*exp(-pow((up + .55)/.1, vec3(2.)))
+              + .45*exp(-pow((vec3(r.x + .66) + vec3(-.04, 0., .04))/.075, vec3(2.)));
+  vec3 film = .5 + .5*cos(6.2832*(t*1.6 + wob*1.7 + nd.x*.3 + nd.y*.2 + vec3(0., .33, .67)));
+  float band = smoothstep(.12, .5, rim) * (.45 + .55*smoothstep(-.5, .8, -nd.y*s + wob - .5));
+  float edge = smoothstep(.8, 1., abs(s));
+  vec3 c = behind * (1. - .82*smoothstep(.1, .7, rim));
+  c += mix(film*film, vec3(.3), .22) * band * .6 * (1. - .7*edge);
+  c += strips + vec3(.8, .84, .92) * pow(max(dot(n, normalize(vec3(-.4, -.62, .68))), 0.), 90.);
+  return c;
 }
 float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .94); }
 
@@ -191,7 +196,7 @@ void main(){
     const float h = .005;
     vec2 hx = vec2(h/ASP, 0.), hy = vec2(0., h);
     vec2 flow = vec2(sin(v.y*19. + T*1.3 + 2.*sin(v.x*7. - T*.6)) + .45*sin(v.y*47. - T*2.1 + v.x*13.),
-                     sin(v.x*15. - T*1.1 + 2.*sin(v.y*9. + T*.5)) + .45*sin(v.x*41. + T*1.7 - v.y*17.)) * vec2(.017/ASP, .017);
+                     sin(v.x*15. - T*1.1 + 2.*sin(v.y*9. + T*.5)) + .45*sin(v.x*41. + T*1.7 - v.y*17.)) * vec2(.011/ASP, .011);
     vec2 fv = v + flow;
     float dl = liquid(fv - hx), dr = liquid(fv + hx), du = liquid(fv - hy), dd = liquid(fv + hy);
     float d = (dl + dr + du + dd) * .25;
@@ -229,9 +234,9 @@ void main(){
       // the lip: a run of poured silver round the opening
       float wob = fbm(p*3.2 + vec2(T*.12, -T*.1));
       vec3 hue = .5 + .5*cos(6.2832*(d*1.9 + wob*1.3 + nd.x*.2 + vec3(0., .33, .67)));
-      vec3 chrome = silver(nd, (d - .13)/.66, wob, p);
+      vec3 chrome = glass(mix(col0, under, inside), nd, (d - .12)/.72, wob, p);
       float steep = smoothstep(.2, .8, gl);
-      float lip = smoothstep(.13, .17, d) * (1. - smoothstep(.75, .8, d)) * steep * (1. - .6*CLOSE);
+      float lip = smoothstep(.12, .16, d) * (1. - smoothstep(.8, .84, d)) * steep * (1. - .6*CLOSE);
       // a net of liquid strings over a fresh opening; they thin out and snap one after another
       float web = 0., webIn = 0., set = texture2D(SOFT, vec2(v.x, 1. - v.y)).g;
       if (inside > .01 && set < .97 && CLOSE < .9){
@@ -257,12 +262,12 @@ void main(){
       col = mix(col, vec3(.27, .28, .37)*(.45 + .9*wob) + hue*.13, CLOSE * smoothstep(.03, .3, d) * (1. - smoothstep(.6, .98, d)) * .7);
       // outside it: a soft mist with a faint rainbow
       float mist = smoothstep(.004, .16, d) * (1. - smoothstep(.2, .42, d)) * smoothstep(.05, .7, gl);
-      col += (hue*mix(.03, .11, smoothstep(.5, 3., gl)) + vec3(.12, .125, .155)) * mist;
+      col += (mix(hue*hue, vec3(.3), .25)*mix(.07, .24, smoothstep(.5, 3., gl)) + vec3(.05, .055, .07)) * mist;
       col += vec3(.75, .78, .85) * exp(-pow((d - .15)/.01, 2.)) * smoothstep(.3, 1.5, gl) * .4 * (1. - CLOSE);   // a thin bright outline
       if (YOUNG > .01){
         // a fresh pour is one solid bead of silver
         float bead = smoothstep(.13, .17, d);
-        vec3 pool = mix(col0*(1. - .5*smoothstep(.02, .13, d)), silver(nd, (d - .13)/.5, wob, p), bead);
+        vec3 pool = mix(col0, glass(col0, nd, (d - .13)/.5, wob, p), bead);
         col = mix(col, pool, YOUNG);
       }
       col = mix(col0, col, fade * smoothstep(.004, .05, d));
