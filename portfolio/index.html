@@ -2,22 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Portfolio</title>
-<meta name="claude:search" content="A cinematic scroll-driven 3D portfolio page. Scrolling moves the camera past giant 3D name letters, through a gate and down a glossy hall of lit arches, while a little copper-coloured classic race car drives ahead. Day turns to sunset and then night. Sections: about, skills, experience, work, contact.">
+<title>Space portfolio</title>
+<meta name="claude:search" content="A scroll-driven 3D portfolio told as a space flight. Scrolling flies a small spacecraft from India's city lights at night past the Moon, Mars, Jupiter, Saturn, Uranus, Neptune and Pluto, then a red star and a spiral galaxy, to a black hole. Each stop holds one section: about, skills, experience, work, contact.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-theme="dark">
-<div id="loader"><div><b id="count">000</b><i></i><small>Loading</small></div></div>
-<canvas id="scene" aria-hidden="true"></canvas>
+<body>
+<canvas id="space" aria-hidden="true"></canvas>
 <header>
-  <a class="pill" href="#home" id="brand"></a>
-  <nav class="pill" aria-label="Sections"></nav>
-  <div class="right"><button class="pill" id="sound" aria-pressed="false">Sound off</button><a class="pill" href="#contact" id="status"></a></div>
+  <a id="brand" href="#home"></a>
+  <nav aria-label="Sections"></nav>
+  <button id="sound" aria-pressed="false">Sound off</button>
 </header>
-<div id="rail" aria-hidden="true"><i></i><span></span></div>
 <main id="main"></main>
-<div id="bubble" hidden>You made it to the end!<br>Come and say hello.</div>
+<div id="log" aria-hidden="true"><b></b><span></span><i></i></div>
+<div id="wait"><p>Ready for launch</p><i></i></div>
 <script type="module" src="main.js"></script>
 </body>
 </html>
