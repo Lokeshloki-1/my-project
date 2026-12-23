@@ -456,7 +456,7 @@ void main(){
     G.drawImage(lo, 0, 0, big2.width, big2.height);
     // code between the traces, wherever the board is empty
     G.font = "bold 19px monospace"; G.textAlign = "center"; G.textBaseline = "middle";
-    const glyphs = "LOKESH<>{}[]=+*/#%&;:0123456789ABCDEF";
+    const glyphs = "MUKESH<>{}[]=+*/#%&;:0123456789ABCDEF";
     for (let y = 4; y < LH - 4; y += 8) for (let x = 4; x < LW - 4; x += 8) {
       if (Math.hypot((x - cx) / 60, (y - top - 78 * s) / 80) < .9 || rnd() < .1) continue;
       let busy = 0;

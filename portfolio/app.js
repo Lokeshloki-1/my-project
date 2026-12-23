@@ -340,7 +340,7 @@
     soundTouched = true;
     if (!state.sound) setSound(true);
     stopVoice();
-    speak("Hi, this is Lokesh's AI clone. Is this voice good?");
+    speak("Hi, this is Mukesh's AI clone. Is this voice good?");
   });
   soundBtn.addEventListener("click", () => {
     soundTouched = true;

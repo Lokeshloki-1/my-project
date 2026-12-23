@@ -4,7 +4,7 @@
    from here. The AI only says about you what is written here.
 ------------------------------------------------------------------- */
 window.PROFILE = {
-  name: "Lokesh",
+  name: "Mukesh",
   role: "Full-Stack Developer",
   location: "Tamil Nadu, India",
   bio: "Full-stack developer who builds clean, fast web apps, from the database to the last pixel on screen.",
@@ -64,7 +64,7 @@ window.INTRO = "Hi, this is {name}'s AI clone. I'm a full-stack developer from T
    `keys` are words to match. */
 window.KB = [
   { keys: ["short version", "who are you", "who is", "about you", "introduce", "yourself", "tell me about"],
-    answer: "Short version: I'm Lokesh, a full-stack developer from Tamil Nadu. I build web apps end to end, from the database to the interface, mostly with React, Node.js and Python." },
+    answer: "Short version: I'm Mukesh, a full-stack developer from Tamil Nadu. I build web apps end to end, from the database to the interface, mostly with React, Node.js and Python." },
   { keys: ["work", "projects", "portfolio", "show me", "built"],
     answer: "My projects aren't shared on this page yet. Email me and I'll happily walk you through what I've built." },
   { keys: ["how he works", "how do you work", "process", "approach", "workflow"],
@@ -86,9 +86,9 @@ window.KB = [
   { keys: ["where", "location", "live", "from", "india", "tamil"],
     answer: "I'm based in Tamil Nadu, India, and happy to work remotely with teams anywhere." },
   { keys: ["hi", "hello", "hey", "vanakkam", "yo"],
-    answer: "Hi there! I'm Lokesh's AI clone. Ask me anything you like." },
+    answer: "Hi there! I'm Mukesh's AI clone. Ask me anything you like." },
   { keys: ["thank", "nice", "cool", "awesome", "super"],
-    answer: "Thank you! If you liked that, the real Lokesh is one email away." },
+    answer: "Thank you! If you liked that, the real Mukesh is one email away." },
 ];
 
 window.FALLBACK = "I can't answer that one right now. Try asking about my skills, how I work, or whether I'm available. Or just email the real me.";
