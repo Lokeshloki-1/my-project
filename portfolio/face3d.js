@@ -788,10 +788,10 @@ void main(){
     const hr = hero.getBoundingClientRect();
     act.user = performance.now();
     const mv = st.moved;
-    // just passing over does nothing: the circle comes only while the button (or finger) is held down and moved
-    if (st.drag && (e.buttons & 1) && (!mv || Math.hypot(e.clientX - mv[0], e.clientY - mv[1]) > 4)) {
+    // moving the mouse is enough; a finger has to be dragged on the face
+    if ((e.pointerType === "mouse" || (st.drag && (e.buttons & 1))) && (!mv || Math.hypot(e.clientX - mv[0], e.clientY - mv[1]) > 4)) {
       // the further it has been dragged, the bigger the circle
-      if (st.moved) st.grow = Math.min(1, (st.grow || 0) + Math.hypot(e.clientX - st.moved[0], e.clientY - st.moved[1]) / (hr.height * 2.6));
+      if (st.moved) st.grow = Math.min(1, (st.grow || 0) + Math.hypot(e.clientX - st.moved[0], e.clientY - st.moved[1]) / (hr.height * 1.7));
       st.moved = [e.clientX, e.clientY]; st.moveAt = act.user;
       st.ptr = [(e.clientX - hr.left) / hr.width, (e.clientY - hr.top) / hr.height];
     }
@@ -1024,7 +1024,7 @@ void main(){
     // small at first, then growing until the whole skull fits inside it
     st.size = st.lens ? (st.size || 0) + ((st.grow || 0) - (st.size || 0)) * Math.min(1, dt * 6) : 0;
     const big = st.size * st.size * (3 - 2 * st.size);
-    const lr = st.lens ? (fr.h / hero.clientHeight) * (0.09 + 0.49 * big) * st.lens : 0, at = st.at || [0.5, 0.5];
+    const lr = st.lens ? (fr.h / hero.clientHeight) * (0.13 + 0.45 * big) * st.lens : 0, at = st.at || [0.5, 0.5];
     // as in the recording: it turns into a wide oval, and only the last part of the growth draws it over the face
     const ramp = (lo, hi) => { const k = Math.max(0, Math.min(1, (st.size - lo) / (hi - lo))); return k * k * (3 - 2 * k); };
     const wider = 1 + 0.5 * ramp(0.45, 1), home = ramp(0.62, 1);
@@ -1032,7 +1032,7 @@ void main(){
     gl.uniform3f(U.LENS, cx, cy, lr);
     gl.uniform1f(U.STAGE, st.size);
     gl.uniform1f(U.WIDE, wider);
-    gl.uniform1f(U.YOUNG, 1 - ramp(0.07, 0.26));
+    gl.uniform1f(U.YOUNG, 1 - ramp(0.02, 0.12));
     gl.uniform3f(U.SHUT, cx, lr * wider / (W / H), at[0] < 0.5 ? -1 : 1);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
     const sway = calmMotion ? 0 : 0.12 * Math.sin(t * 0.6);     // it never holds quite still
