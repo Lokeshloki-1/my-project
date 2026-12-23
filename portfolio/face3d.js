@@ -128,7 +128,7 @@ vec4 dropEdge(vec3 c, vec2 at){                 // returns the colour over c, an
   float an = atan(o.y, o.x + 1e-5), dist = length(o);
   vec2 ring = vec2(cos(an), sin(an));
   float r = LENS.z*(.93 + .1*(vnoise(ring*1.7 + T*.35) - .5) + .02*sin(an*3. + T*2.));
-  float w = (.011 + .085*LENS.z) * (.55 + 1.1*vnoise(ring*2.3 + vec2(5., T*.4)));
+  float w = (.006 + .085*LENS.z) * (.55 + 1.1*vnoise(ring*2.3 + vec2(5., T*.4)));
   float u = (dist - r)/w;
   float thick = smoothstep(.42, .66, vnoise(ring*1.9 + vec2(T*.3, 9.)) + .2*max(0., -ring.y));   // where the white metal gathers
   // soft coloured halo outside
@@ -141,7 +141,7 @@ vec4 dropEdge(vec3 c, vec2 at){                 // returns the colour over c, an
   sp = mix(sp, vec3(dot(sp, vec3(.34))), .3) * (.8 + .2*sin(u*21. + an*5.));         // fine streaks, as on oil
   c = mix(c, sp*.85, band*(.12 + .75*arc));
   // thick glossy white, rounded, with a dark streak in it
-  float mu = (u + .5 + .35*sin(an*4. + T*1.3))/(.28 + .55*thick);
+  float mu = (u + .5 + .35*sin(an*4. + T*1.3))/((.28 + .55*thick) * mix(.4, 1., smoothstep(.15, .7, STAGE)));
   float metal = (1. - smoothstep(.7, 1., abs(mu))) * smoothstep(.05, .45, thick) * smoothstep(.06, .3, STAGE);      // none on a new, empty drop
   float gloss = .97 - .28*mu*mu - .75*exp(-pow((mu - .25 - .2*sin(an*7. - T))/.14, 2.));
   c = mix(c, vec3(.9, .94, 1.)*gloss, metal);
