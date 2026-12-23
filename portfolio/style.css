@@ -1,0 +1,35 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font:16px/1.55 system-ui,sans-serif;color:#fff;background:#14213d}
+#scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+header{position:fixed;z-index:2;inset:14px 14px auto;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.pill{background:#0b1026b3;backdrop-filter:blur(10px);border-radius:99px;padding:6px;color:#fff;text-decoration:none}
+#brand{padding:10px 18px;font-weight:700}
+nav{display:flex;overflow-x:auto;max-width:100%}
+nav a{color:#cfd6ee;text-decoration:none;padding:5px 13px;border-radius:99px;font-size:14px}
+nav a.on{background:#fff;color:#0b1026}
+section{min-height:170vh;padding:0 6vw}
+.card{position:sticky;top:16vh;max-width:520px;background:#0b10268c;backdrop-filter:blur(12px);border:1px solid #ffffff22;border-radius:22px;padding:28px}
+section:nth-child(even) .card{margin-left:auto}
+#home .card{background:none;border:0;backdrop-filter:none;padding:0;text-shadow:0 2px 18px #0009}
+h1,h2{line-height:1.08;letter-spacing:-.02em;margin-bottom:14px}
+h1{font-size:clamp(34px,6vw,68px)}
+h2{font-size:clamp(28px,4vw,44px)}
+h1 span,h2 span{opacity:.6;display:block}
+.stats{display:flex;gap:28px;margin-top:20px}
+.stats b{display:block;font-size:28px}
+small{opacity:.7}
+h3{margin:16px 0 6px;font-size:15px}
+.tags{display:flex;gap:8px;flex-wrap:wrap}
+.tags em{font-style:normal;border:1px solid #ffffff44;border-radius:99px;padding:3px 12px;font-size:13px}
+article{border-top:1px solid #ffffff2b;padding:14px 0}
+#contact{min-height:120vh;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:8vh}
+#contact .card{position:static;margin:0 auto;text-align:center}
+.mail{display:block;font-size:clamp(20px,4vw,34px);color:#ffc98b;margin:18px 0}
+button,.btn{font:inherit;cursor:pointer;background:#fff;color:#0b1026;border:0;border-radius:99px;padding:8px 18px;margin:4px;text-decoration:none;display:inline-block}
+#loader{position:fixed;inset:0;z-index:5;background:#f1ece3;color:#14213d;display:grid;place-content:center;text-align:center;transition:transform .8s ease}
+#loader b{font-size:96px}
+#loader i{height:2px;background:#14213d;width:var(--p,0%)}
+#loader.done{transform:translateY(-100%);visibility:hidden;transition:transform .8s ease,visibility 0s .8s}
+@media(max-width:640px){.card{top:22vh;padding:20px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#loader{transition:none}}
