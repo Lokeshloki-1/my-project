@@ -75,11 +75,9 @@ float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 3; i++){ s += a*vno
 // the skull sits a little higher and smaller than the face, so its teeth clear the buttons
 vec2 skAt(vec2 b){ return (b - vec2(.5, .02))*1.15 + vec2(.5, .02); }
 // mostly the softened field, so the liquid always has a broad, rounded lip, plus the fine swirls
-// the skull picture, with its chains running (columns at 58, 154, 250 units either side of the middle)
+// the skull picture
 float skull_at(vec2 b){
   vec2 q = (skAt(b) - .5)/K + .5;
-  float x = (q.x - .5)*900.*AR, d = abs(x)/1.049, n = floor((d - 58.)/96. + .5);
-  if (n >= 0. && abs(d - 58. - 96.*n) < 5.4) q.y = fract(q.y + T*.09*sign(x)*(mod(n, 2.) < .5 ? 1. : -1.));
   return texture2D(SK, q).r;
 }
 float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .94); }
@@ -194,32 +192,26 @@ void main(){
       vec2 bend = nd * min(gl*.02, .1) * (1. - .75*smoothstep(.7, .95, d));   // calm where it is fully open
       vec2 toImg = vec2(1.) / (FR.zw * vec2(ASP, 1.));       // canvas heights -> image coords
       vec3 under = vec3(0.);
+      vec2 still = (v - FR.xy)/FR.zw;
       for (int c = 0; c < 6; c++){                           // six steps through the spectrum, so colours fringe softly
         float k = float(c)/5.;
         vec2 b = base - bend * (.72 + .56*k) * toImg;
         float fc = tone(texture2D(TEX, b).rgb) * step(0., b.x) * step(b.x, 1.) * step(0., b.y) * step(b.y, 1.);
-        float sc = skull_at(b);
+        float sc = skull_at(still);
         vec3 w = max(vec3(0.), 1. - abs(vec3(k) - vec3(.1, .5, .9))*2.2);
         under += w * mix(fc, sc, inside);
       }
       under /= vec3(1.9, 2.24, 1.9);
       // signals run along the circuit's traces, chips flicker
-      vec2 skuv = (skAt(base) - .5)/K + .5;
-      float skull = 1. - smoothstep(.36, .44, length((skAt(base) - vec2(.5, .47)) * vec2(1.05, .78)));
-      float run = pow(.5 + .5*sin(dot(skuv, vec2(61., 37.))*3. - T*5.), 30.)
-                + pow(.5 + .5*sin(dot(skuv, vec2(-29., 53.))*3. - T*3.7 + 1.7), 30.);
-      float blink = step(.94, hash(floor(skuv*vec2(90., 45.)) + floor(T*4.)))*.6;
+      vec2 skuv = (skAt(still) - .5)/K + .5;
+      float skull = 1. - smoothstep(.36, .44, length((skAt(still) - vec2(.5, .47)) * vec2(1.05, .78)));
       vec2 lo = vec2((skuv.x - .5)*900.*AR, skuv.y*450.);       // the eyes glow
-      under += vec3(.2, .8, 1.) * exp(-pow(length(vec2(abs(lo.x) - 18.9, lo.y - 228.7))/6.5, 2.)) * inside * (.8 + .2*sin(T*3.));
-      under += vec3(.55, .75, 1.) * smoothstep(.25, .55, under.g) * (run*1.1 + blink) * inside * (1. - .96*skull);
+      under += vec3(.2, .8, 1.) * exp(-pow(length(vec2(abs(lo.x) - 18.9, lo.y - 228.7))/6.5, 2.)) * inside;
       // wherever the board is dark it is a night sky: deep blue, with stars that twinkle
       vec2 sq = v*vec2(ASP, 1.)*70., cell = floor(sq);
-      float star = step(.93, hash(cell)) * smoothstep(.32, .02, length(fract(sq) - .5)) * (.55 + .45*sin(T*3. + hash(cell + 7.)*40.));
-      vec3 sky = mix(vec3(.012, .016, .026), vec3(.004, .005, .009), v.y) + vec3(.012, .016, .026)*smoothstep(.35, .8, fbm(p*2.2 + T*.03)) + vec3(.85, .93, 1.)*star;
+      float star = step(.93, hash(cell)) * smoothstep(.32, .02, length(fract(sq) - .5)) * (.55 + .45*sin(hash(cell + 7.)*40.));
+      vec3 sky = mix(vec3(.012, .016, .026), vec3(.004, .005, .009), v.y) + vec3(.012, .016, .026)*smoothstep(.35, .8, fbm(v*vec2(ASP, 1.)*2.2)) + vec3(.85, .93, 1.)*star;
       under += sky * (1. - smoothstep(.03, .22, under.g)) * inside * (1. - skull);
-      // light sliding over the skull's metal
-      float shine = sin((skuv.x*1.3 + skuv.y*.5)*22. - ROT.x*2.4 - T*.55);
-      under *= 1. + skull * inside * (.38*pow(.5 + .5*shine, 5.) - .13 - ROT.x*el.x*.4);
       // the lip: bands of black and white that follow the liquid's own contours, colours split apart.
       // its lower side catches the light; the upper side is dark, with a blurry rainbow
       float lit = smoothstep(-.8, .2, -nd.y + .35*sin(nd.x*3. + T*.3));
@@ -251,6 +243,7 @@ void main(){
         web = (1. - smoothstep(wd*.75, wd + .02, gap)) * step(.01, wd) * inside * (1. - CLOSE);
         webIn = 1. - smoothstep(wd*.2, wd*.8, gap);
       }
+      web *= 1. - smoothstep(.02, .3, inside);                 // no threads across the skull
       col = mix(under, chrome + under*.12, lip);
       col = mix(col, mix(vec3(.02), vec3(.97, .98, 1.)*(.72 + .5*wob), webIn), web*.95);
       // where the pointer has left, the edge turns to pale smoke, a little violet and green
@@ -833,8 +826,11 @@ void main(){
       const step = (lo, hi) => { const k = Math.max(0, Math.min(1, (energy - lo) / (hi - lo))); return k * k * (3 - 2 * k); };
       const skullK = step(0.3, 0.55), wide = step(0.62, 0.92), room = panelY / hh;
       const to4 = (s, t, k) => s.map((v, i) => v + (t[i] - v) * k);
-      const oval = to4(to4([px, py, ball * 0.95, ball], [fx, fy, tall * 1.22, tall * 1.36], skullK), [0.5, room * 0.5, a * 0.6, room * 0.66], wide);
-      if (skullK > 0 && !idle && fluid.live) fluid.pour(oval[0], oval[1], oval[3] * 0.5, 0.35 * skullK, 1.05, Math.max(oval[2], oval[3]) * 1.25);
+      // only the pointer's side of the face opens: the opening stops at the middle of it
+      st.side = (st.side || 0) + ((px < fx ? -1 : 1) - (st.side || 0)) * Math.min(1, dt * 9);
+      const half = tall * 0.74, part = a * 0.27;
+      const oval = to4(to4([px, py, ball * 0.95, ball], [fx + st.side * half * 0.93 / a, fy, half, tall * 1.34], skullK), [fx + st.side * part * 0.95 / a, room * 0.5, part, room * 0.66], wide);
+      if (skullK > 0 && !idle && fluid.live) fluid.pour(oval[0], oval[1], Math.min(oval[2], oval[3]) * 0.6, 0.35 * skullK, 1.05, Math.max(oval[2], oval[3]) * 1.25);
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
