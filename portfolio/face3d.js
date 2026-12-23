@@ -685,11 +685,18 @@ void main(){
     // unless it is open already: then any movement keeps it open
     const p = [e.clientX, e.clientY], d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const tm = performance.now();
+    // going round without turning back counts too, once it has come far enough at that pace
+    if (st.lastP && tm - st.lastP[2] < 200) {
+      const s = d(p, st.lastP);
+      if (s / Math.max(8, tm - st.lastP[2]) * 1000 > Math.min(330, hr.width * 0.35)) st.trip = (st.trip || 0) + s;
+      if (st.trip > Math.min(650, hr.width * 0.65) && !(st.moves >= 1)) st.moves = 1;
+    }
+    st.lastP = [p[0], p[1], tm];
     if (!st.from) { st.from = st.far = p; st.fromT = st.farT = tm; }
     const long = d(st.far, st.from);
     if (d(p, st.from) >= long) { if (d(p, st.from) > long) st.farT = tm; st.far = p; }
-    else if (long > 90 && d(p, st.far) > 20) {
-      const quick = long / Math.max(1, st.farT - st.fromT) * 1000 > Math.min(700, hr.width * 0.7);      // px a second
+    else if (long > 60 && d(p, st.far) > 12) {
+      const quick = long / Math.max(1, st.farT - st.fromT) * 1000 > Math.min(330, hr.width * 0.35);      // px a second
       st.moves = quick ? (st.moves || 0) + 1 : st.moves >= 1 ? st.moves : Math.max(0, (st.moves || 0) - 1);
       st.from = st.far; st.fromT = st.farT; st.far = p; st.farT = tm;
     }
@@ -769,11 +776,11 @@ void main(){
       if (st.nq > 120 && st.slow > 21 && (st.q || 1) > 0.6) { st.q = (st.q || 1) * 0.84; st.nq = 0; size(m, true); }
     } else st.prev = now;
     // the brush: it runs after the pointer, a moment late, as if the liquid were heavy, and paints where it goes
-    if (m !== "big" || now - (st.openAt || 0) < 2500) { st.ptr = st.brush = null; }
+    if (m !== "big" || now - (st.openAt || 0) < 1500) { st.ptr = st.brush = null; }
     if (fluid && m === "big") {
       const a = W / H, room = panelY / hero.clientHeight, sdt = Math.min(dt, 1 / 30);
       // slow or few strokes only leave liquid; after a quick one it may get deep enough to open
-      if (now - (st.movedAt || 0) > 4000) { st.moves = 0; st.from = null; }
+      if (now - (st.movedAt || 0) > 4000) { st.moves = 0; st.trip = 0; st.from = null; }
       if (now - (st.movedAt || 0) > 700) st.wide = Math.max(0, (st.wide || 0) - dt / 3);
       st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 1 ? dt / 0.25 : -1)));      // it has turned back once: this is the second stroke
       if (st.open >= 1) st.wasOpen = true; else if (!fluid.live) st.wasOpen = false;
@@ -785,11 +792,11 @@ void main(){
           st.movedAt = now;
         }
         const open = st.open;
-        if (open >= 1) st.wide = Math.min(1, (st.wide || 0) + len / 5);      // about five canvas heights of rubbing to full width
-        const r = 0.066 + 0.014 * st.open + 0.06 * (st.wide || 0);
+        if (open >= 1) st.wide = Math.min(1, (st.wide || 0) + len / 2.6);      // two or three canvas heights of rubbing to full width
+        const r = 0.066 + 0.022 * st.open + 0.06 * (st.wide || 0);
         if (len > 0.0006 && b[1] < room + 0.02) {
           const v = Math.min(1, 0.16 * len / Math.max(dt, 0.008)) / len * 0.35;
-          fluid.paint(o, b, r, (0.27 + 0.03 * open) * (1 - Math.exp(-len / (r * 1.1))), 0.3 + 0.5 * open, dx * v, dy * v);
+          fluid.paint(o, b, r, (0.27 + 0.13 * open) * (1 - Math.exp(-len / (r * 1.1))), 0.3 + 0.5 * open, dx * v, dy * v);
         }
         if (len > 0.0006 || !st.brush) st.brush = b;
       }
