@@ -1,23 +1,23 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Portfolio</title>
-<meta name="claude:search" content="A scroll-driven 3D portfolio page template. Scrolling flies through hexagon gates over the sea, with a robot drone, a walking cat, birds and dolphins, past about, skills, work and contact sections.">
+<meta name="claude:search" content="A cinematic scroll-driven 3D portfolio page. Scrolling moves the camera past giant 3D name letters, through a gate and down a glossy hall of lit arches, while a small elephant runs ahead. Day turns to sunset and then night. Sections: about, skills, experience, work, contact.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<div id="loader"><b id="count">000</b><i></i></div>
-<canvas id="scene"></canvas>
+<body data-theme="dark">
+<div id="loader"><div><b id="count">000</b><i></i><small>Loading</small></div></div>
+<canvas id="scene" aria-hidden="true"></canvas>
 <header>
   <a class="pill" href="#home" id="brand"></a>
-  <nav class="pill">
-    <a href="#home">Home</a><a href="#about">About</a><a href="#skills">Skills</a><a href="#work">Work</a><a href="#contact">Contact</a>
-  </nav>
+  <nav class="pill" aria-label="Sections"></nav>
+  <div class="right"><button class="pill" id="sound" aria-pressed="false">Sound off</button><a class="pill" href="#contact" id="status"></a></div>
 </header>
+<div id="rail" aria-hidden="true"><i></i><span></span></div>
 <main id="main"></main>
-<div id="bubble" hidden>You made it to the end! 🎉<br>Say hello, I reply to every message.</div>
+<div id="bubble" hidden>You made it to the end!<br>Come and say hello.</div>
 <script type="module" src="main.js"></script>
 </body>
 </html>
