@@ -215,7 +215,7 @@ void main(){
       // wherever the board is dark it is a night sky: deep blue, with stars that twinkle
       vec2 sq = v*vec2(ASP, 1.)*70., cell = floor(sq);
       float star = step(.93, hash(cell)) * smoothstep(.32, .02, length(fract(sq) - .5)) * (.55 + .45*sin(T*3. + hash(cell + 7.)*40.));
-      vec3 sky = mix(vec3(.025, .08, .2), vec3(.008, .022, .07), v.y) + vec3(.025, .08, .15)*smoothstep(.35, .8, fbm(p*2.2 + T*.03)) + vec3(.85, .93, 1.)*star;
+      vec3 sky = mix(vec3(.012, .016, .026), vec3(.004, .005, .009), v.y) + vec3(.012, .016, .026)*smoothstep(.35, .8, fbm(p*2.2 + T*.03)) + vec3(.85, .93, 1.)*star;
       under += sky * (1. - smoothstep(.03, .22, under.g)) * inside * (1. - skull);
       // light sliding over the skull's metal
       float shine = sin((skuv.x*1.3 + skuv.y*.5)*22. - ROT.x*2.4 - T*.55);
@@ -227,7 +227,7 @@ void main(){
       vec3 ph = vec3(d) + vec3(-.016, 0., .016)*(1.8 - lit);
       vec3 dark = pow(.5 + .5*cos(6.2832*(ph*1.5 + wob*3. + nd.x*.25)), vec3(1.6)) * .34;
       vec3 dw = ph + (wob - .5)*.14;
-      vec3 core = smoothstep(vec3(.44), vec3(.50), dw) * (1. - smoothstep(vec3(.62), vec3(.69), dw));
+      vec3 core = smoothstep(vec3(.47), vec3(.52), dw) * (1. - smoothstep(vec3(.58), vec3(.63), dw));
       vec3 fine = pow(.5 + .5*cos(6.2832*(ph*6. + wob*1.5)), vec3(2.2)) * (1. - smoothstep(vec3(.36), vec3(.42), dw)*(1. - smoothstep(vec3(.70), vec3(.76), dw)));
       vec3 chrome = mix(dark, core*(.62 + .8*wob) + fine*.62, lit);
       vec3 hue = .5 + .5*cos(6.2832*(d*1.9 + wob*1.3 + nd.x*.2 + vec3(0., .33, .67)));
@@ -827,13 +827,14 @@ void main(){
         if (to[2]) st.on = Math.min(1, st.on + dt * 1.6);
       }
       const px = st.px == null ? fx : st.px, py = st.py == null ? fy : st.py, on = st.on * st.on * (3 - 2 * st.on), mix = (p, q) => p + (q - p) * on;
-      const ball = tall * (0.34 + 0.44 * Math.max(0, Math.min(1, (energy - 0.1) / 0.25)));   // it grows as a circle
-      // a little movement is enough: the opening takes the whole skull, over the face, and never more than that
-      const full = energy >= 0.12 && !idle;
-      if (full) energy = Math.max(energy, Math.min(0.5, energy + dt * 1.2));
-      const whole = Math.max(0, Math.min(1, (energy - 0.12) / 0.2));
-      const oval = [px + (fx - px) * whole, py + (fy - py) * whole, ball * 0.95 + (tall * 1.22 - ball * 0.95) * whole, ball + (tall * 1.36 - ball) * whole];
-      if (full && fluid.live) fluid.pour(fx, fy, tall * 0.6, 0.35, 1.05, tall * 1.7);
+      const ball = tall * (0.34 + 0.44 * Math.max(0, Math.min(1, (energy - 0.1) / 0.2)));   // it grows as a circle
+      // it grows with how much the pointer has moved: a small bubble on the pointer, then the whole skull,
+      // then the whole panel, board and all
+      const step = (lo, hi) => { const k = Math.max(0, Math.min(1, (energy - lo) / (hi - lo))); return k * k * (3 - 2 * k); };
+      const skullK = step(0.3, 0.55), wide = step(0.62, 0.92), room = panelY / hh;
+      const to4 = (s, t, k) => s.map((v, i) => v + (t[i] - v) * k);
+      const oval = to4(to4([px, py, ball * 0.95, ball], [fx, fy, tall * 1.22, tall * 1.36], skullK), [0.5, room * 0.5, a * 0.6, room * 0.66], wide);
+      if (skullK > 0 && !idle && fluid.live) fluid.pour(oval[0], oval[1], oval[3] * 0.5, 0.35 * skullK, 1.05, Math.max(oval[2], oval[3]) * 1.25);
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
@@ -842,7 +843,7 @@ void main(){
         if (len < 0.0005) return;
         // movement over the face or beside it (never over the text panel) opens it
         // (about half a canvas height of movement, a stroke or two across the face, before the skull starts to open)
-        if (!q[4]) { stir(len * (energy < 0.12 ? 0.5 : 0.3)); st.mine = (st.mine || 0) + len * 0.05; }
+        if (!q[4]) { stir(len * (energy < 0.12 ? 0.16 : 0.14)); st.mine = (st.mine || 0) + len * 0.05; }
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
         const calm = 1 - open * (0.45 + 0.35 * (1 - on));      // an open bubble keeps its shape: the pointer stirs it less
