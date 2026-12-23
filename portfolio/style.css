@@ -214,6 +214,7 @@ body.ready .statement .w { opacity: 1; transform: none; filter: none; }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
 .status[data-s="thinking"] i { animation: pulse 0.6s infinite; background: #ffd27d; }
 .status[data-s="speaking"] i { background: #7dffb0; box-shadow: 0 0 12px #7dffb0; animation: pulse 0.9s infinite; }
+.status[data-s="speak"] i { background: #7d8bff; box-shadow: 0 0 12px #7d8bff; }
 .status[data-s="hearing"] i { background: #ff7d8b; box-shadow: 0 0 12px #ff7d8b; animation: pulse 0.5s infinite; }
 .q { font-family: var(--mono); font-size: 13px; color: var(--muted); margin: 14px 0 4px; min-height: 18px; }
 .answer {

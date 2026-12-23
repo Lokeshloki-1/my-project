@@ -348,7 +348,9 @@
   function gemLine(text, name) {
     const url = `/api/voice?voice=${name}&text=${encodeURIComponent(text)}`;
     if (!gemLines.has(url)) {
-      const p = fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => actx.decodeAudioData(b));
+      // Tamil letters grow ninefold in a link, so long lines are posted instead
+      const get = url.length < 1800 ? fetch(url) : fetch("/api/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, voice: name }) });
+      const p = get.then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "failed"); return r.arrayBuffer(); }).then((b) => actx.decodeAudioData(b));
       p.catch(() => gemLines.delete(url));
       gemLines.set(url, p);
       if (gemLines.size > 12) gemLines.delete(gemLines.keys().next().value);
@@ -365,7 +367,7 @@
       if (actx.state !== "running") return 0;
       const cut = text.slice(0, 1700).match(/^[\s\S]{40,}?[.!?](?=\s)/);
       const parts = cut ? [cut[0], text.slice(cut[0].length)] : [text];
-      const lines = parts.map((p) => gemLine(p.trim().slice(0, 900), name));
+      const lines = parts.map((p) => gemLine(p.trim().slice(0, 1700), name));
       lines.forEach((l) => l.catch(() => {}));
       for (let i = 0; i < parts.length; i++) {
         const buf = await lines[i];
@@ -388,7 +390,10 @@
         if (my !== speechSeq) return text.length;
         said += parts[i].length;
       }
-    } catch (_) {}
+    } catch (e) {
+      const why = { busy: "Gemini's voice has reached its limit for now", key: "Gemini did not accept the key", offline: "Gemini can't be reached" }[e.message] || "Gemini's voice did not work";
+      if (my === speechSeq) toast(why + ". Using this device's voice.");
+    }
     return said;
   }
 
@@ -447,6 +452,8 @@
     if (!("speechSynthesis" in window)) return Promise.resolve(false);
     speechSynthesis.cancel();
     if (!voice) pickVoice();
+    const tamil = /[\u0B80-\u0BFF]/.test(text);                             // an English voice cannot read Tamil
+    const tVoice = tamil && speechSynthesis.getVoices().find((v) => /^ta\b/i.test(v.lang));
     const parts = text.split(/(?<=[.!?])\s+/).filter(Boolean); // sentence ends only, so "Node.js" stays whole
     let offset = 0;
     const offsets = parts.map((part) => { const o = text.indexOf(part, offset); offset = o + part.length; return o; });
@@ -464,9 +471,9 @@
           vs.pulse = performance.now(); vs.chars = offsets[i] + e.charIndex;
           voiceOn(true);
         };
-        u.lang = voice ? voice.lang : "en-US";
+        u.lang = tamil ? "ta-IN" : voice ? voice.lang : "en-US";
         [u.pitch, u.rate] = DEEP[VOICES[voiceIx]] || DEEP.deep; u.volume = 1; // deep and calm, a big man's voice
-        if (voice) u.voice = voice;
+        if (tamil) { if (tVoice) u.voice = tVoice; } else if (voice) u.voice = voice;
         u.onstart = () => { started = true; vs.chars = Math.max(vs.chars, offsets[i]); voiceOn(true); };
         u.onend = () => { started = true; voiceOn(false); if (--left === 0) finish(); };
         u.onerror = finish;
@@ -547,7 +554,7 @@
 
   function setStatus(s) {
     statusEl.dataset.s = s;
-    const words = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", hearing: "Hearing you", tap: "Tap here and speak" };
+    const words = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", hearing: "Hearing you", speak: "Speak now", tap: "Tap here and speak" };
     statusText.textContent = `${P.name}'s clone / ${words[s]}`;
   }
   setStatus("listening");
@@ -683,9 +690,10 @@
 
   // Real AI answers (Claude, or Gemini on your own site), grounded in data.js so it only says true things.
   const history = [];
-  async function ask(q, where) {
+  // audio: a recording of the visitor, for Gemini to listen to (then q comes back from it)
+  async function ask(q, where, audio) {
     q = q.trim();
-    if (!q) return;
+    if (!q && !audio) return;
     if (where === "story") {
       if (ui !== storyUI) { setConvo(false); ui = storyUI; }
       if (!soundTouched && !state.sound) setSound(true);
@@ -697,12 +705,12 @@
     const run = ++state.busy;
     stopVoice();
     state.talking = 0;
-    ui.echo.textContent = "> " + q;
+    ui.echo.textContent = q ? "> " + q : "";
     ui.input.value = "";
     setStatus("thinking");
     answerEl.classList.remove("long");
     answerEl.innerHTML = '<span class="caret"></span>';
-    const hit = match(q);
+    let hit = match(q);
 
     let text = "", streamed = false;
     if (caps.ai) {
@@ -730,8 +738,15 @@
       state.talking = 0;
     } else if (caps.gem) {
       try {
-        const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, history }) });
-        if (r.ok) text = ((await r.json()).text || "").trim();
+        const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(audio ? { audio, history } : { q, history }) });
+        if (r.ok) {
+          const a = await r.json();
+          text = (a.text || "").trim();
+          if (audio && run === state.busy) {
+            if (!a.heard || !text) { answerEl.textContent = ""; setStatus("listening"); toast("I didn't catch that. Please say it again."); return noSpeech(); }
+            misses = 0; q = a.heard; hit = match(q); ui.echo.textContent = "> " + q;
+          }
+        }
         else if (run === state.busy) {
           const why = (await r.json().catch(() => ({}))).error;
           toast(why === "key" ? "Gemini did not accept the key." : why === "offline" ? "Gemini can't be reached. Check the internet." : "The AI is busy. Using my saved answers for now.");
@@ -741,6 +756,7 @@
       await wait(450 + Math.random() * 450);
     }
     if (run !== state.busy) return;
+    if (!text && audio) { answerEl.textContent = ""; setStatus("listening"); return waitForTap(true); }   // the reason is already on screen
     if (!text) { text = hit ? hit.answer : window.FALLBACK; streamed = false; }
     history.push([q, text]);
     if (history.length > 6) history.shift();
@@ -808,11 +824,12 @@
   // micOK: the mic has worked once; micNo: it was refused, so it is not asked for again on its own;
   // tapToTalk: the browser wants a tap before it listens again, and a tap anywhere will do
   let micOK = false, micNo = false, tapToTalk = false;
-  const canHear = () => !micNo && !!(caps.dict || SR);
-  function waitForTap() {
+  const canRecord = () => caps.gem && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const canHear = () => !micNo && !!(caps.dict || canRecord() || SR);
+  function waitForTap(quiet) {
     if (!convo) return;
     micOn(false); tapToTalk = true; setStatus("tap");
-    toast("Tap anywhere and speak.");
+    if (!quiet) toast("Tap anywhere and speak.");
   }
   addEventListener("click", (e) => {
     if (!tapToTalk || !convo || !live() || e.target.closest("button,a,input,textarea")) return;
@@ -825,7 +842,7 @@
   function micOn(on) {
     micBtns.forEach((b) => b.classList.toggle("rec", on && b === ui.mic));
     if (on) { micOK = true; setStatus("hearing"); }
-    else if (statusEl.dataset.s === "hearing") setStatus("listening");
+    else if (/hearing|speak$/.test(statusEl.dataset.s)) setStatus("listening");
   }
   function setConvo(on) {
     convo = on; tapToTalk = false;
@@ -883,6 +900,74 @@
     });
   }
 
+  // Record the visitor and hand the recording to Gemini, which understands Tamil, English and more.
+  // It starts by itself when a voice comes and ends after a second of quiet.
+  async function record() {
+    let stream, node, src, stopped = false;
+    const me = rec = { abort: () => close() };
+    function close() {
+      if (stopped) return; stopped = true;
+      try { node && (node.onaudioprocess = null, node.disconnect()); src && src.disconnect(); } catch (_) {}
+      stream && stream.getTracks().forEach((t) => t.stop());   // free the mic, so the answer plays at full volume
+      if (rec === me) { rec = null; micOn(false); }
+    }
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state !== "running") await Promise.race([actx.resume(), wait(600)]);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      if (stopped) return;
+      close();
+      if (e && e.name === "NotReadableError") { toast("Another app is using the mic. Close it, then tap here."); return waitForTap(true); }
+      micNo = true; setConvo(false);
+      return toast(e && e.name === "NotFoundError" ? "No mic found. Type instead." : "Mic is blocked. Tap the icon left of the address, allow the microphone, then reload.");
+    }
+    if (stopped) return stream.getTracks().forEach((t) => t.stop());
+    if (actx.state !== "running") { close(); return waitForTap(); }
+    src = actx.createMediaStreamSource(stream); node = actx.createScriptProcessor(2048, 1, 1);
+    const frame = 2048 / actx.sampleRate;
+    let chunks = [], floor = 0.01, loud = 0, voiced = 0, talking = false, quiet = 0, time = 0, peak = 0;
+    node.onaudioprocess = (e) => {
+      const x = new Float32Array(e.inputBuffer.getChannelData(0));
+      let s = 0; for (const v of x) s += v * v;
+      const level = Math.sqrt(s / x.length);
+      peak = Math.max(peak, level); time += frame;
+      floor = level < floor ? Math.max(level, 0.0005) : floor * 1.005;         // how loud the room is
+      const on = level > clamp(floor * 3, 0.006, 0.05);
+      chunks.push(x);
+      if (!talking) {
+        loud = on ? loud + 1 : Math.max(0, loud - 1);
+        if (loud >= 3) { talking = true; quiet = 0; voiced = loud * frame; setStatus("hearing"); }
+        else if (chunks.length * frame > 0.6) chunks.shift();                   // keep a little from before, for the first word
+        if (!talking && time > 10) { close(); if (peak < 0.0004) { toast("The mic gives no sound. Check that it isn't muted."); waitForTap(true); } else noSpeech(); }
+        return;
+      }
+      if (on) { quiet = 0; voiced += frame; } else quiet += frame;
+      if (quiet < 1.2 && chunks.length * frame < 30) return;
+      const rate = actx.sampleRate; close();
+      if (voiced < 0.25) return noSpeech();                                     // a knock or a click
+      ask("", ui === storyUI ? "story" : undefined, toWav(chunks, rate));
+    };
+    src.connect(node); node.connect(actx.destination);
+    micOn(true); setStatus("speak");
+  }
+  // 16 kHz mono WAV as base64
+  function toWav(chunks, rate) {
+    const step = rate / 16000, all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+    let at = 0; chunks.forEach((c) => { all.set(c, at); at += c.length; });
+    const n = Math.floor(all.length / step), b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer);
+    const word = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+    word(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); word(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); word(36, "data"); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const from = Math.floor(i * step), to = Math.max(from + 1, Math.floor((i + 1) * step));
+      let s = 0; for (let j = from; j < to; j++) s += all[j] || 0;
+      v.setInt16(44 + i * 2, clamp(s / (to - from), -1, 1) * 32767, true);
+    }
+    let out = ""; for (let i = 0; i < b.length; i += 8192) out += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+    return btoa(out);
+  }
+
   function listen() {
     if (!live()) return setConvo(false);
     state.busy++; // stop any answer still typing/speaking, so it can't overwrite "Hearing you"
@@ -896,6 +981,7 @@
       });
       return;
     }
+    if (canRecord()) return record();
     if (!SR) { setConvo(false); return toast("Voice input isn't available here. Open the link in Chrome, or type."); }
     try {
       rec = new SR();
