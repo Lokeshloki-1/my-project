@@ -673,7 +673,7 @@ void main(){
     if (!st.from) st.from = st.far = p;
     const long = d(st.far, st.from);
     if (d(p, st.from) >= long) st.far = p;
-    else if (long > 60 && d(p, st.far) > 20) { st.moves = (st.moves || 0) + 1; st.from = st.far; st.far = p; }
+    else if (long > 90 && d(p, st.far) > 20) { st.moves = (st.moves || 0) + 1; st.from = st.far; st.far = p; }
   }, { passive: true });
   // a finger that starts on the face moves the liquid; anywhere else it scrolls the page
   let touchOnFace = false;
@@ -753,9 +753,9 @@ void main(){
     if (m !== "big" || now - (st.openAt || 0) < 2500) { st.ptr = st.brush = null; st.busy = 0; }
     if (fluid && m === "big") {
       const a = W / H, room = panelY / hero.clientHeight, sdt = Math.min(dt, 1 / 30);
-      // the first few strokes only leave liquid; after about five it may get deep enough to open
+      // the first few strokes only leave liquid; after seven it may get deep enough to open
       if (now - (st.movedAt || 0) > 5000) { st.moves = 0; st.from = null; }
-      st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 4 ? dt / 0.5 : -1)));      // four turns: this is the fifth move
+      st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 7 ? dt / 0.5 : -1)));      // seven turns: this is the eighth move
       if (st.ptr) {
         const o = st.brush || st.ptr, k = 1 - Math.exp(-dt * 6.5), b = [o[0] + (st.ptr[0] - o[0]) * k, o[1] + (st.ptr[1] - o[1]) * k];
         const dx = (b[0] - o[0]) * a, dy = b[1] - o[1], len = Math.hypot(dx, dy);
