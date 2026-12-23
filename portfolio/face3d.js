@@ -78,8 +78,11 @@ float fbm(vec2 q){ float s = 0., a = .5; for (int i = 0; i < 3; i++){ s += a*vno
 vec2 skAt(vec2 b){ return (b - vec2(.5, .02))*1.15 + vec2(.5, .02); }
 // mostly the softened field, so the liquid always has a broad, rounded lip, plus the fine swirls
 // the skull picture
+// its chains run (columns at 58, 154, 250 units either side of the middle): one goes up, the next down
 float skull_at(vec2 b){
   vec2 q = (skAt(b) - .5)/K + .5;
+  float x = (q.x - .5)*900.*AR, d = abs(x)/1.049, n = floor((d - 58.)/96. + .5);
+  if (n >= 0. && abs(d - 58. - 96.*n) < 5.4) q.y = fract(q.y + T*.12*sign(x)*(mod(n, 2.) < .5 ? 1. : -1.));
   return texture2D(SK, q).r;
 }
 // a thick clear bubble: what is behind shows through, the edges go dark, sharp white reflections split into
