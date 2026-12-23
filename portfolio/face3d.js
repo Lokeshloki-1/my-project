@@ -795,12 +795,12 @@ void main(){
       act.last = act.melt;
       if (st.mine > 0.05) handOver();
     } else st.mine = 0;
-    const idle = now - lastStir > (energy < 0.12 ? 1400 : 2800);
-    const resting = !idle && energy >= 0.12 && now - lastStir > 800;   // stopped, but keep it as it is
+    const idle = now - lastStir > (energy < 0.12 ? 1400 : 1500);
+    const resting = !idle && energy >= 0.12 && now - lastStir > 600;   // stopped, but keep it as it is
     if (idle) drops.length = 0;
     // once open, stopping dissolves it where it is; moving again brings it straight back
     const fading = m === "big" && fluid && fluid.live && idle && (energy >= 0.12 || st.dis > 0);
-    st.dis = fading ? (st.dis || 0) + dt / 1.8 : Math.max(0, (st.dis || 0) - dt * 3);
+    st.dis = fading ? (st.dis || 0) + dt / 1.3 : Math.max(0, (st.dis || 0) - dt * 3);
     if (m !== "big") st.dis = 0;
     else if (st.dis >= 1) { st.dis = 0; energy = 0; fluid.clear(); }
     if (!fading) energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
@@ -839,7 +839,9 @@ void main(){
         if (len < 0.0005) return;
         // movement over the face or beside it (never over the text panel) opens it
         // (about half a canvas height of movement, a stroke or two across the face, before the skull starts to open)
-        if (!q[4]) { stir(len * (energy < 0.12 ? 0.16 : 0.14)); st.mine = (st.mine || 0) + len * 0.05; }
+        // a hand that trembles on one spot is not moving: only getting somewhere counts
+        const far = st.anchor ? Math.hypot((q[0] - st.anchor[0]) * a, q[1] - st.anchor[1]) : len;
+        if (!q[4] && far > 0.02) { st.anchor = q; stir(far * (energy < 0.12 ? 0.16 : 0.14)); st.mine = (st.mine || 0) + far * 0.05; }
         const r = 0.032 + 0.05 * energy, n = Math.min(left, Math.max(1, Math.ceil(len / (r * 0.6))));
         const open = Math.max(0, Math.min(1, (energy - 0.12) / 0.1));
         const calm = 1 - open * (0.45 + 0.35 * (1 - on));      // an open bubble keeps its shape: the pointer stirs it less
