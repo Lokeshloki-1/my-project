@@ -40,6 +40,8 @@ uniform float CUT;            // the melt stays above this line (canvas y, 0..1)
 uniform float T, MOUTH, HOVER, AR;
 uniform float DIS;            // 0 .. 1: an open melt dissolving into coloured haze
 uniform float SHOW;           // 0: all dark .. 1: the face is there
+uniform vec3 WARP;            // the pointer on the face: where (image coords) and how strong
+uniform vec2 DRAG;            // how far the skin is being pulled along
 uniform vec2 ROT;             // how far the head is turned: x sideways, y up and down (-1..1)
 uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
 const vec2 K = vec2(${KX}., ${KY}.);   // the skull texture spans this many face widths and heights
@@ -91,6 +93,13 @@ void main(){
   vec2 el = (uv - vec2(.5, .45)) / vec2(.50, .56);
   float deep = max(0., 1. - dot(el, el));
   uv -= ROT * (vec2(.12, .07) * deep + vec2(.03, .018));     // the middle swings furthest, the whole head follows a little
+  // the skin under the pointer stretches after it and ripples
+  vec2 wd = (uv - WARP.xy)*vec2(AR, 1.);
+  float wr = length(wd), ww = WARP.z * exp(-wr*wr/(.17*.17));
+  vec2 wdir = wd/(wr + .001)/vec2(AR, 1.);
+  uv -= DRAG * ww * 1.3;
+  uv += wdir * sin(wr*55. - T*9.) * .011 * ww;
+  vec2 ca = (wdir*.018 + DRAG*.4) * ww;                     // red and blue come apart
   vec2 p = vec2(uv.x*AR, uv.y);
   vec2 base = uv;
   // where the face is: the face itself is never bent or covered, it stays exactly as the picture
@@ -116,6 +125,11 @@ void main(){
   float inb = step(0., uv.x)*step(uv.x, 1.)*step(0., uv.y)*step(uv.y, 1.);
   vec3 col0f = texture2D(TEX, uv).rgb * inb;
   vec3 col = mix(col0f, vec3(tone(col0f)) * vec3(.96, .98, 1.), smoothstep(.35, .75, face));
+  if (ww > .004){
+    vec3 split = vec3(tone(texture2D(TEX, uv + ca).rgb)*1.3, tone(col0f), tone(texture2D(TEX, uv - ca).rgb)*1.45) * inb;
+    vec3 film = .5 + .5*cos(6.2832*(wr*5. - T*.4 + (p.x - p.y)*2. + vec3(0., .33, .67)));
+    col = mix(col, split + film*(.04 + tone(col0f)*.5), min(1., ww*1.5) * face);
+  }
   // the light stays where it is while the head turns, so the side turned to it brightens
   col *= 1. + face * clamp(dot(ROT, vec2(-el.x*.9, -el.y*.5)), -.45, .6);
   // big screen only: soft grey smoke drifting slowly in the dark round the face
@@ -195,6 +209,8 @@ void main(){
       float run = pow(.5 + .5*sin(dot(skuv, vec2(61., 37.))*3. - T*5.), 30.)
                 + pow(.5 + .5*sin(dot(skuv, vec2(-29., 53.))*3. - T*3.7 + 1.7), 30.);
       float blink = step(.94, hash(floor(skuv*vec2(90., 45.)) + floor(T*4.)))*.6;
+      vec2 lo = vec2((skuv.x - .5)*900.*AR, skuv.y*450.);       // the eyes glow
+      under += vec3(.2, .8, 1.) * exp(-pow(length(vec2(abs(lo.x) - 18.9, lo.y - 228.7))/6.5, 2.)) * inside * (.8 + .2*sin(T*3.));
       under += vec3(.55, .75, 1.) * smoothstep(.25, .55, under.g) * (run*1.1 + blink) * inside * (1. - .96*skull);
       // wherever the board is dark it is a night sky: deep blue, with stars that twinkle
       vec2 sq = v*vec2(ASP, 1.)*70., cell = floor(sq);
@@ -292,7 +308,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -869,6 +885,16 @@ void main(){
     gl.uniform1f(U.T, t);
     gl.uniform1f(U.MOUTH, Math.max(0, st.mouth));
     gl.uniform1f(U.HOVER, st.hover);
+    {   // the skin follows a little late, so a quick pointer pulls it further; it settles when the pointer leaves
+      const on = m === "big" && st.over && !calmMotion;
+      st.wx = (st.wx == null ? st.mx : st.wx) + (st.mx - (st.wx == null ? st.mx : st.wx)) * 0.16;
+      st.wy = (st.wy == null ? st.my : st.wy) + (st.my - (st.wy == null ? st.my : st.wy)) * 0.16;
+      const lim = (d) => Math.max(-0.06, Math.min(0.06, d)), dx = lim(st.mx - st.wx), dy = lim(st.my - st.wy);
+      const to = on ? Math.min(1, 0.5 + Math.hypot(dx, dy) * 14) : 0;
+      st.warp = (st.warp || 0) + (to - (st.warp || 0)) * (to > (st.warp || 0) ? 0.2 : 0.045);
+      gl.uniform3f(U.WARP, st.wx, st.wy, st.warp);
+      gl.uniform2f(U.DRAG, on ? dx : 0, on ? dy : 0);
+    }
     gl.uniform1f(U.YOUNG, st.young);
     gl.uniform1f(U.DIS, m === "big" ? st.dis || 0 : 0);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
