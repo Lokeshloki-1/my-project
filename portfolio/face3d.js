@@ -42,6 +42,7 @@ uniform float DIS;            // 0 .. 1: an open melt dissolving into coloured h
 uniform float SHOW;           // 0: all dark .. 1: the face is there
 uniform vec3 TR[10];           // where the pointer has just been (image coords) and how strong there, newest first
 uniform vec3 LENS;            // the small circle: where on the canvas, and its radius (canvas heights)
+uniform vec3 CUR;             // the little drop that sits on the cursor: where, and how much
 uniform vec3 LAG;             // the way the drop is being pulled, and how hard
 uniform float STAGE;          // how far the drop has grown, 0..1
 uniform float WIDE;           // how much wider than tall it has become
@@ -138,9 +139,15 @@ float body(vec2 at){             // how far outside the liquid (negative: inside
     vec2 a = (FR.xy + TR[i].xy*FR.zw)*vec2(ASP, 1.), ab = (FR.xy + TR[i+1].xy*FR.zw)*vec2(ASP, 1.) - a, qa = q - a;
     float h = clamp(dot(qa, ab)/(dot(ab, ab) + 1e-5), 0., 1.), k = (float(i) + h)/9.;
     float s = mix(TR[i].z, TR[i+1].z, h);
-    float e = length(qa - ab*h) - LENS.z*.55*sqrt(s)*(1. - .7*k) + .03*step(s, .03);
+    float e = length(qa - ab*h) - LENS.z*.68*sqrt(s)*(1. - .7*k) + .03*step(s, .03);
     float m = clamp(.5 + .5*(e - d)/.11, 0., 1.);        // they melt into one another
     d = mix(e, d, m) - .11*m*(1. - m);
+  }
+  for (int i = 0; i < 3; i++){
+    int j = 3*i + 2; vec3 t = i == 0 ? TR[2] : (i == 1 ? TR[5] : TR[8]);
+    float an = float(j)*2.4 + T*.35;
+    vec2 b = (FR.xy + t.xy*FR.zw)*vec2(ASP, 1.) + vec2(cos(an), sin(an*1.3)*.6)*LENS.z*(.7 + .15*float(i));
+    d = min(d, length((q - b)*vec2(.8, 1.25)) - LENS.z*.13*sqrt(t.z) + .03*step(t.z, .03));
   }
   return d;
 }
@@ -380,8 +387,23 @@ void main(){
   vec2 off = vec2(.022, .006);
   vec3 tr = vec3(streak(tq + off), streak(tq), streak(tq - off));
   if (max(tr.r, max(tr.g, tr.b)) > .01){
-    col = col*(1. - .35*tr.g) + tr*.95;
+    col = col*(1. - .2*tr.g) + tr*.5;
     a0 = max(a0, max(tr.r, max(tr.g, tr.b)));
+  }
+  if (CUR.z > 0.){
+    vec2 o = (v - CUR.xy)*vec2(ASP, 1.);
+    float an = atan(o.y, o.x + 1e-5), dist = length(o);
+    float r = .046*(1. + .2*(vnoise(vec2(cos(an), sin(an))*1.4 + T*.45) - .5));
+    if (dist < r*2.){
+      float q = dist/r, low = smoothstep(-.3, .8, sin(an) + .25*sin(T*.9)), high = smoothstep(.2, 1., -sin(an + .7));
+      float rim = exp(-pow((q - 1.)/.07, 2.));
+      float lip = exp(-pow((q - .76)/.17, 2.))*low + .7*exp(-pow((q - .55)/.09, 2.))*high;
+      vec3 film = .5 + .5*cos(6.2832*(q*1.4 + an*.3 - T*.2 + vec3(0., .33, .67)));
+      col *= 1. - .8*CUR.z*(1. - smoothstep(.85, 1.15, q));
+      vec3 add = (vec3(.8, .85, .95)*rim*.35 + vec3(.55)*lip + film*(.13*exp(-pow((q - .95)/.28, 2.)) + .06*exp(-pow((q - 1.5)/.3, 2.))))*CUR.z;
+      col += add;
+      a0 = max(a0, max(CUR.z*(1. - smoothstep(.95, 1.2, q))*.85, dot(add, vec3(.5))));
+    }
   }
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
@@ -411,7 +433,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR", "SHUT", "LENS", "STAGE", "WIDE", "LAG"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR", "SHUT", "LENS", "STAGE", "WIDE", "LAG", "CUR"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -1036,8 +1058,8 @@ void main(){
       // the path behind the pointer: a point every few hundredths of a second, each fading out
       const tp = st.path || (st.path = new Float32Array(30));
       const moved = Math.hypot(st.mx - tp[0], st.my - tp[1]);
-      for (let i = 2; i < 30; i += 3) tp[i] *= 0.93;
-      if (on && moved > 0.008 && now - (st.pathAt || 0) > 30) {
+      for (let i = 2; i < 30; i += 3) tp[i] *= 0.962;
+      if (on && moved > 0.008 && now - (st.pathAt || 0) > 55) {
         const first = !st.pathAt || now - st.pathAt > 300;      // after a pause the path starts afresh
         tp.copyWithin(3, 0, 27);
         if (first) for (let i = 0; i < 30; i += 3) { tp[i] = st.mx; tp[i + 1] = st.my; tp[i + 2] = 0; }
@@ -1057,6 +1079,11 @@ void main(){
     const cx = at[0] + ((fr.x + fr.w / 2) / hero.clientWidth - at[0]) * home, cy = at[1] + ((fr.y + fr.h * 0.44) / hero.clientHeight - at[1]) * home;
     gl.uniform3f(U.LENS, cx, cy, lr);
     gl.uniform1f(U.STAGE, st.size);
+    // the cursor's drop is there as soon as the mouse is over the panel, and follows a moment behind
+    const here = m === "big" && st.ptr && st.over && !calmMotion;
+    if (here) { const k = Math.min(1, dt * 12); st.cur = st.curOn > 0.01 ? [st.cur[0] + (st.ptr[0] - st.cur[0]) * k, st.cur[1] + (st.ptr[1] - st.cur[1]) * k] : st.ptr.slice(); }
+    st.curOn = (st.curOn || 0) + ((here ? 1 - 0.85 * big : 0) - (st.curOn || 0)) * Math.min(1, dt * 6);
+    gl.uniform3f(U.CUR, st.cur ? st.cur[0] : 0.5, st.cur ? st.cur[1] : 0.5, st.curOn < 0.01 ? 0 : st.curOn);
     const pull = st.lens && st.ptr ? [(at[0] - st.ptr[0]) * (W / H), at[1] - st.ptr[1]] : [0, 0], far = Math.hypot(pull[0], pull[1]);
     gl.uniform3f(U.LAG, far ? pull[0] / far : 0, far ? pull[1] / far : 0, Math.min(0.2, far * 1.5));
     gl.uniform1f(U.WIDE, wider);
