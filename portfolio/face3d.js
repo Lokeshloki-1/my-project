@@ -504,7 +504,7 @@ void main(){
       div: prog("gl_FragColor=vec4(.5*(a(X).x-a(-X).x+a(Y).y-a(-Y).y));"),
       pres: prog("gl_FragColor=vec4((a(X).r+a(-X).r+a(Y).r+a(-Y).r-b(vec2(0.)).r)*.25);"),
       proj: prog("gl_FragColor=vec4(a(vec2(0.)).xy-.5*vec2(b(X).r-b(-X).r,b(Y).r-b(-Y).r),0.,0.);"),
-      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;vec2 z=(s-P.xy)*vec2(ASP*.7,1.);float D=DT*Q.x*smoothstep(0.,.2,length(z)-Q.z+.05*sin(z.y*9.+2.)+.05*sin(z.x*7.)),dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));float w=Q.y*smoothstep(.15,.6,o.a);o.r+=w*max(0.,.62-o.r)*(1.-exp(-DT*3.));o.b=max(o.b,1.75*w);o.a=max(0.,o.a-DT*.1);o.g=clamp(o.g+DT*(o.r>.42?.32:-.14),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
+      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;vec2 z=(s-P.xy)*vec2(ASP*.7,1.);float D=DT*Q.x*smoothstep(0.,.2,length(z)-Q.z+.05*sin(z.y*9.+2.)+.05*sin(z.x*7.)),dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));float w=Q.y*smoothstep(.15,.6,o.a);o.r+=w*max(0.,.62-o.r)*(1.-exp(-DT*3.));o.b=max(o.b,1.75*w);o.a=max(0.,o.a-DT*.1);o.g=clamp(o.g+(o.r>.42?DT*.32:-DT*.14-D*.12),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
     };
     if (Object.values(S).some((x) => !x)) return null;
     const buf = (w, h, type) => {
@@ -679,6 +679,7 @@ void main(){
     if (e.pointerType !== "mouse" && !(st.drag && (e.buttons & 1))) return;
     const hr = hero.getBoundingClientRect();
     st.ptr = [(e.clientX - hr.left) / hr.width, (e.clientY - hr.top) / hr.height];
+    st.ptrAt = performance.now();
     // count the quick moves: one ends where the pointer turns back. A slow one takes the count back down,
     // unless it is open already: then any movement keeps it open
     const p = [e.clientX, e.clientY], d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -771,7 +772,7 @@ void main(){
     if (fluid && m === "big") {
       const a = W / H, room = panelY / hero.clientHeight, sdt = Math.min(dt, 1 / 30);
       // slow or few strokes only leave liquid; after seven quick ones it may get deep enough to open
-      if (now - (st.movedAt || 0) > 5000) { st.moves = 0; st.from = null; }
+      if (now - (st.movedAt || 0) > 1500) { st.moves = 0; st.from = null; }
       st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 7 ? dt / 0.5 : -1)));      // seven turns: this is the eighth move
       if (st.ptr) {
         const o = st.brush || st.ptr, k = 1 - Math.exp(-dt * 6.5), b = [o[0] + (st.ptr[0] - o[0]) * k, o[1] + (st.ptr[1] - o[1]) * k];
@@ -793,12 +794,12 @@ void main(){
       }
       st.busy = Math.max(0, (st.busy || 0) - dt * 0.05);
       if (fluid.live) {
-        // while the pointer moves it all dries very slowly. Once it has rested for a moment the opening shrinks little
+        // while the pointer moves it all dries very slowly. Once it has rested for a moment (all gone in 2 s) the opening shrinks little
         // by little toward the pointer, the farthest part first, and leaves mist behind
-        const rest = (now - (st.movedAt || 0)) / 1000, moving = rest < 0.7, at = st.brush || [0.5, 0.4];
-        const far = Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06, gone = (rest - 0.7) / 4.2;
+        const rest = (now - (st.ptrAt || 0)) / 1000, moving = rest < 0.3, at = st.brush || [0.5, 0.4];
+        const far = Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06, gone = (rest - 0.3) / 1.05;
         const open = moving ? -9 : gone < 0 ? 9 : far - gone * (far + 0.16);
-        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? 0.22 + 3.4 * (1 - st.open) : 3.5, moving ? st.open : 0, at, open);
+        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? 0.22 + 3.4 * (1 - st.open) : 14, moving ? st.open : 0, at, open);
       }
       fluid.bind();
     }
