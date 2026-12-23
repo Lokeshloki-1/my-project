@@ -126,7 +126,7 @@ float streak(vec2 q){          // how much of the pointer's path runs through q
 vec3 spectrum(float u){ return clamp(1.25 - abs(vec3(u) - vec3(.12, .48, .84))*2.9, 0., 1.); }   // red, green, blue
 float dropR(float an){          // the drop's radius in one direction: slow lobes, small swells, a tail behind it
   vec2 ring = vec2(cos(an), sin(an));
-  float lobes = .42*(vnoise(ring*1.25 + vec2(T*.34, -T*.24)) - .5) + .2*(vnoise(ring*2.8 + vec2(4. - T*.55, T*.43)) - .5);
+  float lobes = .28*(vnoise(ring*1.15 + vec2(T*.13, -T*.1)) - .5) + .06*(vnoise(ring*2.4 + vec2(4. - T*.18, T*.15)) - .5);
   return LENS.z*(.95 + lobes + LAG.z*pow(max(0., dot(ring, LAG.xy)), 3.));
 }
 float body(vec2 at){             // how far outside the liquid (negative: inside), in canvas heights
@@ -138,9 +138,9 @@ float body(vec2 at){             // how far outside the liquid (negative: inside
     vec2 a = (FR.xy + TR[i].xy*FR.zw)*vec2(ASP, 1.), ab = (FR.xy + TR[i+1].xy*FR.zw)*vec2(ASP, 1.) - a, qa = q - a;
     float h = clamp(dot(qa, ab)/(dot(ab, ab) + 1e-5), 0., 1.), k = (float(i) + h)/9.;
     float s = mix(TR[i].z, TR[i+1].z, h);
-    float e = length(qa - ab*h) - LENS.z*.62*sqrt(s)*(1. - .7*k) + .03*step(s, .03);
-    float m = clamp(.5 + .5*(e - d)/.055, 0., 1.);        // they melt into one another
-    d = mix(e, d, m) - .055*m*(1. - m);
+    float e = length(qa - ab*h) - LENS.z*.55*sqrt(s)*(1. - .7*k) + .03*step(s, .03);
+    float m = clamp(.5 + .5*(e - d)/.11, 0., 1.);        // they melt into one another
+    d = mix(e, d, m) - .11*m*(1. - m);
   }
   return d;
 }
@@ -194,14 +194,14 @@ void main(){
   vec2 wd = (uv - WARP.xy)*vec2(AR, 1.);
   float wr = length(wd), ww = WARP.z * exp(-wr*wr/(.11*.11));
   vec2 wdir = wd/(wr + .001)/vec2(AR, 1.);
-  uv -= DRAG * ww * 1.3;
-  uv += wdir * sin(wr*55. - T*9.) * .011 * ww;
+  uv -= DRAG * ww * .35;
+  uv += wdir * sin(wr*24. - T*3.) * .0025 * ww;
   vec2 ca = (wdir*.018 + DRAG*.4) * ww;                     // red and blue come apart
   if (LENS.z > 0.){
     vec2 o = (v - LENS.xy)*vec2(ASP/WIDE, 1.);
     float dist = length(o), r = dropR(atan(o.y, o.x + 1e-5));
     float k = exp(-pow((dist - r*1.2)/(.3*r + .02), 2.)) * (1. - DIS);
-    uv -= o/(dist + .001) * vec2(WIDE/ASP, 1.)/FR.zw * k * min(.2*r, .05);
+    uv -= o/(dist + .001) * vec2(WIDE/ASP, 1.)/FR.zw * k * min(.09*r, .022);
   }
   vec2 p = vec2(uv.x*AR, uv.y);
   vec2 base = uv;
@@ -377,7 +377,6 @@ void main(){
   }
   // the glitch trail: torn into thin slices, red, green and blue pulled apart
   vec2 tq = (v - FR.xy)/FR.zw;
-  tq.x += .012*sin(v.y*31. + T*4.);
   vec2 off = vec2(.022, .006);
   vec3 tr = vec3(streak(tq + off), streak(tq), streak(tq - off));
   if (max(tr.r, max(tr.g, tr.b)) > .01){
@@ -1059,7 +1058,7 @@ void main(){
     gl.uniform3f(U.LENS, cx, cy, lr);
     gl.uniform1f(U.STAGE, st.size);
     const pull = st.lens && st.ptr ? [(at[0] - st.ptr[0]) * (W / H), at[1] - st.ptr[1]] : [0, 0], far = Math.hypot(pull[0], pull[1]);
-    gl.uniform3f(U.LAG, far ? pull[0] / far : 0, far ? pull[1] / far : 0, Math.min(0.45, far * 3));
+    gl.uniform3f(U.LAG, far ? pull[0] / far : 0, far ? pull[1] / far : 0, Math.min(0.2, far * 1.5));
     gl.uniform1f(U.WIDE, wider);
     gl.uniform1f(U.YOUNG, 1 - ramp(0.04, 0.19));
     gl.uniform3f(U.SHUT, cx, lr * wider / (W / H), at[0] < 0.5 ? -1 : 1);
