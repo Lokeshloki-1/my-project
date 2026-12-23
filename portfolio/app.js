@@ -459,7 +459,7 @@
 
   function setStatus(s) {
     statusEl.dataset.s = s;
-    const words = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", hearing: "Hearing you" };
+    const words = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", hearing: "Hearing you", tap: "Tap here and speak" };
     statusText.textContent = `${P.name}'s clone / ${words[s]}`;
   }
   setStatus("listening");
@@ -470,10 +470,13 @@
     state.clone = true;
     if (ui !== heroUI) { setConvo(false); ui = heroUI; }
     hero.classList.add("clone");
-    setTimeout(() => input.focus({ preventScroll: true }), 700);
     // Clicking the face turns the voice on (unless the visitor switched sound off),
     // and the clone introduces itself straight away, inside the click, so browsers allow the voice.
     if (!soundTouched && !state.sound) setSound(true);
+    // after the greeting it listens by itself, so you can simply talk; without a mic, the cursor waits in the text box
+    const talk = silent !== true && canHear();
+    if (talk) { misses = 0; setConvo(true); }
+    else setTimeout(() => input.focus({ preventScroll: true }), 700);
     if (silent !== true) say(window.INTRO.replace("{name}", P.name));
   }
   function closeClone() {
@@ -575,7 +578,7 @@
     const run = ++state.busy;
     setStatus("speaking");
     const voiceP = state.sound ? speak(text, voiceOnly) : null;
-    if (voiceOnly) { if (voiceP) await voiceP; if (run === state.busy) setStatus("listening"); return; }
+    if (voiceOnly) { if (voiceP) await voiceP; if (run === state.busy) { setStatus("listening"); if (micOK && live()) { misses = 0; setConvo(true); listen(); } } return; }
     let done;
     if (voiceP) done = await syncType(text, run, voiceP);
     else {
@@ -728,15 +731,30 @@ Assistant:`;
   // Uses Claude dictation in the artifact, else the browser's speech recognition.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const micBtns = [heroUI.mic, storyUI.mic];
+  // micOK: the mic has worked once; micNo: it was refused, so it is not asked for again on its own;
+  // tapToTalk: the browser wants a tap before it listens again, and a tap anywhere will do
+  let micOK = false, micNo = false, tapToTalk = false;
+  const canHear = () => !micNo && !!(caps.dict || SR);
+  function waitForTap() {
+    if (!convo) return;
+    micOn(false); tapToTalk = true; setStatus("tap");
+    toast("Tap anywhere and speak.");
+  }
+  addEventListener("click", (e) => {
+    if (!tapToTalk || !convo || !live() || e.target.closest("button,a,input,textarea")) return;
+    tapToTalk = false; misses = 0; listen();
+  });
+  // typing instead: leave the mic alone
+  [heroUI.input, storyUI.input].forEach((x) => x.addEventListener("input", (e) => { if (e.isTrusted && convo) setConvo(false); }));
   let rec = null, dictating = false, heard = "", convo = false, quietTimer, misses = 0;
 
   function micOn(on) {
     micBtns.forEach((b) => b.classList.toggle("rec", on && b === ui.mic));
-    if (on) setStatus("hearing");
+    if (on) { micOK = true; setStatus("hearing"); }
     else if (statusEl.dataset.s === "hearing") setStatus("listening");
   }
   function setConvo(on) {
-    convo = on;
+    convo = on; tapToTalk = false;
     micBtns.forEach((b) => {
       const me = on && b === ui.mic;
       if (b === heroUI.mic) b.textContent = me ? "Stop" : "Mic";
@@ -752,7 +770,7 @@ Assistant:`;
   }
   function noSpeech() {
     if (!convo) return;
-    if (++misses >= 2) { setConvo(false); toast("I didn't hear anything. Tap MIC to talk again."); return; }
+    if (++misses >= 2) return waitForTap();
     setTimeout(() => convo && listen(), 300);
   }
 
@@ -768,11 +786,11 @@ Assistant:`;
       clearTimeout(quietTimer);
       quietTimer = setTimeout(() => dictating && d.stop().catch(() => {}), 1300);
     });
-    d.onState(({ state: st }) => {
+    d.onState(({ state: st, reason }) => {
       const was = dictating;
       dictating = st === "listening";
       micOn(dictating);
-      if (was && !dictating) { const q = heard; heard = ""; ui.input.value = ""; gotSpeech(q); }
+      if (was && !dictating) { const q = heard; heard = ""; ui.input.value = ""; if (!q && reason === "viewer_stopped") return setConvo(false); gotSpeech(q); }
     });
   }
 
@@ -784,8 +802,8 @@ Assistant:`;
       heard = "";
       caps.dict.start().catch((e) => {
         const code = e && e.code;
-        if (code === "not_granted") { caps.dict = null; if (SR) return listen(); setConvo(false); toast("Mic not allowed. Type instead."); }
-        else if (convo) { micOn(false); toast("Tap MIC to reply."); setConvo(false); }
+        if (code === "not_granted") { caps.dict = null; if (SR) return listen(); micNo = true; setConvo(false); toast("Mic not allowed. Type instead."); }
+        else waitForTap();
       });
       return;
     }
@@ -805,7 +823,7 @@ Assistant:`;
       rec.onerror = (e) => {
         errored = true;
         if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") {
-          setConvo(false);
+          micNo = true; setConvo(false);
           toast("Mic isn't available here. Open the link in Chrome and allow the mic, or type.");
         } else if (e.error === "no-speech") noSpeech();
       };
@@ -843,7 +861,7 @@ Assistant:`;
   function toast(msg) {
     const el = $("#toast");
     el.textContent = msg; el.classList.add("show");
-    clearTimeout(tt); tt = setTimeout(() => el.classList.remove("show"), 2200);
+    clearTimeout(tt); tt = setTimeout(() => el.classList.remove("show"), Math.max(2200, msg.length * 60));
   }
 
   /* =========================================================
