@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <title>Portfolio</title>
-<meta name="claude:search" content="A scroll-driven portfolio page set in a misty forest made of real photographs. As you scroll, a golden eagle flies from branch to branch of big trees, and the text for each stop appears on the right when it lands. Sections: about, skills, experience, work, contact.">
+<meta name="claude:search" content="A scroll-driven portfolio page told as a train journey through South India. The visitor stands at the open door of a train; scrolling drives it past paddy fields, backwaters, tea hills and a sunset, through tunnels and past other trains. Each section is a station with a yellow Tamil and English name board: about, skills, experience, work, contact.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="loader"><div><b id="count">000</b><i></i><small>Loading</small></div></div>
-<canvas id="scene" aria-hidden="true"></canvas>
-<header>
-  <a class="pill" href="#home" id="brand"></a>
-  <nav class="pill" aria-label="Sections"></nav>
-  <div class="right"><button class="pill" id="sound" aria-pressed="false">Sound off</button><a class="pill" href="#contact" id="status"></a></div>
-</header>
-<div id="rail" aria-hidden="true"><i></i><span></span></div>
+<canvas id="view" aria-hidden="true"></canvas>
 <main id="main"></main>
-<div id="bubble" hidden>You made it to the end!<br>Come and say hello.</div>
+<div id="door" aria-hidden="true"><i></i><i></i></div>
+<header>
+  <a id="brand" href="#home"></a>
+  <nav aria-label="Stations"></nav>
+  <p id="speed" aria-hidden="true"><b>0</b> km/h</p>
+  <button id="sound" aria-pressed="false">Sound off</button>
+</header>
+<div id="track" aria-hidden="true"></div>
+<div id="wait"><p>Train arriving</p></div>
 <script type="module" src="main.js"></script>
 </body>
 </html>
