@@ -744,7 +744,12 @@ void main(){
     act.user = performance.now();
     const x = (e.clientX - hr.left) / hr.width, y = (e.clientY - hr.top) / hr.height;
     const ok = x > 0 && x < 1 && y > 0 && y < panelY / hr.height;   // anywhere above the text panel
-    trail.push(ok ? [x, y, onFace(e.clientX, e.clientY), performance.now()] : null);
+    // once it is open, a moving pointer keeps it open wherever it goes, over the text panel or off to the side too;
+    // the opening then stays by the nearest edge and only the other side closes
+    const open = energy >= 0.12, m = st.alive;
+    if (open && (!m || Math.hypot(e.clientX - m[0], e.clientY - m[1]) > 10)) { st.alive = [e.clientX, e.clientY]; lastStir = performance.now(); }
+    const kx = Math.max(0.02, Math.min(0.98, x)), ky = Math.max(0.02, Math.min(panelY / hr.height - 0.02, y));
+    trail.push(ok || open ? [kx, ky, ok && onFace(e.clientX, e.clientY), performance.now(), !ok] : null);
     if (trail.length > 24) trail.shift();
   }, { passive: true });
   // a finger that starts on the face moves the liquid; anywhere else it scrolls the page
