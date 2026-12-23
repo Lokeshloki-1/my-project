@@ -40,6 +40,7 @@ uniform float CUT;            // the melt stays above this line (canvas y, 0..1)
 uniform float T, MOUTH, HOVER, AR;
 uniform float DIS;            // 0 .. 1: an open melt dissolving into coloured haze
 uniform float SHOW;           // 0: all dark .. 1: the face is there
+uniform vec3 TR[10];           // where the pointer has just been (image coords) and how strong there, newest first
 uniform vec3 WARP;            // the pointer on the face: where (image coords) and how strong
 uniform vec2 DRAG;            // how far the skin is being pulled along
 uniform vec2 ROT;             // how far the head is turned: x sideways, y up and down (-1..1)
@@ -95,9 +96,24 @@ vec3 glass(vec3 behind, vec2 nd, float t, float wob, vec2 p){        // t: 0 at 
   float band = smoothstep(.12, .5, rim) * (.45 + .55*smoothstep(-.5, .8, -nd.y*s + wob - .5));
   float edge = smoothstep(.8, 1., abs(s));
   vec3 c = behind * (1. - .82*smoothstep(.1, .7, rim));
+  float u = -r.y + .3*(wob - .5);                                           // a dim room with a bright ceiling and floor
+  float room = .14 + .5*smoothstep(-.15, .9, u) + .26*smoothstep(-.35, -.9, u);
+  room *= 1. - .8*exp(-pow((u + .06)/.11, 2.));
+  c = mix(c, vec3(.9, .93, 1.)*room*mix(vec3(1.), .5 + film, .35*rim), .7*(1. - smoothstep(.55, .95, abs(s))*.5));
   c += mix(film*film, vec3(.3), .22) * band * .6 * (1. - .7*edge);
   c += strips + vec3(.8, .84, .92) * pow(max(dot(n, normalize(vec3(-.4, -.62, .68))), 0.), 90.);
   return c;
+}
+float streak(vec2 q){          // how much of the pointer's path runs through q
+  float m = 0.;
+  for (int i = 0; i < 9; i++){
+    vec2 a = TR[i].xy*vec2(AR, 1.), ab = TR[i+1].xy*vec2(AR, 1.) - a, qa = q*vec2(AR, 1.) - a;
+    float h = clamp(dot(qa, ab)/(dot(ab, ab) + 1e-5), 0., 1.), k = (float(i) + h)/9.;
+    float s = mix(TR[i].z, TR[i+1].z, h) * (1. - .5*k);
+    float d = length(qa - ab*h)/(.012 + .075*s*(1. - .7*k));
+    m = max(m, s*exp(-d*d));
+  }
+  return m;
 }
 float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .94); }
 
@@ -285,6 +301,17 @@ void main(){
       }
     }
   }
+  // the glitch trail: torn into thin slices, red, green and blue pulled apart
+  vec2 tq = (v - FR.xy)/FR.zw;
+  float row = floor(v.y*90.), jit = (hash(vec2(row, floor(T*18.))) - .5);
+  tq.x += jit*.045*step(.55, hash(vec2(row*3.1, floor(T*11.))));
+  vec2 off = vec2(.022, .006);
+  vec3 tr = vec3(streak(tq + off), streak(tq), streak(tq - off));
+  if (max(tr.r, max(tr.g, tr.b)) > .01){
+    tr *= .75 + .25*sin(v.y*700.);
+    col = col*(1. - .35*tr.g) + tr*.95;
+    a0 = max(a0, max(tr.r, max(tr.g, tr.b)));
+  }
   // the lips part
   float gap = MOUTH * exp(-pow((uv.y - MC.y)/.011, 2.)) * exp(-pow((uv.x - MC.x)/.1, 2.));
   col *= 1. - gap*.85;
@@ -313,7 +340,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -910,6 +937,18 @@ void main(){
       st.warp = (st.warp || 0) + (to - (st.warp || 0)) * (to > (st.warp || 0) ? 0.2 : 0.045);
       gl.uniform3f(U.WARP, st.wx, st.wy, st.warp);
       gl.uniform2f(U.DRAG, on ? dx : 0, on ? dy : 0);
+      // the path behind the pointer: a point every few hundredths of a second, each fading out
+      const tp = st.path || (st.path = new Float32Array(30));
+      const moved = Math.hypot(st.mx - tp[0], st.my - tp[1]);
+      for (let i = 2; i < 30; i += 3) tp[i] *= 0.95;
+      if (on && moved > 0.008 && now - (st.pathAt || 0) > 30) {
+        const first = !st.pathAt || now - st.pathAt > 300;      // after a pause the path starts afresh
+        tp.copyWithin(3, 0, 27);
+        if (first) for (let i = 0; i < 30; i += 3) { tp[i] = st.mx; tp[i + 1] = st.my; tp[i + 2] = 0; }
+        tp[0] = st.mx; tp[1] = st.my; tp[2] = first ? 0 : Math.min(1, moved * 24);
+        st.pathAt = now;
+      }
+      gl.uniform3fv(U.TR, tp);
     }
     gl.uniform1f(U.YOUNG, st.young);
     gl.uniform1f(U.DIS, m === "big" ? st.dis || 0 : 0);
