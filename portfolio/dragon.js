@@ -26,8 +26,10 @@ function scaleMap() {
   return t;
 }
 
+const smoothGlide = t => clamp((sin(t * 0.9) - 0.45) * 4, 0, 1) * 0.9; // now and then it sails
+
 const RIM = `{ float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
-  vec3 sky = normalize((viewMatrix * vec4(0., 1., -.35, 0.)).xyz); reflectedLight.directDiffuse += edge * saturate(dot(normal, sky) * .7 + .3) * (vec3(.035, .04, .06) + diffuseColor.rgb * 1.6); }`;
+  vec3 sky = normalize((viewMatrix * vec4(0., 1., -.35, 0.)).xyz); reflectedLight.indirectDiffuse += diffuseColor.rgb * .16; reflectedLight.directDiffuse += edge * saturate(dot(normal, sky) * .7 + .3) * (vec3(.035, .04, .06) + diffuseColor.rgb * 1.6); }`;
 
 function skin(mat, heat) {
   mat.roughness = 0.46;
@@ -44,11 +46,16 @@ function skin(mat, heat) {
         float d = max(dot(T, T), dot(B, B)), k = d == 0. ? 0. : inversesqrt(d); return (T * n.x + B * n.y) * k * amount; }`)
       .replace('#include <normal_fragment_maps>', `
         vec3 side = pow(abs(normalize(vRestN)), vec3(5.)); side /= side.x + side.y + side.z;
+        float plate = smoothstep(.36, .50, vColor.g / max(vColor.r, .001)) * step(.35, vRest.y + step(vRest.z, -.6));
         float headward = smoothstep(.98, 1.08, vRest.y) * step(.5, vRest.z), f = mix(7.2, 10.5, step(.5, headward)), deep = 0.;
+        // scales differ in size from place to place: two layers, mixed by region
+        float patchy = smoothstep(-.35, .35, sin(vRest.z * 9. + sin(vRest.y * 11.) * 1.3) * cos(vRest.y * 8. - vRest.x * 10.)) * (1. - .55 * headward);
+        vec3 fine = bumpFrom(vRest.zy * f * 1.9 + .17, normal, side.x, deep) + bumpFrom(vRest.xz * f * 1.9 + .47, normal, side.y, deep) + bumpFrom(vRest.xy * f * 1.9 + .77, normal, side.z, deep); float deepFine = deep; deep = 0.;
         vec3 bend = bumpFrom(vRest.zy * f, normal, side.x, deep) + bumpFrom(vRest.xz * f + .3, normal, side.y, deep) + bumpFrom(vRest.xy * f + .6, normal, side.z, deep);
-        normal = normalize(normal + bend * .75);
+        bend = mix(bend, fine, .25 + .6 * patchy); deep = mix(deep, deepFine, .25 + .6 * patchy);
+        normal = normalize(normal + bend * .62 * (1. - .85 * plate)); deep = mix(deep, .12, plate);
         float blot = sin(vRest.x * 23. + sin(vRest.z * 17.) * 2.) * sin(vRest.y * 19. + sin(vRest.x * 13.) * 2.) * sin(vRest.z * 14. + sin(vRest.y * 11.) * 2.);
-        diffuseColor.rgb *= (.50 + .30 * blot) * mix(1.25, .16, smoothstep(.12, .85, deep)); roughnessFactor = mix(.34, .9, deep) + .10 * blot;`)
+        diffuseColor.rgb *= (1.12 + .26 * blot) * mix(1.3, .22, smoothstep(.12, .85, deep)); roughnessFactor = mix(.50, .95, deep) + .10 * blot;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float throat = smoothstep(.10, .30, vRest.z) * smoothstep(.40, .60, vRest.y) * (1. - smoothstep(.95, 1.12, vRest.y) * .6) * smoothstep(.35, -.5, normalize(vRestN).y - normalize(vRestN).z * .6);
         totalEmissiveRadiance += vec3(2.6, .62, .08) * uHeat * throat * (.25 + .9 * deep);`)
@@ -57,7 +64,7 @@ function skin(mat, heat) {
 }
 
 // One wing: arm, forearm and four fingers, with skin stretched between them. All in the space of the chest bone.
-const ARM = 0.36, FORE = 0.46, FINGER = [0.86, 0.80, 0.68, 0.54], ACROSS = 8, DOWN = 8;
+const ARM = 0.36, FORE = 0.46, FINGER = [0.86, 0.80, 0.68, 0.54], ACROSS = 12, DOWN = 10;
 function wing(k, chest, origin, boneMat, webMat) {
   const root = V(k * 0.066, 0.700, 0.085).sub(origin), hip = V(k * 0.066, 0.655, -0.30).sub(origin);
   const PANELS = 5, count = PANELS * (ACROSS + 1) * (DOWN + 1), geo = new THREE.BufferGeometry(), pos = new Float32Array(count * 3), uv = [], idx = [];
@@ -72,8 +79,8 @@ function wing(k, chest, origin, boneMat, webMat) {
     const q = m.geometry.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i), s = 1 - 0.22 * sin(y * PI); q.setX(i, q.getX(i) * s); q.setZ(i, q.getZ(i) * s); } m.geometry.computeVertexNormals();
     m.castShadow = true; m.frustumCulled = false; chest.add(m); return m; };
   const ball = r => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), boneMat); m.castShadow = true; m.frustumCulled = false; chest.add(m); return m; };
-  const arm = stick(0.047, 0.029), fore = stick(0.030, 0.021), rays = FINGER.map((_, n) => [stick(0.0165 - n * 0.001, 0.0115), stick(0.0115, 0.0035)]);
-  const knobs = [ball(0.030), ball(0.024), ...FINGER.map(() => ball(0.0125))], thumb = new THREE.Mesh(new THREE.ConeGeometry(0.0125, 0.085, 9).translate(0, 0.0425, 0), new THREE.MeshStandardMaterial({ color: 0x2a1c16, roughness: 0.35 })); thumb.castShadow = true; chest.add(thumb);
+  const arm = stick(0.052, 0.024), fore = stick(0.031, 0.016), rays = FINGER.map((_, n) => [stick(0.0165 - n * 0.001, 0.0115), stick(0.0115, 0.0035)]);
+  const knobs = [ball(0.0245), ball(0.0185), ...FINGER.map(() => ball(0.0112))], thumb = new THREE.Mesh(new THREE.ConeGeometry(0.0125, 0.085, 9).translate(0, 0.0425, 0), new THREE.MeshStandardMaterial({ color: 0x2a1c16, roughness: 0.35 })); thumb.castShadow = true; chest.add(thumb);
   const up = V(0, 1, 0), d = V(), place = (m, a, b) => { m.position.copy(a); d.subVectors(b, a); m.scale.y = max(1e-4, d.length()); m.quaternion.setFromUnitVectors(up, d.normalize()); };
   // a: angle in the wing's plane, 0 = straight out, positive = forward. e: raised above the horizon
   const dir = (a, e) => V(k * cos(a) * cos(e), cos(a) * sin(e), sin(a));
@@ -95,7 +102,7 @@ function wing(k, chest, origin, boneMat, webMat) {
     let o = 0; const put = q => { pos[o++] = q.x; pos[o++] = q.y; pos[o++] = q.z; };
     nrm.set(-k * sin(base), cos(base), 0);
     for (let n = 0; n < 3; n++) for (let i = 0; i <= ACROSS; i++) for (let j = 0; j <= DOWN; j++) { // between the fingers, scalloped at the edge
-      const u = i / ACROSS, v = j / DOWN, belly = sin(PI * u), vv = v * (1 - 0.20 * belly);
+      const u = i / ACROSS, v = j / DOWN, belly = sin(PI * u), vv = v * (1 - 0.20 * belly - (i % ACROSS ? 0.035 * sin(i * 7.3 + n * 4.1) : 0));
       along(n, vv, P); along(n + 1, vv, Q); put(P.lerp(Q, u).addScaledVector(nrm, billow * belly * v * open));
     }
     for (let i = 0; i <= ACROSS; i++) for (let j = 0; j <= DOWN; j++) { // from the last finger to the flank
@@ -115,11 +122,20 @@ function wing(k, chest, origin, boneMat, webMat) {
 function webTexture() { // dark skin with branching veins
   const el = document.createElement('canvas'); el.width = el.height = 512; const g = el.getContext('2d');
   let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const base = g.createLinearGradient(0, 0, 0, 512); base.addColorStop(0, '#3d0e0b'); base.addColorStop(0.55, '#6a1e10'); base.addColorStop(1, '#2c0908'); g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+  const base = g.createLinearGradient(0, 0, 0, 512); base.addColorStop(0, '#2a1511'); base.addColorStop(0.55, '#4a2418'); base.addColorStop(1, '#1c0e0c'); g.fillStyle = base; g.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '20,4,4' : '190,80,40'},${0.02 + rnd() * 0.05})`; g.beginPath(); g.ellipse(rnd() * 512, rnd() * 512, 6 + rnd() * 34, 4 + rnd() * 14, rnd() * PI, 0, 7); g.fill(); }
   const vein = (x, y, a, w, n) => { g.lineCap = 'round'; for (let i = 0; i < n; i++) { const x1 = x + cos(a) * 15, y1 = y + sin(a) * 15; g.strokeStyle = `rgba(28,5,5,${0.25 + w * 0.09})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke(); x = x1; y = y1; a += (rnd() - 0.5) * 0.42; w *= 0.955; if (rnd() < 0.24 && w > 0.8) vein(x, y, a + (rnd() < 0.5 ? 1 : -1) * (0.4 + rnd() * 0.4), w * 0.65, n - i); } };
   for (const x of [8, 504]) for (let y = 30; y < 480; y += 52) vein(x, 512 - y, (x < 99 ? 0 : PI) + (x < 99 ? 1 : -1) * 0.75, 3.6, 16);
   const t = new THREE.CanvasTexture(el); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+function webBump() { // fine creases running out from the arm, crossed by slack folds
+  const N = 256, d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N, v = y / N, w = 0.5 + 0.20 * sin(u * 60 + sin(v * 4 + u * 7) * 1.1) + 0.015 * sin(v * 40 + sin(u * 14) * 4 + sin(v * 13 + u * 9) * 3) + 0.05 * sin(u * 143 + sin(v * 17 + u * 5) * 3), o = (y * N + x) * 4;
+    d[o] = d[o + 1] = d[o + 2] = clamp(w, 0, 1) * 255; d[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, N, N); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
 function flames() {
@@ -149,23 +165,24 @@ export async function dragon() {
     if (o.isBone) { b[o.name] = o; rest[o.name] = { p: o.position.clone(), w: o.getWorldPosition(V()) }; }
     if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (o.name === 'skin') skin(o.material, heat); }
   });
-  const boneMat = new THREE.MeshStandardMaterial({ color: 0x260a08, roughness: 0.5 }), webMat = new THREE.MeshStandardMaterial({ map: webTexture(), roughness: 0.62, side: THREE.DoubleSide });
+  const hide = scaleMap(); hide.repeat.set(1, 3);
+  const boneMat = new THREE.MeshStandardMaterial({ color: 0x3a1c14, roughness: 0.68, normalMap: hide, normalScale: new THREE.Vector2(0.9, 0.9) }), webMat = new THREE.MeshStandardMaterial({ map: webTexture(), roughness: 0.70, side: THREE.DoubleSide, bumpMap: webBump(), bumpScale: 1.4 });
   webMat.onBeforeCompile = s => { // sunlight glows through the thin skin
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
-        reflectedLight.directDiffuse += directionalLights[0].color * saturate(-dot(normal, directionalLights[0].direction) * .8 + .2) * diffuseColor.rgb * vec3(.55, .24, .12);
+        reflectedLight.directDiffuse += directionalLights[0].color * saturate(-dot(normal, directionalLights[0].direction) * .8 + .2) * diffuseColor.rgb * vec3(.85, .36, .17);
       #endif
-      reflectedLight.directDiffuse += diffuseColor.rgb * .10;`);
+      reflectedLight.directDiffuse += diffuseColor.rgb * .20;`);
   };
   const wings = [1, -1].map(k => wing(k, b.chest, rest.chest.w, boneMat, webMat));
 
   // Eyes: amber with a slit
   const el = document.createElement('canvas'); el.width = 512; el.height = 256; const g = el.getContext('2d');
-  g.fillStyle = '#1a0804'; g.fillRect(0, 0, 512, 256); const ir = g.createRadialGradient(256, 128, 6, 256, 128, 74); ir.addColorStop(0, '#ffe27a'); ir.addColorStop(0.45, '#ff9a1e'); ir.addColorStop(0.85, '#b03606'); ir.addColorStop(1, '#1a0804');
-  g.fillStyle = ir; g.beginPath(); g.arc(256, 128, 74, 0, 7); g.fill(); for (let i = 0; i < 90; i++) { const a = i * 2.399; g.strokeStyle = i % 2 ? 'rgba(90,20,0,.35)' : 'rgba(255,230,140,.3)'; g.beginPath(); g.moveTo(256 + cos(a) * 14, 128 + sin(a) * 14); g.lineTo(256 + cos(a) * 68, 128 + sin(a) * 68); g.stroke(); }
-  g.fillStyle = '#050201'; g.beginPath(); g.ellipse(256, 128, 9, 62, 0, 0, 7); g.fill();
+  g.fillStyle = '#1a0804'; g.fillRect(0, 0, 512, 256); const ir = g.createRadialGradient(256, 128, 6, 256, 128, 112); ir.addColorStop(0, '#d9b24a'); ir.addColorStop(0.45, '#b8741c'); ir.addColorStop(0.85, '#5a2408'); ir.addColorStop(1, '#1a0804');
+  g.fillStyle = ir; g.beginPath(); g.arc(256, 128, 112, 0, 7); g.fill(); for (let i = 0; i < 90; i++) { const a = i * 2.399; g.strokeStyle = i % 2 ? 'rgba(90,20,0,.35)' : 'rgba(255,230,140,.3)'; g.beginPath(); g.moveTo(256 + cos(a) * 14, 128 + sin(a) * 14); g.lineTo(256 + cos(a) * 104, 128 + sin(a) * 104); g.stroke(); }
+  g.fillStyle = '#050201'; g.beginPath(); g.ellipse(256, 128, 11, 88, 0, 0, 7); g.fill();
   const eyeMap = new THREE.CanvasTexture(el); eyeMap.colorSpace = THREE.SRGBColorSpace;
-  const eyeMat = new THREE.MeshStandardMaterial({ map: eyeMap, emissiveMap: eyeMap, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.08 }), HS = 1.22;
+  const eyeMat = new THREE.MeshStandardMaterial({ map: eyeMap, emissiveMap: eyeMap, emissive: 0xffffff, emissiveIntensity: 0.16, roughness: 0.08 }), HS = 1.22;
   const inHead = (x, y, z) => V(0, 1.150, 0.745).add(V(x, y, z).multiplyScalar(HS)).sub(rest.head.w);
   for (const k of [1, -1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.0140 * HS, 24, 16), eyeMat); e.position.copy(inHead(k * 0.0335, 0.0210, 0.0470)); e.rotation.y = k > 0 ? -0.42 : PI + 0.42; b.head.add(e); }
 
@@ -184,12 +201,12 @@ export async function dragon() {
       air += (fly - air) * ease(fly > air ? 3.2 : 2.4); open += (max(fly, show) - open) * ease(fly > open ? 7 : 3);
       go += (clamp(speed / 0.5 + abs(turn) * 0.5, 0, 1) * (1 - fly) - go) * ease(7);
       phase += dt * (min(speed, 1.6) * 5.2 + abs(turn) * 2.6);
-      beat += dt * (5.6 + 2.2 * clamp(speed / 6, 0, 1)) * (0.25 + 0.75 * open);
+      beat += dt * (4.6 + 1.8 * clamp(speed / 6, 0, 1)) * (0.25 + 0.75 * open) * (cos(beat) > 0 ? 0.86 : 1.2); // slow lift, quick push
       const gulp = clamp(age / HOLD, 0, 1), blast = age > HOLD && age < HOLD + LEN ? min(1, (age - HOLD) * 9) * min(1, (HOLD + LEN - age) * 5) : 0, breath = age < HOLD ? gulp * gulp * (3 - 2 * gulp) : 0, still = 1 - max(go, air);
       const ground = 1 - air, breathing = sin(t * 1.5) * still;
 
       // body
-      const stroke = sin(beat), lag = sin(beat - 0.9);
+      const stroke = sin(beat), lag = sin(beat - 0.9), glide = air * smoothGlide(t);
       b.body.position.set(rest.body.p.x, rest.body.p.y + air * (0.48 - 0.055 * stroke) + (cos(phase * 2) * 0.007 - 0.008) * go + breathing * 0.003, rest.body.p.z);
       b.body.rotation.set(-0.10 * air + 0.045 * air * cos(beat) - breath * 0.06, sin(phase) * 0.03 * go, sin(phase) * 0.025 * go - clamp(turn, -3, 3) * 0.12 * air);
       b.chest.rotation.set(-breath * 0.06 + blast * 0.05, sin(phase) * 0.03 * go, 0); b.chest.scale.set(1 + breathing * 0.010 + breath * 0.05, 1 + breathing * 0.008 + breath * 0.03, 1);
@@ -218,7 +235,7 @@ export async function dragon() {
 
       // wings
       fold = open * open * (3 - 2 * open);
-      const wide = air * 1, lift = mix(0.62 + 0.05 * sin(t * 1.1), 0.12 + 0.72 * stroke, wide), bend = mix(-0.25, 0.75 * lag - 0.05, wide);
+      const wide = air * 1, lift = mix(0.62 + 0.05 * sin(t * 1.1), mix(0.12 + 0.70 * stroke, 0.16 + 0.05 * stroke, glide), wide), bend = mix(-0.25, mix(0.75 * lag - 0.05, 0.10, glide), wide);
       const rate = cos(beat) * air; // skin bellies out against the stroke
       for (const w of wings) w(fold * (1 - 0.13 * max(0, rate) * air), lift, bend, -0.05 * rate + 0.03 * air + 0.012 * sin(t * 2.1), 0.16 + 0.01 * breathing);
     },

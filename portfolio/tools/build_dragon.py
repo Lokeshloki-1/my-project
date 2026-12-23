@@ -99,20 +99,21 @@ def sdf(p):
     d = smin(.08, d, ell(m, (0, .592, -.370), (.096, .096, .150)), ell(m, (0, .480, .235), (.086, .110, .110)))
     d = smin(.05, d, cap(m, (0, .655, .12), (0, .650, -.36), .044, .044))
     d = smin(.07, d, ell(m, (.070, .665, .070), (.052, .056, .120)))                           # wing muscle
-    d = smin(.090, d, cap(m, (.048, .670, .128), (.088, .520, .230), .036, .054))
-    d = smin(.070, d, ell(m, (.092, .470, .165), (.040, .095, .070), rx=.45), ell(m, (.090, .500, .262), (.040, .052, .044)))
-    fore = smin(.030, cap(m, SHO, ELB, .056, .050), cap(m, ELB, WRI, .0480, .0310), ell(m, (.098, .325, .140), (.036, .075, .043), rx=.15))
-    fore = smin(.020, fore, cap(m, WRI, PAW, .0310, .0330), ell(m, (.094, .385, .080), (.018, .022, .026)))
+    d = smin(.040, d, cap(m, (.052, .672, .120), (.092, .520, .235), .034, .050))
+    d = smin(.038, d, ell(m, (.094, .470, .165), (.040, .095, .070), rx=.45), ell(m, (.090, .500, .262), (.040, .052, .044)))
+    fore = smin(.030, cap(m, SHO, ELB, .052, .042), cap(m, ELB, WRI, .0420, .0255), ell(m, (.098, .325, .140), (.036, .075, .043), rx=.15))
+    fore = smin(.020, fore, cap(m, WRI, PAW, .0265, .0300), ell(m, (.094, .385, .080), (.018, .022, .026)))
     d = smin(.042, d, smin(.022, fore, paw(m, (.090, 0, .192), 1.1)))
     hind = smin(.050, ell(m, (.076, .510, -.350), (.062, .145, .118), rx=-.45), cap(m, HIP, KNE, .076, .054))
-    hind = smin(.030, hind, cap(m, KNE, HOC, .0500, .0230), ell(m, (.100, .345, -.335), (.034, .085, .050), rx=.95))
+    hind = smin(.030, hind, cap(m, KNE, HOC, .0460, .0200), ell(m, (.100, .345, -.335), (.034, .085, .050), rx=.95))
     hind = smin(.022, hind, cap(m, HOC, TOE, .0260, .0280), ell(m, (.088, .214, -.503), (.019, .024, .022)))
-    d = smin(.090, d, smin(.022, hind, paw(m, (.088, 0, -.392), 1.1)))
+    d = smin(.045, d, smin(.022, hind, paw(m, (.088, 0, -.392), 1.1)))
     for F, k in ((NF, .05), (TF, .045)):
         for i, ((*a, ra), (*b, rb)) in enumerate(zip(F, F[1:])):
             d = smin(k if i < 6 else .004, d, cap(m, a, b, ra, rb))
     tip = ell(m, (0, .262, -1.935), (.062, .009, .085), rx=-.28)                                   # spade at the end of the tail
     d = smin(.012, d, np.maximum(tip, x * .75 + (-1.985 - z) * 1.0 - .012))
+    d = smin(.020, d, cap(m, (.036, .640, .250), (.044, .790, .455), .030, .018), cap(m, (.044, .790, .455), (.036, 1.030, .600), .018, .016))   # cords along the neck
     near = (z > .50) & (y > .95)
     if near.any(): d = np.where(near, smin(.050, d, head((m - H) / A(HS)) * HS), d)
     # broad plates under throat, chest and belly
@@ -181,6 +182,8 @@ def main():
     v = (c + (v2 - c) / ((lo + hi) / 2)[:, None]).astype(np.float32)
     used = np.unique(f); re = np.full(len(v), -1); re[used] = np.arange(len(used)); v, f = v[used], re[f]
     if (np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) * (v[f].mean(1) * A([1, 0, 0]))).sum() < 0: f = f[:, ::-1]
+    flank = np.clip((v[:, 2] + .27) / .06, 0, 1) * np.clip((.13 - v[:, 2]) / .06, 0, 1) * np.clip((v[:, 1] - .44) / .05, 0, 1) * np.clip((.645 - v[:, 1]) / .05, 0, 1) * (np.abs(v[:, 0]) > .05)
+    v[:, 0] += (np.sign(v[:, 0]) * flank * .0042 * np.sin((v[:, 2] + .30 * v[:, 1]) * 2 * np.pi / .052)).astype(np.float32)        # ribs
     e = np.r_[f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]
     adj = coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (len(v),) * 2).tocsr(); adj.data[:] = 1
     adj = diags(1 / np.maximum(np.asarray(adj.sum(1)).ravel(), 1)) @ adj
@@ -209,7 +212,9 @@ def main():
     def noise(p, freq): return map_coordinates(NG, (p * freq).T, order=1, mode='grid-wrap')
     NG = rng.random((32, 32, 32)).astype(np.float32)
     mott = .5 * noise(v, 11) + .3 * noise(v, 27) + .2 * noise(v, 70)
-    col = A([.165, .014, .012]) + (A([.330, .040, .018]) - A([.165, .014, .012])) * np.clip(mott * 1.7 - .35, 0, 1)[:, None]
+    big = .6 * noise(v, 4.5) + .4 * noise(v, 13)
+    col = A([.034, .020, .017]) + (A([.215, .062, .030]) - A([.034, .020, .017])) * np.clip((mott * .6 + big * .9) * 2.9 - 1.95, 0, 1)[:, None]
+    dust = up(big, .52, .70) * up(mott, .45, .60) * .35; col = col * (1 - dust[:, None]) + A([.200, .135, .085]) * dust[:, None]
     back = up(n[:, 1], .35, .95) * (np.abs(v[:, 0]) < .12); col *= (1 - .68 * back)[:, None]
     limb = up(.30 - v[:, 1], 0, .22) * (v[:, 2] > -.62); col *= (1 - .72 * limb)[:, None]; col *= (1 - .75 * up(-v[:, 2], 1.0, 1.9))[:, None]
     # how far round to the underside: plates follow neck, belly and tail
@@ -217,12 +222,13 @@ def main():
     _, i = cKDTree(mid).query(v); tang = np.gradient(mid, axis=0); tang /= np.linalg.norm(tang, axis=1, keepdims=True); down = np.cross(tang, [1, 0, 0]); down *= np.sign(-down[:, 1:2] + 1e-9)
     dirn = v - mid[i]; dirn[:, 0] *= 1; dirn /= np.maximum(np.linalg.norm(dirn, axis=1, keepdims=True), 1e-6)
     arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(mid, axis=0), axis=1))]; s = arc[i] + ((v - mid[i]) * tang[i]).sum(1)
-    belly = up((dirn * down[i]).sum(1), .60, .74) * (np.abs(v[:, 0]) < .10) * (1 - isH) * up(v[:, 2], -1.75, -1.2) * np.where((v[:, 1] < .42) & (np.abs(v[:, 0]) > .06) & (v[:, 2] > -.6), 0, 1)
+    belly = up((dirn * down[i]).sum(1), .60, .74) * (np.abs(v[:, 0]) < .10) * (1 - isH) * up(v[:, 2], -1.75, -1.2) * np.where((v[:, 1] < .42) & (np.abs(v[:, 0]) > .06) & (v[:, 2] > -.6) | (v[:, 1] < .33) & (v[:, 2] > -.70), 0, 1)
     seam = np.exp(-((np.abs((s / .034) % 1 - .5) - .5) / .13) ** 2)
-    col = col * (1 - belly[:, None]) + A([.42, .215, .075]) * (.75 + .5 * mott)[:, None] * (1 - .72 * seam)[:, None] * belly[:, None]
-    v = v + n * ((.0022 * (1 - seam) - .0022 * seam) * belly)[:, None].astype(np.float32)
+    col = col * (1 - belly[:, None]) + A([.215, .140, .085]) * (.45 + .8 * mott)[:, None] * (1 - .80 * seam)[:, None] * belly[:, None]
+    v = v + n * ((.0042 * (1 - seam) - .0034 * seam) * belly)[:, None].astype(np.float32)
+    n2 = normals(v, f); n = n2 * np.sign((n2 * n).sum(1, keepdims=True) + 1e-9)
     # face: darker brow and snout, pale jaw, red mouth, black lids
-    col = col * (1 - (isH * up(q[:, 1], .0, .03) * .45)[:, None]); pj = isH * up(-q[:, 1], .035, .055); col = col * (1 - pj[:, None]) + A([.36, .17, .06]) * pj[:, None]
+    col = col * (1 - (isH * up(q[:, 1], .0, .03) * .45)[:, None]); pj = isH * up(-q[:, 1], .035, .055); col = col * (1 - pj[:, None]) + A([.200, .130, .078]) * pj[:, None]
     lid = np.linalg.norm((mq - EYE) / A([1, .8, 1.1]), axis=1); col *= (1 - .85 * np.clip(1 - (lid - .0135) / .006, 0, 1))[:, None]
     inside = isH * np.clip(1 - np.abs(q[:, 1] - lip_at(mq[:, 0], q[:, 2])) / .0055, 0, 1) * (ao < .42) * (q[:, 2] > .01); col = col * (1 - inside[:, None]) + A([.42, .05, .04]) * inside[:, None]
     col = np.clip(col * ao[:, None] ** .9, 0, 1)

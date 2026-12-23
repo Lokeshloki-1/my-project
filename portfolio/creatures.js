@@ -33,7 +33,7 @@ export function personMaterials(root) {
 
 // The dragon's body, wings and fire live in dragon.js; this decides what it does on the page.
 export async function dragon() {
-  const SIZE = 1.25, pet = await makeDragon(), { root } = pet;
+  const SIZE = 0.92, pet = await makeDragon(), { root } = pet;
   root.scale.setScalar(SIZE);
   let wait = 1.6, pace = 0, aloft = 0, yaw = 0, turn = 0;
   const breathe = () => { if (!pet.busy()) { pet.breathe(); dispatchEvent(new Event('dragon-fire')); } };
