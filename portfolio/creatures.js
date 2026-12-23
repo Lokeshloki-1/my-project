@@ -1,6 +1,6 @@
-// The lion and the person, and what they do.
+// The dragon and the person, and what they do.
 import * as THREE from './vendor/three.bundle.min.js';
-import { lion as makeLion } from './lion.js';
+import { dragon as makeDragon } from './dragon.js';
 
 const load = name => new THREE.GLTFLoader().loadAsync(new URL(`models/${name}.glb`, import.meta.url).href).then(g => g.scene);
 const wave = (t, speed, shift = 0) => Math.sin(t * speed + shift);
@@ -31,22 +31,23 @@ export function personMaterials(root) {
   });
 }
 
-// The lion's body and gait live in lion.js; this decides what it does on the page.
-export function lion() {
-  const SIZE = 1.42, pet = makeLion(8), { root } = pet;
+// The dragon's body, wings and fire live in dragon.js; this decides what it does on the page.
+export async function dragon() {
+  const SIZE = 1.25, pet = await makeDragon(), { root } = pet;
   root.scale.setScalar(SIZE);
-  let call = 0, wait = 1.2, pace = 0;
-  const roar = () => { if (call <= 0) { call = 1; dispatchEvent(new Event('lion-roar')); } };
+  let wait = 1.6, pace = 0, aloft = 0, yaw = 0, turn = 0;
+  const breathe = () => { if (!pet.busy()) { pet.breathe(); dispatchEvent(new Event('dragon-fire')); } };
   return {
-    root, roar,
-    // moved: metres travelled this frame, finale: 0..1 at the end of the walk, lookX: where the viewer points, away: metres to the camera
-    update(t, dt, moved, finale, lookX, away) {
-      pace += (Math.min(moved / Math.max(dt, 1e-3) / SIZE, 5) - pace) * (1 - Math.exp(-dt * 8));
-      if (finale > 0.9) { wait -= dt; if (wait < 0) { wait = 11; roar(); } } else wait = 1.2;
-      call = Math.max(0, call - dt / 2.4);
-      const u = 1 - call, open = call > 0 ? Math.min(1, u * 5) * Math.min(1, call * 3.2) : 0;
-      pet.detail(away < 4.5 ? 7 : 2); // fine coat only when you can see it
-      pet.update(t, dt, pace, lookX * 0.55 * (1 - Math.min(1, pace)), 0, 0, 0, open);
+    root, breathe, setView: pet.setView,
+    // moved: metres travelled this frame, finale: 0..1 at the end of the way, lookX: where the viewer points
+    update(t, dt, moved, finale, lookX) {
+      const ease = k => 1 - Math.exp(-dt * k);
+      pace += (Math.min(moved / Math.max(dt, 1e-3) / SIZE, 8) - pace) * ease(8);
+      turn += ((root.rotation.y - yaw) / Math.max(dt, 1e-3) - turn) * ease(8); yaw = root.rotation.y;
+      aloft = pace > 0.9 ? 0.7 : Math.max(0, aloft - dt); // take off when you scroll, land a moment after you stop
+      if (finale > 0.9) { wait -= dt; if (wait < 0) { wait = 10; breathe(); } } else wait = 1.6;
+      const fly = aloft > 0 ? 1 : 0;
+      pet.update(t, dt, pace, fly, lookX * 0.6, turn, finale * 0.9);
     },
   };
 }

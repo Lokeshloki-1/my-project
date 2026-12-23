@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.bundle.min.js';
-import { lion, person } from './creatures.js';
+import { dragon, person } from './creatures.js';
 
 const BAY = 7, HALL_END = -238, LAST_GATE = -264;
 const LED = new THREE.Color(1, 0.62, 0.3), sunDay = new THREE.Color(0xfff1dc), sunLow = new THREE.Color(0xff9a55);
@@ -30,7 +30,6 @@ export async function start(content, calm) {
   renderer.shadowMap.enabled = true;
   const file = path => new URL(path, import.meta.url).href;
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
-  camera.layers.enable(1); // the lion's coat, which the floor reflection leaves out
   const hemi = new THREE.HemisphereLight(0xffffff, 0x7d8799, 1), sun = new THREE.DirectionalLight(0xfff0dd, 1);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -48,7 +47,7 @@ export async function start(content, calm) {
   };
   const env = name => new THREE.EXRLoader().loadAsync(file(`env/${name}.exr`)).then(t => { t.mapping = THREE.EquirectangularReflectionMapping; return t; });
   const [outlines, concrete, concreteN, surroundings, pet, me] = await Promise.all([
-    fetch(file('fonts/figtree-black.json')).then(r => r.json()), tile('concrete'), tile('concrete-normal'), env('day'), lion(), person(), fonts]);
+    fetch(file('fonts/figtree-black.json')).then(r => r.json()), tile('concrete'), tile('concrete-normal'), env('day'), dragon(), person(), fonts]);
   scene.environment = surroundings;
 
   // Helpers
@@ -354,6 +353,7 @@ export async function start(content, calm) {
     squeeze = tall ? 0.55 : Math.min(1, camera.aspect / 1.5);
     camera.fov = tall ? 66 : 50;
     camera.updateProjectionMatrix();
+    pet.setView(h * ratio);
     // Step back until the whole name fits; past 46 m shrink the letters instead.
     const view = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * 0.93;
     zStart = Math.min(46, Math.max(26, (widest + 5.6) / view + 1.5));
@@ -369,12 +369,13 @@ export async function start(content, calm) {
   let timer;
   addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(layout, 120); });
 
-  const mouse = { x: 0, y: 0 }, ray = new THREE.Raycaster(), tip = new THREE.Vector3();
+  const mouse = { x: 0, y: 0 }, tip = new THREE.Vector3();
   addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; });
-  addEventListener('click', e => { // tap the lion and it roars
+  addEventListener('click', e => { // tap the dragon and it breathes fire
     if (e.target.closest('a, button')) return;
-    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-    if (ray.intersectObject(pet.root, true).length) pet.roar();
+    // near enough counts, so it is easy with a finger
+    const spot = tip.set(petX, 0.95, petZ).project(camera), size = innerHeight * 1.05 / (camZ - petZ) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / 2;
+    if (Math.hypot((spot.x + 1) / 2 * innerWidth - e.clientX, (1 - spot.y) / 2 * innerHeight - e.clientY) < Math.max(size, 44)) pet.breathe();
   });
 
   // ---------- Frame ----------
@@ -415,9 +416,9 @@ export async function start(content, calm) {
     const open = smooth(19, 7, camZ);
     doors.forEach(d => { d.scale.x = mix(1, 0.1, open); });
 
-    // Lion: runs ahead while you scroll, turns to look at you when you stop, peeks in close before Skills
+    // Dragon: flies ahead while you scroll, lands and turns to look at you when you stop, peeks in close before Skills
     const peek = Math.exp(-(((camZ + 46) / 3.5) ** 2)), finale = smooth(-244, -249, camZ);
-    const goalZ = Math.min(camZ - mix(mix(6.4, 2.7, peek), tall ? 10 : 6.6, finale), 7);
+    const goalZ = Math.min(camZ - mix(mix(7.2, 3.9, peek), tall ? 10.5 : 7.4, finale), 7);
     const before = petZ;
     petZ += (goalZ - petZ) * ease(7);
     const dz = petZ - before;
@@ -426,11 +427,11 @@ export async function start(content, calm) {
     const beside = camZ < -2 ? sideNow * 0.45 : 0.9;
     petX += (mix(beside, tall ? 0 : 3.35, finale) * squeeze - petX) * ease(2);
     still = Math.abs(dz) / dt > 0.7 ? 0 : still + dt;
-    const facing = still > 0.6 || peek > 0.5 || finale > 0.5 ? -petX * 0.12 + 0.35 - 0.95 * finale : dz > 0 ? 0 : Math.PI;
+    const facing = still > 0.6 || peek > 0.5 || finale > 0.5 ? -petX * 0.12 + 0.35 - 0.62 * finale : dz > 0 ? 0 : Math.PI;
     yaw += (facing - yaw) * ease(6);
     pet.root.position.set(petX, 0, petZ);
     pet.root.rotation.y = yaw;
-    pet.update(t, dt, Math.abs(dz), finale, lookX, camZ - petZ);
+    pet.update(t, dt, Math.abs(dz), finale, lookX);
 
     me.update(t, clamp(Math.atan2(camera.position.x - me.root.position.x, camZ - me.root.position.z), -0.7, 0.7));
     chips.forEach((c, n) => { c.quaternion.copy(camera.quaternion); c.position.y += Math.sin(t * 1.4 + n * 1.9) * 0.0016; });
@@ -458,7 +459,7 @@ export async function start(content, calm) {
     if (bubble.hidden === greet) bubble.hidden = !greet;
     if (greet) {
       camera.updateMatrixWorld();
-      tip.set(petX, 1.75, petZ).project(camera);
+      tip.set(petX, tall ? 2.45 : 2.3, petZ).project(camera);
       const w = bubble.offsetWidth / 2 + 10;
       bubble.style.left = clamp((tip.x + 1) / 2 * innerWidth, w, innerWidth - w) + 'px';
       bubble.style.top = (1 - tip.y) / 2 * innerHeight + 'px';

@@ -80,18 +80,19 @@ $('sound').onclick = () => {
   gain.gain.linearRampToValueAtTime(on ? 0.6 : 0, audio.currentTime + 0.8);
 };
 
-// The lion's roar, made from noise and a falling growl; heard only when sound is on
-addEventListener('lion-roar', () => {
+// The dragon's fire: a rushing, crackling noise over a low growl; heard only when sound is on
+addEventListener('dragon-fire', () => {
   if (!audio || $('sound').getAttribute('aria-pressed') !== 'true') return;
-  const t = audio.currentTime + 0.1, len = 2.1, buf = audio.createBuffer(1, audio.sampleRate * len, audio.sampleRate), d = buf.getChannelData(0);
-  let brown = 0;
-  for (let i = 0; i < d.length; i++) { const s = i / audio.sampleRate; brown = brown * 0.97 + (Math.random() * 2 - 1) * 0.12; d[i] = brown * (0.55 + 0.45 * Math.sign(Math.sin(s * 2 * Math.PI * (31 - 5 * s)))); }
-  const noise = audio.createBufferSource(), growl = audio.createOscillator(), low = audio.createBiquadFilter(), mouth = audio.createBiquadFilter(), g = audio.createGain(), gg = audio.createGain();
-  noise.buffer = buf; growl.type = 'sawtooth'; growl.frequency.setValueAtTime(95, t); growl.frequency.linearRampToValueAtTime(150, t + 0.35); growl.frequency.exponentialRampToValueAtTime(58, t + len);
-  low.frequency.value = 1100; mouth.type = 'peaking'; mouth.gain.value = 11; mouth.Q.value = 1.2; mouth.frequency.setValueAtTime(280, t); mouth.frequency.linearRampToValueAtTime(620, t + 0.4); mouth.frequency.linearRampToValueAtTime(240, t + len);
-  gg.gain.value = 0.22; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.25); g.gain.exponentialRampToValueAtTime(0.002, t + len);
-  noise.connect(low); growl.connect(gg).connect(low); low.connect(mouth).connect(g).connect(audio.destination);
-  noise.start(t); growl.start(t); noise.stop(t + len); growl.stop(t + len);
+  const t = audio.currentTime + 0.05, start = t + 0.5, len = 2.4, buf = audio.createBuffer(1, audio.sampleRate * len, audio.sampleRate), d = buf.getChannelData(0);
+  let brown = 0, crack = 0;
+  for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; brown = brown * 0.985 + w * 0.07; if (Math.random() < 0.0006) crack = 0.8; crack *= 0.992; d[i] = brown + w * (0.05 + crack * 0.35); }
+  const noise = audio.createBufferSource(), growl = audio.createOscillator(), rush = audio.createBiquadFilter(), low = audio.createBiquadFilter(), g = audio.createGain(), gg = audio.createGain();
+  noise.buffer = buf; rush.frequency.setValueAtTime(300, start); rush.frequency.linearRampToValueAtTime(2600, start + 0.25); rush.frequency.exponentialRampToValueAtTime(260, start + len);
+  g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(0.55, start + 0.12); g.gain.setValueAtTime(0.5, start + 1.5); g.gain.exponentialRampToValueAtTime(0.002, start + len);
+  growl.type = 'sawtooth'; growl.frequency.setValueAtTime(48, t); growl.frequency.linearRampToValueAtTime(82, start); growl.frequency.exponentialRampToValueAtTime(38, start + len); low.frequency.value = 420;
+  gg.gain.setValueAtTime(0, t); gg.gain.linearRampToValueAtTime(0.16, start); gg.gain.exponentialRampToValueAtTime(0.002, start + len);
+  noise.connect(rush).connect(g).connect(audio.destination); growl.connect(low).connect(gg).connect(audio.destination);
+  noise.start(start); growl.start(t); growl.stop(start + len);
 });
 
 // The counter eases towards how far loading really is. The page works without WebGL.
