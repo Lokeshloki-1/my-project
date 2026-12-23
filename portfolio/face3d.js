@@ -36,7 +36,7 @@ uniform float ASP, MELT;      // canvas width / height; MELT: is there any liqui
 uniform float CUT;            // the melt stays above this line (canvas y, 0..1): the clone's text panel stays clear
 uniform float T, MOUTH, HOVER, AR;
 uniform float SHOW;           // 0: all dark .. 1: the face is there
-uniform vec3 CUR;             // the drop resting under the cursor: where on the canvas, and how thick
+uniform vec4 CUR;             // the drop resting under the cursor: where on the canvas, how thick, and how deep the ring round it
 uniform vec3 WARP;            // the pointer on the face: where (image coords) and how strong
 uniform vec2 ROT;             // how far the head is turned: x sideways, y up and down (-1..1)
 uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
@@ -81,10 +81,15 @@ float skull_at(vec2 b){
   return texture2D(SK, q).r;
 }
 // how thick the liquid is here: what has been painted, and the small drop under the cursor
+float ringAt(vec2 c){
+  vec2 o = (c - CUR.xy)*vec2(ASP, 1.);
+  float an = atan(o.y, o.x + 1e-5), d = length(o)*(1. + .05*sin(an*2. - T*.5) + .04*sin(an*3. + T*.6)) - .118;
+  return CUR.w*exp(-d*d/(.027*.027))*(.8 + .2*sin(an + T*.35));
+}
 float thick(vec2 c){
   vec2 o = (c - CUR.xy)*vec2(ASP, 1.);
   float an = atan(o.y, o.x + 1e-5), r = .052*(1. + .06*sin(an*2. + T*.7) + .04*sin(an*3. - T*.9));
-  return texture2D(DYE, vec2(c.x, 1. - c.y)).r*2. + CUR.z*exp(-dot(o, o)/(r*r));
+  return texture2D(DYE, vec2(c.x, 1. - c.y)).r*2. + CUR.z*exp(-dot(o, o)/(r*r)) - (CUR.w > .004 ? ringAt(c) : 0.);
 }
 float line(float x, float w){ return exp(-x*x/(w*w)); }
 // the face as a dark grey mask: the picture's light and shade, without its colours
@@ -179,7 +184,7 @@ void main(){
   if (MELT > .5){
     float fade = smoothstep(CUT + .05, CUT - .01, v.y);            // stays above the clone's text panel
     const float h = .0055;
-    float H = thick(v);
+    float H = thick(v) + (CUR.w > .004 ? 2.*ringAt(v) : 0.);      // the ring is a groove: its slopes count as liquid too
     vec4 dye = texture2D(DYE, vec2(v.x, 1. - v.y));
     if (max(H, dye.g*.2) > .012 && fade > 0.){
       vec3 col0 = col;
@@ -224,7 +229,7 @@ void main(){
       col = under;
       // grey mist where the liquid is thin, a dark hem at its foot
       // where it has closed: pale lavender mist with blurred green and blue seams, and dark hollows in it
-      float mist = smoothstep(0., .75, dye.g)*(1. - inside)*(1. - fresh*.85);
+      float mist = smoothstep(0., .5, dye.g)*(1. - inside)*(1. - fresh*.85);
       if (mist > .004){
         float n1 = vnoise(p*1.9 + vec2(T*.05, 3.)) + .25*(vnoise(p*4.1 - T*.07) - .5), hollow = smoothstep(.6, .78, n1);
         vec3 fog = vec3(.31, .305, .40)*(.75 + .5*vnoise(p*1.3 + 5. - T*.04));
@@ -253,7 +258,8 @@ void main(){
       col = mix(col, col*.12, dark);
       col += exp(-lowr*lowr/(lineW*lineW*.45))*mix(.12, .62, fresh);                               // a thin line, black, then metal
       vec3 m = lowr - .3;
-      vec3 metal = smoothstep(0., .1, m)*(1. - .9*exp(-pow((m - .3)/.055, vec3(2.))))*(1. - .8*exp(-pow((m - .75)/.07, vec3(2.))))*(1. - .5*exp(-pow((m - 1.3)/.1, vec3(2.))))*rimmed;
+      vec3 metal = smoothstep(0., .1, m)*(1. - .9*exp(-pow((m - .3)/.055, vec3(2.))))*(1. - .8*exp(-pow((m - .75)/.07, vec3(2.))))*(1. - .5*exp(-pow((m - 1.3)/.1, vec3(2.))));
+      metal *= (1. - .85*smoothstep(.72, .97, sin(H*15. + 9.*vnoise(p*vec2(1.3, 2.2) + 3.) + vec3(-.3, 0., .3))))*rimmed;
       col = mix(col, vec3(.93, .95, 1.), metal*mix(.3, .96, fresh)*smoothstep(.12, .4, H));
       // the sides, which face neither light, split into a little colour
       float side = smoothstep(.45, 1.1, abs(g.x)*.2)*(1. - film.g)*(1. - dark.g);
@@ -501,7 +507,7 @@ void main(){
       div: prog("gl_FragColor=vec4(.5*(a(X).x-a(-X).x+a(Y).y-a(-Y).y));"),
       pres: prog("gl_FragColor=vec4((a(X).r+a(-X).r+a(Y).r+a(-Y).r-b(vec2(0.)).r)*.25);"),
       proj: prog("gl_FragColor=vec4(a(vec2(0.)).xy-.5*vec2(b(X).r-b(-X).r,b(Y).r-b(-Y).r),0.,0.);"),
-      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;float D=DT*Q.x,dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));o.g=clamp(o.g+(o.r>.4?DT*.7:-DT*.1-D*.07),0.,1.);o.b=max(0.,o.b-DT*(o.b>1.?Q.y:Q.z));gl_FragColor=o;"),
+      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;float D=DT*Q.x,dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));o.g=clamp(o.g+(o.r>.27?DT*.42:-DT*.08-D*.035),0.,1.);o.b=max(0.,o.b-DT*(o.b>1.?Q.y:Q.z));gl_FragColor=o;"),
     };
     if (Object.values(S).some((x) => !x)) return null;
     const buf = (w, h, type) => {
@@ -683,8 +689,8 @@ void main(){
     const long = d(st.far, st.from);
     if (d(p, st.from) >= long) { if (d(p, st.from) > long) st.farT = tm; st.far = p; }
     else if (long > 90 && d(p, st.far) > 20) {
-      const quick = long / Math.max(1, st.farT - st.fromT) * 1000 > Math.min(900, hr.width);      // px a second
-      st.moves = quick ? (st.moves || 0) + 1 : st.moves >= 4 ? st.moves : Math.max(0, (st.moves || 0) - 1);
+      const quick = long / Math.max(1, st.farT - st.fromT) * 1000 > Math.min(700, hr.width * 0.7);      // px a second
+      st.moves = quick ? (st.moves || 0) + 1 : st.moves >= 1 ? st.moves : Math.max(0, (st.moves || 0) - 1);
       st.from = st.far; st.fromT = st.farT; st.far = p; st.farT = tm;
     }
   }, { passive: true });
@@ -766,10 +772,11 @@ void main(){
     if (m !== "big" || now - (st.openAt || 0) < 2500) { st.ptr = st.brush = null; }
     if (fluid && m === "big") {
       const a = W / H, room = panelY / hero.clientHeight, sdt = Math.min(dt, 1 / 30);
-      // slow or few strokes only leave liquid; after four quick ones it may get deep enough to open
+      // slow or few strokes only leave liquid; after a quick one it may get deep enough to open
       if (now - (st.movedAt || 0) > 4000) { st.moves = 0; st.from = null; }
       if (now - (st.movedAt || 0) > 700) st.wide = Math.max(0, (st.wide || 0) - dt / 3);
-      st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 4 ? dt / 0.9 : -1)));      // four turns: this is the fifth move
+      st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 1 ? dt / 0.25 : -1)));      // it has turned back once: this is the second stroke
+      if (st.open >= 1) st.wasOpen = true; else if (!fluid.live) st.wasOpen = false;
       if (st.ptr) {
         const o = st.brush || st.ptr, k = 1 - Math.exp(-dt * 6.5), b = [o[0] + (st.ptr[0] - o[0]) * k, o[1] + (st.ptr[1] - o[1]) * k];
         const dx = (b[0] - o[0]) * a, dy = b[1] - o[1], len = Math.hypot(dx, dy);
@@ -778,11 +785,11 @@ void main(){
           st.movedAt = now;
         }
         const open = st.open;
-        if (open >= 1) st.wide = Math.min(1, (st.wide || 0) + len / 10);      // about ten canvas heights of rubbing to full width
-        const r = 0.05 + 0.055 * (st.wide || 0);
+        if (open >= 1) st.wide = Math.min(1, (st.wide || 0) + len / 5);      // about five canvas heights of rubbing to full width
+        const r = 0.066 + 0.014 * st.open + 0.06 * (st.wide || 0);
         if (len > 0.0006 && b[1] < room + 0.02) {
           const v = Math.min(1, 0.16 * len / Math.max(dt, 0.008)) / len * 0.35;
-          fluid.paint(o, b, r, (0.27 - 0.13 * open) * (1 - Math.exp(-len / (r * 1.1))), 0.3 + 0.5 * open, dx * v, dy * v);
+          fluid.paint(o, b, r, (0.27 + 0.03 * open) * (1 - Math.exp(-len / (r * 1.1))), 0.3 + 0.5 * open, dx * v, dy * v);
         }
         if (len > 0.0006 || !st.brush) st.brush = b;
       }
@@ -790,7 +797,7 @@ void main(){
         // every painted spot stays open for a good two seconds, then fades into mist: what was painted first goes first,
         // and wherever the pointer keeps passing it stays open. Before it may open, the strokes just melt away
         const o = st.open;
-        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), 3.6 - 1.7 * o, 1.08 - 0.72 * o, 1.08 - 0.7 * o);
+        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), 3.6 - 2.1 * o, 1.08 - 0.74 * o, 1.08 - 0.77 * o);
       }
       fluid.bind();
     }
@@ -821,7 +828,9 @@ void main(){
     const here = m === "big" && st.brush && st.over;
     st.curOn = (st.curOn || 0) + ((here ? 1 : 0) - (st.curOn || 0)) * Math.min(1, dt * 4);
     if (st.brush) st.cur = st.brush;
-    gl.uniform3f(U.CUR, st.cur ? st.cur[0] : 0.5, st.cur ? st.cur[1] : 0.5, st.curOn < 0.02 ? 0 : 0.34 * st.curOn);
+    const settled = st.wasOpen && now - (st.movedAt || 0) > 1400 && now - (st.movedAt || 0) < 9000;
+    st.ring = Math.max(0, Math.min(1, (st.ring || 0) + (settled ? dt / 1.6 : -dt / 0.5)));
+    gl.uniform4f(U.CUR, st.cur ? st.cur[0] : 0.5, st.cur ? st.cur[1] : 0.5, st.curOn < 0.02 ? 0 : 0.34 * st.curOn, st.curOn < 0.02 ? 0 : 0.2 * (st.ring || 0) * st.curOn);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
     if (m === "big") gl.uniform2f(U.ROT, st.rx, st.ry * 0.85);
     else gl.uniform2f(U.ROT, 0, 0);
