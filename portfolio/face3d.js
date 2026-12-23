@@ -310,7 +310,7 @@ void main(){
           if (m < f1){ f2 = f1; f1 = m; id += hs; } else if (m < f2){ f2 = m; id += hs*.37; }
         }
         float gap = sqrt(f2) - sqrt(f1);
-        float wd = .34*max(0., 1. - set*1.4)*step(.45 + set*.5, fract(id*3.7));
+        float wd = .22*max(0., 1. - set*1.4)*step(.45 + set*.5, fract(id*3.7));
         web = (1. - smoothstep(wd*.75, wd + .02, gap)) * step(.01, wd) * inside * (1. - CLOSE);
         webIn = 1. - smoothstep(wd*.2, wd*.8, gap);
       }
