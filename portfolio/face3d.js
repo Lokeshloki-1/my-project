@@ -232,7 +232,7 @@ void main(){
         fog = mix(fog, vec3(.16, .15, .50), .55*line(n1 - .42, .08));
         fog = mix(fog, vec3(.34, .10, .10), .35*line(n1 - .68, .05));
         fog *= 1. - .85*hollow;
-        col = mix(col, fog + col*.35, mist*.85);
+        col = mix(col, fog*1.25 + col*.3, mist*.9);
       }
       float body = smoothstep(.08, .6, H)*(1. - inside);
       col = mix(col, col*.55 + vec3(.085, .09, .115)*(.7 + .6*vnoise(p*3. + T*.08)), body);
@@ -501,7 +501,7 @@ void main(){
       div: prog("gl_FragColor=vec4(.5*(a(X).x-a(-X).x+a(Y).y-a(-Y).y));"),
       pres: prog("gl_FragColor=vec4((a(X).r+a(-X).r+a(Y).r+a(-Y).r-b(vec2(0.)).r)*.25);"),
       proj: prog("gl_FragColor=vec4(a(vec2(0.)).xy-.5*vec2(b(X).r-b(-X).r,b(Y).r-b(-Y).r),0.,0.);"),
-      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;vec2 z=(s-P.xy)*vec2(ASP*.7,1.);float away=smoothstep(0.,.2,length(z)-Q.z+.05*sin(z.y*9.+2.)+.05*sin(z.x*7.)),D=DT*Q.x*away,dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));o.g=clamp(o.g+(o.r>.42?DT*.32:-DT*.14-D*.12),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
+      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;float D=DT*Q.x,dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));o.g=clamp(o.g+(o.r>.4?DT*.7:-DT*.1-D*.07),0.,1.);o.b=max(0.,o.b-DT*(o.b>1.?Q.y:Q.z));gl_FragColor=o;"),
     };
     if (Object.values(S).some((x) => !x)) return null;
     const buf = (w, h, type) => {
@@ -549,9 +549,8 @@ void main(){
         if (flows) run(S.push, vel, vel[0], null, 0, P, [0, r, vx, -vy]);
         live = 17;
       },
-      // age: how fast it dries, 1 at rest, less while the pointer is still at work
-      // at, left: at rest it closes from the outside in, toward the point at; left is the radius still open
-      step(dt, age, at, left) {
+      // age: how fast it dries once its time is up; hold, fade: how fast a fresh stroke ages before and after that
+      step(dt, age, hold, fade) {
         if (live <= 0) return;
         live -= dt * Math.min(1, age);
         if (flows) {
@@ -560,7 +559,7 @@ void main(){
           for (let i = 0; i < 10; i++) run(S.pres, prs, prs[0], tmp[0]);
           run(S.proj, vel, vel[0], prs[0]);
         } else if ((owed += dt) < 0.25) return;              // coarse numbers: dry in bigger, rarer steps
-        run(S.creep, dye, dye[0], vel[0], flows ? dt : owed, [at[0], at[1], 0, 0], [age, 0, left, 0]); owed = 0;
+        run(S.creep, dye, dye[0], vel[0], flows ? dt : owed, null, [age, hold, fade, 0]); owed = 0;
       },
       bind() { done(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, dye[0].t); gl.activeTexture(gl.TEXTURE0); },
     };
@@ -676,7 +675,6 @@ void main(){
     if (e.pointerType !== "mouse" && !(st.drag && (e.buttons & 1))) return;
     const hr = hero.getBoundingClientRect();
     st.ptr = [(e.clientX - hr.left) / hr.width, (e.clientY - hr.top) / hr.height];
-    st.ptrAt = performance.now();
     // count the quick moves: one ends where the pointer turns back. A slow one takes the count back down,
     // unless it is open already: then any movement keeps it open
     const p = [e.clientX, e.clientY], d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -686,7 +684,7 @@ void main(){
     if (d(p, st.from) >= long) { if (d(p, st.from) > long) st.farT = tm; st.far = p; }
     else if (long > 90 && d(p, st.far) > 20) {
       const quick = long / Math.max(1, st.farT - st.fromT) * 1000 > Math.min(900, hr.width);      // px a second
-      st.moves = quick ? (st.moves || 0) + 1 : st.moves >= 7 ? st.moves : Math.max(0, (st.moves || 0) - 1);
+      st.moves = quick ? (st.moves || 0) + 1 : st.moves >= 4 ? st.moves : Math.max(0, (st.moves || 0) - 1);
       st.from = st.far; st.fromT = st.farT; st.far = p; st.farT = tm;
     }
   }, { passive: true });
@@ -768,22 +766,20 @@ void main(){
     if (m !== "big" || now - (st.openAt || 0) < 2500) { st.ptr = st.brush = null; }
     if (fluid && m === "big") {
       const a = W / H, room = panelY / hero.clientHeight, sdt = Math.min(dt, 1 / 30);
-      // slow or few strokes only leave liquid; after seven quick ones it may get deep enough to open
+      // slow or few strokes only leave liquid; after four quick ones it may get deep enough to open
       if (now - (st.movedAt || 0) > 4000) { st.moves = 0; st.from = null; }
       if (now - (st.movedAt || 0) > 700) st.wide = Math.max(0, (st.wide || 0) - dt / 3);
-      st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 7 ? dt / 0.9 : -1)));      // seven turns: this is the eighth move
+      st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 4 ? dt / 0.9 : -1)));      // four turns: this is the fifth move
       if (st.ptr) {
         const o = st.brush || st.ptr, k = 1 - Math.exp(-dt * 6.5), b = [o[0] + (st.ptr[0] - o[0]) * k, o[1] + (st.ptr[1] - o[1]) * k];
         const dx = (b[0] - o[0]) * a, dy = b[1] - o[1], len = Math.hypot(dx, dy);
         // the longer it keeps moving, the broader the strokes and the wider it opens: never all at once
         if (len > 0.0006) {
           st.movedAt = now;
-          if (!fluid.live) { st.lo = 1; st.hi = 0; }
-          st.lo = Math.min(st.lo, b[0] - 0.12 / a); st.hi = Math.max(st.hi, b[0] + 0.12 / a);      // how far across it reaches
         }
         const open = st.open;
         if (open >= 1) st.wide = Math.min(1, (st.wide || 0) + len / 10);      // about ten canvas heights of rubbing to full width
-        const r = 0.05 + 0.03 * (st.wide || 0);
+        const r = 0.05 + 0.055 * (st.wide || 0);
         if (len > 0.0006 && b[1] < room + 0.02) {
           const v = Math.min(1, 0.16 * len / Math.max(dt, 0.008)) / len * 0.35;
           fluid.paint(o, b, r, (0.27 - 0.13 * open) * (1 - Math.exp(-len / (r * 1.1))), 0.3 + 0.5 * open, dx * v, dy * v);
@@ -791,15 +787,10 @@ void main(){
         if (len > 0.0006 || !st.brush) st.brush = b;
       }
       if (fluid.live) {
-        // it is open only round the pointer, never the whole skull at once, and slowly closes everywhere else.
-        // When the pointer rests (a second, then about four to close) the opening shrinks little by little toward it,
-        // the farthest part first, and leaves mist behind
-        const rest = (now - (st.ptrAt || 0)) / 1000, moving = rest < 0.3, at = st.brush || [0.5, 0.4], open = st.open >= 1;
-        if (!st.mid || !open) st.mid = [(st.lo + st.hi) / 2, at[1]];
-        const kk = 1 - Math.exp(-dt / 0.2); st.mid = [st.mid[0] + (at[0] - st.mid[0]) * kk, st.mid[1] + (at[1] - st.mid[1]) * kk];
-        const far = Math.min(0.16, Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06), gone = (rest - 0.6) / 3.8;
-        const left = moving ? (open ? 0.03 : -9) : gone < 0 ? 9 : far - gone * (far + 0.16);
-        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? (open ? 7 : 0.22 + 3.4 * (1 - st.open)) : 5, moving && open ? st.mid : at, left);
+        // every painted spot stays open for a good two seconds, then fades into mist: what was painted first goes first,
+        // and wherever the pointer keeps passing it stays open. Before it may open, the strokes just melt away
+        const o = st.open;
+        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), 3.6 - 1.7 * o, 1.08 - 0.72 * o, 1.08 - 0.7 * o);
       }
       fluid.bind();
     }
