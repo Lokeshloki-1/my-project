@@ -20,7 +20,7 @@ void main() {
 }`;
 const FRAG = `#version 300 es
 precision highp float;
-in vec2 uv; uniform sampler2D map; uniform vec3 light, haze; uniform float alpha, soft, mist, time, grade; uniform vec2 view; out vec4 o;
+in vec2 uv; uniform sampler2D map; uniform vec3 light, haze; uniform float alpha, soft, mist, time, grade, foot; uniform vec2 view; out vec4 o;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.7, 78.2))) * 43758.5); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
 void main() {
@@ -32,7 +32,7 @@ void main() {
     o = vec4(haze * a, a); return;
   }
   vec4 t = texture(map, uv, soft);
-  o = vec4(mix(t.rgb * light, haze * t.a, mist), t.a) * alpha;
+  o = vec4(mix(t.rgb * light, haze * t.a, mist), t.a) * alpha * (1. - foot * smoothstep(.72, 1., uv.y)); // foot: sink into ground mist
 }`;
 
 // Measured on the photos, in pixels. `len` is beak to tail, so every pose comes out the same size.
@@ -51,6 +51,7 @@ const TREES = {
   crown: [['crown', .0017, 656, 474]],
   pine: [['branch', .00105, 560, 80], ['trunk', .0022, 100, 300, -.5]],
   limbs: [['limbs', .0014, 304, 372], ['trunk', .0021, 100, 380, -.42]],
+  trunk: [['trunk', .0024, 100, 330]],
 };
 // One line per stop: tree, background photo, its light, the haze colour
 const DAY = [1, 1, 1], STOPS = [
@@ -62,11 +63,13 @@ const DAY = [1, 1, 1], STOPS = [
   ['oak', 'moon', [.4, .5, .72], [.3, .38, .55]],
 ];
 
+const VY = .44; // height of the vanishing point
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
 const ease = t => t * t * (3 - 2 * t), step = (a, b, v) => ease(clamp((v - a) / (b - a)));
 const mix3 = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 
 export async function start(c, calm, onStop) {
+  const ahead = c.view === 'ahead'; // fly into the forest, instead of past it
   const canvas = document.getElementById('scene'), bubble = document.getElementById('bubble');
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true });
   if (!gl) throw Error('no WebGL 2');
@@ -135,13 +138,14 @@ export async function start(c, calm, onStop) {
     gl.uniform2f(u.pos, o.x, o.y); gl.uniform2f(u.size, o.w, o.h); gl.uniform2f(u.pivot, ...(o.pivot || [0, 0]));
     gl.uniform4f(u.warp, ...(o.warp || [0, 0, 1, 1])); gl.uniform3f(u.head, ...(o.head || [0, 0, 0]));
     gl.uniform1f(u.rot, o.rot || 0); gl.uniform1f(u.flip, o.flip ?? 1); gl.uniform1f(u.grade, o.grade || 0);
-    gl.uniform1f(u.alpha, o.alpha ?? 1); gl.uniform1f(u.soft, o.soft || 0); gl.uniform1f(u.mist, o.mist || 0);
+    gl.uniform1f(u.alpha, o.alpha ?? 1); gl.uniform1f(u.soft, o.soft || 0); gl.uniform1f(u.mist, o.mist || 0); gl.uniform1f(u.foot, o.foot || 0);
     gl.uniform3f(u.light, ...(o.light || light)); gl.uniform3f(u.haze, ...(o.haze || haze));
     gl.drawArrays(gl.TRIANGLES, 0, N * N * 6);
   };
   const back = (i, pan, alpha) => { // fills the screen, with spare width to pan through
     const p = photos[STOPS[i][1]]; if (!p || alpha <= 0) return;
     const k = Math.max(W * 1.16 / p.w, H * 1.06 / p.h), w = p.w * k, h = p.h * k;
+    if (ahead) { const z = 1.04 + pan; draw(p, { x: W * .5, y: H * VY, w: w * z, h: h * z, pivot: [.5, VY], alpha, light: STOPS[i][2], soft: .6 }); return; }
     draw(p, { x: -(w - W) * clamp(pan), y: (H - h) * .5, w, h, alpha, light: STOPS[i][2], soft: .6 });
   };
   const tree = (i, camX, sway) => {
@@ -152,6 +156,26 @@ export async function start(c, calm, onStop) {
       const grow = name === 'branch' ? 1 : Math.max(1, (H * 1.03 - y) / below); // on tall screens the trunk reaches further down
       draw(p, { x: x0 + shift * U * flip, y, w, h, pivot: [px / p.w, py / p.h], flip, rot: sway * .002, mist: .1, warp: [py / p.h, .01, 1, grow] });
     }
+  };
+  // --- flying ahead: flat trees at real distances. Depth 1 is one stop further on, everything closes in on (W / 2, VY).
+  const near = d => d > -.31 ? 1 / (1 + d * 3) : 0;
+  const deep = (kind, x0, y0, d, flip, sway) => {
+    const s = near(d); if (!s || s > 3.6) return;
+    const x = W * .5 + (x0 - W * .5) * s, y = H * VY + (y0 - H * VY) * s; if (x < -U * 1.6 * s || x > W + U * 1.6 * s) return;
+    for (const [name, k, px, py, shift = 0] of TREES[kind]) {
+      const p = photos[name], w = p.w * k * U * s, h = p.h * k * U * s, below = h * (1 - py / p.h), base = (H * 1.35 - y0) * s;
+      draw(p, { x: x + shift * U * s * flip, y: y + B * .012 * s, w, h, pivot: [px / p.w, py / p.h], flip, rot: sway * .002, warp: [py / p.h, .01, name === 'trunk' ? 2.6 : 1, name === 'branch' ? 1 : Math.max(1, base / below)],
+        mist: clamp(1 - s, .08, .4), foot: name === 'branch' ? 0 : 1 - step(.6, 1, s), soft: clamp(s - 1.2, 0, 3), alpha: (1 - step(1.9, 3.6, s)) * step(.27, .5, s) });
+    }
+  };
+  const rnd = n => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
+  const forest = (cam, sway) => { // the trees of the stops, and others lining the way on both sides, far to near
+    const list = STOPS.map(([kind], n) => [kind, xs[n] - cams[n], perchY(n), (n && n - 1) - cam, n === 1 ? -1 : 1]);
+    for (let m = Math.floor(cam * 5) - 1; m < cam * 5 + 6; m++) if (m > 1) {
+      const side = m % 2 ? 1 : -1, off = .95 + rnd(m) * .9;
+      list.push([rnd(m + 9) < .25 ? 'snag' : 'trunk', W * .5 + side * off * Math.max(W, U), H * .5, m / 5 + rnd(m + 5) * .08 - cam, side]);
+    }
+    list.filter(t => t[3] > -.31 && t[3] < 1).sort((a, b) => b[3] - a[3]).forEach(t => deep(...t, sway));
   };
   const bird = (key, x, y, o = {}) => {
     const b = BIRD[key], p = photos[b.file || key], k = B * (o.size || 1) / b.len, [k1, k2] = o.fold || [1, 1];
@@ -172,7 +196,7 @@ export async function start(c, calm, onStop) {
     still = scrollY === lastY ? still + dt : 0; lastY = scrollY;
     let goal = where();
     if (calm || still > .3) goal = Math.round(goal); // stopped half way: carry on to the nearest branch
-    const gap = goal - at, max = Math.max(.62, Math.abs(gap) * 1.5) * dt;
+    const gap = goal - at, max = Math.max(ahead ? .5 : .62, Math.abs(gap) * 1.5) * dt;
     if (calm) at = goal; else at += clamp(gap * Math.min(1, dt * 9), -max, max);
     if (Math.abs(goal - at) < .004) at = goal;
     if (Math.abs(gap) > .004) dir = Math.sign(gap);
@@ -182,20 +206,29 @@ export async function start(c, calm, onStop) {
     const same = STOPS[i][1] === STOPS[i + 1][1];
     light = mix3(STOPS[i][2], STOPS[i + 1][2], cross).map(v => Math.min(1.08, v * 1.22)); haze = mix3(STOPS[i][3], STOPS[i + 1][3], cross);
     gl.uniform2f(u.view, W, H); gl.uniform1f(u.time, calm ? 0 : time);
-    back(i, i ? .25 + f * .6 : f * .6, 1);
-    if (!same) back(i + 1, .25 + (f - 1) * .6 * (cross < 1 ? .4 : 0), photos[STOPS[i + 1][1]] ? cross : 0);
-    if (at < 2.2) draw(title, { x: -camX * .75, y: title.y, w: W, h: title.h / dpr, light: DAY, alpha: .93 });
+    const sway = calm ? 0 : Math.sin(time * .6), cam = i ? i - 1 + e : 0;
+    if (ahead) {
+      back(i, i ? .05 + e * .6 : .05, 1);
+      if (!same) back(i + 1, e * .05, photos[STOPS[i + 1][1]] ? cross : 0);
+      const s = 1.75 / Math.max(.2, 1 + (.25 - cam) * 3); // through the letters
+      if (at < 2.2 && s < 6) draw(title, { x: W / 2, y: H * VY + (title.y - H * VY) * s, w: W * s, h: title.h / dpr * s, pivot: [.5, 0], light: DAY, alpha: .93 * (1 - step(1.6, 5, s)) });
+    } else {
+      back(i, i ? .25 + f * .6 : f * .6, 1);
+      if (!same) back(i + 1, .25 + (f - 1) * .6 * (cross < 1 ? .4 : 0), photos[STOPS[i + 1][1]] ? cross : 0);
+      if (at < 2.2) draw(title, { x: -camX * .75, y: title.y, w: W, h: title.h / dpr, light: DAY, alpha: .93 });
+    }
     // The mist shader works in real pixels
     gl.uniform2f(u.view, W, H); draw(title, { x: 0, y: 0, w: W, h: H, grade: 1, alpha: .5, mist: camX / H * .5 });
-    const sway = calm ? 0 : Math.sin(time * .6);
-    for (let n = Math.max(0, i - 1); n <= Math.min(STOPS.length - 1, i + 2); n++) tree(n, camX, sway);
+    if (ahead) forest(cam, sway);
+    else for (let n = Math.max(0, i - 1); n <= Math.min(STOPS.length - 1, i + 2); n++) tree(n, camX, sway);
 
     // --- the eagle: t runs 0 to 1 in the direction it is travelling
     const flying = f > .002 && f < .998, t = dir > 0 ? f : 1 - f;
     turn += clamp((flying ? dir : 1) - turn, -dt * 9, dt * 9);
     const face = Math.abs(turn) < .12 ? .12 * (Math.sign(turn) || 1) : turn;
     const lift = Math.sin(Math.PI * f), up = [(270 - FEET[0]) / 680 * B, (240 - FEET[1]) / 680 * B];
-    const size = 1 + lift * .22, bx = mix(xs[i], xs[i + 1], e) - camX + up[0] + lift * W * (i ? .16 : 0);
+    const away = ahead && i > 0; // the eagle leads the way, so it gets smaller and nears the middle
+    const size = away ? 1 - lift * .42 : 1 + lift * .22, bx = (away ? xs[i] - cams[i] + (xs[i + 1] - cams[i + 1] - xs[i] + cams[i]) * e : mix(xs[i], xs[i + 1], e) - camX) + up[0] + lift * W * (i ? (away ? .24 : .16) : 0);
     let by = mix(perchY(i), perchY(i + 1), e) + up[1] - lift * H * (i ? .09 : .04);
     if (!flying) {
       const breath = Math.sin(time * 1.7) * .004, look = calm ? 0 : (Math.sin(time * .37) * Math.sin(time * .9 + 1)) * .09;

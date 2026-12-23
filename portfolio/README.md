@@ -4,6 +4,7 @@ A scroll-driven portfolio in a forest of real photographs. An eagle flies from b
 
 - `content.js`: your name, text, projects and links. This is the only file you need to edit.
 - `scene.js`: the forest and the flight. The tables at the top choose the tree, background photo and light of each stop.
+- `view` in `content.js`: `'side'` flies past the trees, `'ahead'` follows the eagle into the forest.
 - `main.js`, `style.css`: page text, navigation, sound.
 - `photos/`, `photos.html`: the photos and their credits (CC BY 2.0). Keep the credits link on the page, the licence requires it.
 

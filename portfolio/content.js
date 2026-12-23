@@ -6,6 +6,7 @@ export default {
   place: 'Tamil Nadu, India',
   timeZone: 'Asia/Kolkata',
   status: 'Open to work',
+  view: 'side', // 'side': fly past the trees. 'ahead': follow the eagle into the forest
   tagline: 'turning ideas into working software.',
   intro: 'I build web apps, business tools and APIs that people use every day.',
   focus: ['Web apps', 'Business tools', 'APIs & payments', 'Cloud deployment'],
