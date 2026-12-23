@@ -123,7 +123,7 @@ float streak(vec2 q){          // how much of the pointer's path runs through q
 float liquid(vec2 c){           // a small round drop at the pointer, its edge just stirring
   vec2 o = (c - LENS.xy)*vec2(ASP, 1.);
   float an = atan(o.y, o.x + 1e-5), r = LENS.z*(1. + .018*sin(an*3. + T*2.) + .012*sin(an*5. - T*1.6));
-  return LENS.z > 0. ? clamp((r*1.3 - length(o))/(r*.7), 0., 1.) : 0.;
+  return LENS.z > 0. ? clamp(.56 + (r*.91 - length(o))/min(r*.7, .07), 0., 1.) : 0.;
 }
 
 // the face as a dark grey mask: the picture's light and shade, without its colours
@@ -757,6 +757,8 @@ void main(){
     const mv = st.moved;
     // just passing over does nothing: the circle comes only while the button (or finger) is held down and moved
     if (st.drag && (e.buttons & 1) && (!mv || Math.hypot(e.clientX - mv[0], e.clientY - mv[1]) > 4)) {
+      // the further it has been dragged, the bigger the circle
+      if (st.moved) st.grow = Math.min(1, (st.grow || 0) + Math.hypot(e.clientX - st.moved[0], e.clientY - st.moved[1]) / (hr.height * 2.6));
       st.moved = [e.clientX, e.clientY]; st.moveAt = act.user;
       st.ptr = [(e.clientX - hr.left) / hr.width, (e.clientY - hr.top) / hr.height];
     }
@@ -875,7 +877,7 @@ void main(){
       st.dis = Math.max(0, (st.dis || 0) - dt * 3);
     } else if (st.lens) {
       st.dis = (st.dis || 0) + dt / 2.2;
-      if (st.dis >= 1 || m !== "big") { st.lens = 0; st.dis = 0; }
+      if (st.dis >= 1 || m !== "big") { st.lens = 0; st.dis = 0; st.grow = 0; }
     }
     const simulate = false;                                  // the opening is the small circle now
     if (simulate && fluid && m === "big") {
@@ -987,7 +989,10 @@ void main(){
     }
     gl.uniform1f(U.YOUNG, 0);
     gl.uniform1f(U.DIS, m === "big" ? st.dis || 0 : 0);
-    const lr = st.lens ? (fr.h / hero.clientHeight) * 0.17 * st.lens : 0, at = st.at || [0.5, 0.5];
+    // small at first, then growing until the whole skull fits inside it
+    st.size = st.lens ? (st.size || 0) + ((st.grow || 0) - (st.size || 0)) * Math.min(1, dt * 6) : 0;
+    const big = st.size * st.size * (3 - 2 * st.size);
+    const lr = st.lens ? (fr.h / hero.clientHeight) * (0.09 + 0.51 * big) * st.lens : 0, at = st.at || [0.5, 0.5];
     gl.uniform3f(U.LENS, at[0], at[1], lr);
     gl.uniform3f(U.SHUT, at[0], lr / (W / H), at[0] < 0.5 ? -1 : 1);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
