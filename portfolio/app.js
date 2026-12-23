@@ -7,7 +7,7 @@
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const state = {
-    clone: false, sound: false, tilt: true, talking: 0, speaking: false,
+    clone: false, sound: false, tilt: false, talking: 0, speaking: false,
     mx: 0, my: 0, warp: 0, busy: 0,
   };
 
@@ -709,7 +709,6 @@ Assistant:`;
 
   // tilt
   const tiltBtn = $("#tiltBtn");
-  tiltBtn.classList.add("on");
   tiltBtn.addEventListener("click", async () => {
     state.tilt = !state.tilt;
     tiltBtn.classList.toggle("on", state.tilt);

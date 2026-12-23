@@ -38,7 +38,6 @@ uniform float T, MOUTH, HOVER, AR;
 uniform float SHOW;           // 0: all dark .. 1: the face is there
 uniform vec3 CUR;             // the drop resting under the cursor: where on the canvas, and how thick
 uniform vec3 WARP;            // the pointer on the face: where (image coords) and how strong
-uniform vec2 DRAG;            // how far the skin is being pulled along
 uniform vec2 ROT;             // how far the head is turned: x sideways, y up and down (-1..1)
 uniform vec4 FR;            // where the face picture sits on the canvas: x, y, width, height (0..1)
 const vec2 K = vec2(${KX}., ${KY}.);   // the skull texture spans this many face widths and heights
@@ -97,13 +96,11 @@ void main(){
   vec2 el = (uv - vec2(.5, .45)) / vec2(.50, .56);
   float deep = max(0., 1. - dot(el, el));
   uv -= ROT * (vec2(.12, .07) * deep + vec2(.03, .018));     // the middle swings furthest, the whole head follows a little
-  // the skin under the pointer stretches after it and ripples
+  // round the pointer the light on the skin splits into colours; the skin itself keeps still
   vec2 wd = (uv - WARP.xy)*vec2(AR, 1.);
   float wr = length(wd), ww = WARP.z * exp(-wr*wr/(.11*.11));
   vec2 wdir = wd/(wr + .001)/vec2(AR, 1.);
-  uv -= DRAG * ww * .35;
-  uv += wdir * sin(wr*24. - T*3.) * .0025 * ww;
-  vec2 ca = (wdir*.018 + DRAG*.4) * ww;                     // red and blue come apart
+  vec2 ca = wdir*.018 * ww;                     // red and blue come apart
   vec2 p = vec2(uv.x*AR, uv.y);
   vec2 base = uv;
   // where the face is: the face itself is never bent or covered, it stays exactly as the picture
@@ -295,7 +292,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "ASP", "MELT", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "WARP", "DRAG", "CUR"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "ASP", "MELT", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "WARP", "CUR"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -773,7 +770,7 @@ void main(){
       const a = W / H, room = panelY / hero.clientHeight, sdt = Math.min(dt, 1 / 30);
       // slow or few strokes only leave liquid; after seven quick ones it may get deep enough to open
       if (now - (st.movedAt || 0) > 1500) { st.moves = 0; st.from = null; }
-      st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 7 ? dt / 0.5 : -1)));      // seven turns: this is the eighth move
+      st.open = Math.max(0, Math.min(1, (st.open || 0) + (st.moves >= 7 ? dt / 0.9 : -1)));      // seven turns: this is the eighth move
       if (st.ptr) {
         const o = st.brush || st.ptr, k = 1 - Math.exp(-dt * 6.5), b = [o[0] + (st.ptr[0] - o[0]) * k, o[1] + (st.ptr[1] - o[1]) * k];
         const dx = (b[0] - o[0]) * a, dy = b[1] - o[1], len = Math.hypot(dx, dy);
@@ -794,16 +791,16 @@ void main(){
       }
       st.busy = Math.max(0, (st.busy || 0) - dt * 0.05);
       if (fluid.live) {
-        // while the pointer moves it all dries very slowly. Once it has rested for a moment (all gone in 2 s) the opening shrinks little
+        // while the pointer moves it all dries very slowly. Once it has rested for a moment (a second, then two to close) the opening shrinks little
         // by little toward the pointer, the farthest part first, and leaves mist behind
         const rest = (now - (st.ptrAt || 0)) / 1000, moving = rest < 0.3, at = st.brush || [0.5, 0.4];
-        const far = Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06, gone = (rest - 0.3) / 1.05;
+        const far = Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06, gone = (rest - 0.75) / 1.7;
         const open = moving ? -9 : gone < 0 ? 9 : far - gone * (far + 0.16);
-        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? 0.22 + 3.4 * (1 - st.open) : 14, moving ? st.open : 0, at, open);
+        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? 0.22 + 3.4 * (1 - st.open) : 9, moving ? st.open : 0, at, open);
       }
       fluid.bind();
     }
-    // the head leans toward the pointer
+    // the head keeps still, unless TILT is on: then it leans toward the pointer
     const tilt = !window.__faceTilt || window.__faceTilt();
     st.rx += ((tilt ? st.lx : 0) - st.rx) * 0.1; st.ry += ((tilt ? st.ly : 0) - st.ry) * 0.1;
 
@@ -825,7 +822,6 @@ void main(){
       const to = on ? Math.min(1, 0.5 + Math.hypot(dx, dy) * 14) : 0;
       st.warp = (st.warp || 0) + (to - (st.warp || 0)) * (to > (st.warp || 0) ? 0.2 : 0.045);
       gl.uniform3f(U.WARP, st.wx, st.wy, st.warp);
-      gl.uniform2f(U.DRAG, on ? dx : 0, on ? dy : 0);
     }
     // a drop rests under the cursor
     const here = m === "big" && st.brush && st.over;
@@ -833,11 +829,7 @@ void main(){
     if (st.brush) st.cur = st.brush;
     gl.uniform3f(U.CUR, st.cur ? st.cur[0] : 0.5, st.cur ? st.cur[1] : 0.5, st.curOn < 0.02 ? 0 : 0.34 * st.curOn);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
-    const sway = calmMotion ? 0 : 0.12 * Math.sin(t * 0.6);     // it never holds quite still
-    // while it speaks the head moves with the voice: small nods on the syllables and a slow turn
-    st.voice = (st.voice || 0) + ((st.mouth > 0.04 ? 1 : 0) - (st.voice || 0)) * 0.05;
-    const talk = calmMotion ? 0 : st.voice, nod = talk * (st.mouth * 0.3 + 0.1 * Math.sin(t * 2.7)), turn = talk * 0.16 * Math.sin(t * 1.3);
-    if (m === "big") gl.uniform2f(U.ROT, Math.max(-1, Math.min(1, st.rx + act.turn + sway + turn)), Math.max(-1, Math.min(1, st.ry * 0.85 + act.nod + sway * 0.5 + act.scroll * 0.6 + nod)));
+    if (m === "big") gl.uniform2f(U.ROT, st.rx, st.ry * 0.85);
     else gl.uniform2f(U.ROT, 0, 0);
     gl.uniform1f(U.MELT, m === "big" && fluid && (fluid.live || st.curOn > 0.02) ? 1 : 0);
     gl.uniform2f(U.MP, st.mx, st.my);
