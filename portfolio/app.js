@@ -329,8 +329,12 @@
   // On your own site (see netlify/) Gemini answers and speaks, if its key is set there. Claude's pages can't reach it.
   const GEM = ["Charon", "Algenib", "Orus", "Fenrir"];
   if (!window.claude && /^http/.test(location.protocol)) {
-    fetch("/api/ask").then((r) => (r.ok ? r.json() : {})).then((r) => {
-      if (!r.ready) return;
+    const mine = /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // the owner, trying it out
+    fetch("/api/ask").then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((r) => {
+      if (!r.ready) {
+        if (mine) toast("ready" in r ? "No Gemini key found. Put it in the .env file and start again." : "Gemini is off: this page has no backend. Run: node server.mjs");
+        return;
+      }
       caps.gem = true;
       VOICES = [...GEM, "deep", "deeper"];
       let saved = null;
@@ -728,8 +732,11 @@
       try {
         const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, history }) });
         if (r.ok) text = ((await r.json()).text || "").trim();
-        else if (r.status === 429 && run === state.busy) toast("The AI is busy. Using my saved answers for now.");
-      } catch (_) {}
+        else if (run === state.busy) {
+          const why = (await r.json().catch(() => ({}))).error;
+          toast(why === "key" ? "Gemini did not accept the key." : why === "offline" ? "Gemini can't be reached. Check the internet." : "The AI is busy. Using my saved answers for now.");
+        }
+      } catch (_) { if (run === state.busy) toast("The backend has stopped. Start it again."); }
     } else {
       await wait(450 + Math.random() * 450);
     }

@@ -5,7 +5,12 @@ A plain website: no build step. Edit your details and the clone's saved answers 
 - `index.html`, `style.css`: the page. `app.js`: the clone, voice and mic. `prompt.js`: what the AI is told.
 - `face3d.js`: the face and its liquid effect. `story.js`: the scroll story.
 
-## Gemini voice (needs your own site on Netlify)
+## Gemini voice on your own device
+
+Put `GEMINI_API_KEY=your-key` in a file named `.env` next to `server.mjs`, run `node server.mjs`, and open the link it shows.
+Live Server ("Go Live") has no backend, so Gemini can't work there.
+
+## Gemini voice on Netlify
 
 The key stays on the server, in `../netlify/functions/`. Never write it in these files.
 

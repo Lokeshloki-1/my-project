@@ -18,3 +18,7 @@ frontend/.env*.local
 # Production secrets
 .env.prod
 backups/
+
+# Gemini key for the portfolio backend (server.mjs)
+/.env
+/.env.txt
