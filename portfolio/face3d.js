@@ -31,7 +31,7 @@ precision highp float;
 varying vec2 v;
 uniform sampler2D TEX, MASK;  // MASK: white where the face is
 uniform sampler2D SK;         // the pixel skull and circuit board, over the whole canvas
-uniform sampler2D DYE;        // the painted liquid: r half its thickness, g how long it has been open, b how freshly painted
+uniform sampler2D DYE;        // the painted liquid: r half its thickness, g how long it has been open, b how freshly painted, a where it has been painted lately
 uniform float ASP, MELT;      // canvas width / height; MELT: is there any liquid at all
 uniform float CUT;            // the melt stays above this line (canvas y, 0..1): the clone's text panel stays clear
 uniform float T, MOUTH, HOVER, AR;
@@ -228,6 +228,7 @@ void main(){
       // grey mist where the liquid is thin, a dark hem at its foot
       float body = smoothstep(.08, .6, H)*(1. - inside);
       col = mix(col, col*.55 + vec3(.085, .09, .115)*(.7 + .6*vnoise(p*3. + T*.08)), body);
+      col += body*fresh*(vec3(.05, .055, .075) + .2*spectrum(fract(H*1.3 + .4*vnoise(p*2.6 - T*.1) + .15)));
       col *= 1. - .55*line(H - .1, .08);
       // the two lights, each colour catching them at a slightly different angle
       vec3 up = (g.y + .3*g.x*sin(T*.23))*vec3(.965, 1., 1.035)*.16;
@@ -486,13 +487,13 @@ void main(){
       return { q, u };
     };
     const S = {
-      paint: prog("vec4 o=a(vec2(0.));float k=brush();o.r+=Q.x*k*max(0.,1.-o.r/Q.z);o.b=max(o.b,1.75*smoothstep(.02,.45,k));gl_FragColor=o;"),
+      paint: prog("vec4 o=a(vec2(0.));float k=brush();o.r+=Q.x*k*max(0.,1.-o.r/Q.z);o.b=max(o.b,Q.w*smoothstep(.02,.45,k));o.a=max(o.a,smoothstep(.04,.3,k));gl_FragColor=o;"),
       push: prog("gl_FragColor=vec4(a(vec2(0.)).xy+Q.zw*brush(),0.,0.);"),
       calm: prog("vec2 c=s-DT*a(vec2(0.)).xy/vec2(ASP,1.);gl_FragColor=texture2D(A,c)*exp(-DT*2.6);"),
       div: prog("gl_FragColor=vec4(.5*(a(X).x-a(-X).x+a(Y).y-a(-Y).y));"),
       pres: prog("gl_FragColor=vec4((a(X).r+a(-X).r+a(Y).r+a(-Y).r-b(vec2(0.)).r)*.25);"),
       proj: prog("gl_FragColor=vec4(a(vec2(0.)).xy-.5*vec2(b(X).r-b(-X).r,b(Y).r-b(-Y).r),0.,0.);"),
-      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;float n=(texture2D(A,c+X*t).r+texture2D(A,c-X*t).r+texture2D(A,c+Y*t).r+texture2D(A,c-Y*t).r)*.25;float D=DT*Q.x,dry=1.-smoothstep(.98,1.03,o.b);o.r=mix(o.r,n,min(.5,DT*mix(5.,22.,dry*Q.x)));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));o.r+=Q.y*max(0.,.62-o.r)*smoothstep(.14,.24,o.r)*(1.-dry)*(1.-exp(-DT*3.));o.g=clamp(o.g+DT*(o.r>.42?.32:-1.2),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
+      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;float n=(texture2D(A,c+X*t).r+texture2D(A,c-X*t).r+texture2D(A,c+Y*t).r+texture2D(A,c-Y*t).r)*.25;float D=DT*Q.x*smoothstep(0.,.1,(Q.z-s.x)*Q.w+.035*sin(s.y*11.)),dry=1.-smoothstep(.98,1.03,o.b);o.r=mix(o.r,n,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));float w=Q.y*smoothstep(.15,.6,o.a);o.r+=w*max(0.,.62-o.r)*(1.-exp(-DT*3.));o.b=max(o.b,1.75*w);o.a=max(0.,o.a-DT*.1);o.g=clamp(o.g+DT*(o.r>.42?.32:-1.2),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
     };
     if (Object.values(S).some((x) => !x)) return null;
     const buf = (w, h, type) => {
@@ -536,21 +537,22 @@ void main(){
       // from, to: canvas coords (0..1, y down); r in canvas heights; vx, vy: heights per second (y down)
       paint(from, to, r, amount, most, vx, vy) {
         const P = [from[0], from[1], to[0], to[1]];
-        run(S.paint, dye, dye[0], null, 0, P, [amount, r, most, 0]);
+        run(S.paint, dye, dye[0], null, 0, P, [amount, r, most, most > 0.31 ? 1.75 : 1]);
         if (flows) run(S.push, vel, vel[0], null, 0, P, [0, r, vx, -vy]);
         live = 17;
       },
       // age: how fast it dries, 1 at rest, less while the pointer is still at work; open: all that is fresh deepens and opens
-      step(dt, age, open) {
+      // front, way: at rest it closes behind a front that crosses the canvas, going right (1) or left (-1)
+      step(dt, age, open, front, way) {
         if (live <= 0) return;
-        live -= dt * age;
+        live -= dt * Math.min(1, age);
         if (flows) {
           run(S.calm, vel, vel[0], null, dt);
           run(S.div, tmp, vel[0]);
           for (let i = 0; i < 10; i++) run(S.pres, prs, prs[0], tmp[0]);
           run(S.proj, vel, vel[0], prs[0]);
         } else if ((owed += dt) < 0.25) return;              // coarse numbers: dry in bigger, rarer steps
-        run(S.creep, dye, dye[0], vel[0], flows ? dt : owed, null, [age, open, 0, 0]); owed = 0;
+        run(S.creep, dye, dye[0], vel[0], flows ? dt : owed, null, [age, open, front, way]); owed = 0;
       },
       bind() { done(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, dye[0].t); gl.activeTexture(gl.TEXTURE0); },
     };
@@ -759,9 +761,13 @@ void main(){
         const dx = (b[0] - o[0]) * a, dy = b[1] - o[1], len = Math.hypot(dx, dy);
         // the longer it keeps moving, the broader the strokes, until the whole skull is open
         st.busy = Math.min(1, (st.busy || 0) + len / 7);
-        if (len > 0.0006) st.movedAt = now;
+        if (len > 0.0006) {
+          st.movedAt = now;
+          if (!fluid.live) { st.lo = 1; st.hi = 0; }
+          st.lo = Math.min(st.lo, b[0] - 0.12 / a); st.hi = Math.max(st.hi, b[0] + 0.12 / a);      // how far across it reaches
+        }
         const open = st.open;
-        const r = 0.062 + 0.05 * st.busy + 0.045 * open;
+        const r = 0.05 + (0.012 + 0.05 * st.busy + 0.045) * open;
         if (len > 0.0006 && b[1] < room + 0.02) {
           const v = Math.min(1, 0.16 * len / Math.max(dt, 0.008)) / len * 0.35;
           fluid.paint(o, b, r, 0.27 * (1 - Math.exp(-len / (r * 1.1))), 0.3 + 0.5 * open, dx * v, dy * v);
@@ -769,7 +775,13 @@ void main(){
         if (len > 0.0006 || !st.brush) st.brush = b;
       }
       st.busy = Math.max(0, (st.busy || 0) - dt * 0.05);
-      if (fluid.live) { for (let left = dt, i = 0; left > 0.001 && i < 3; left -= sdt, i++) fluid.step(Math.min(sdt, left), now - (st.movedAt || 0) < 700 ? 0.22 : 1, now - (st.movedAt || 0) < 700 ? st.open : 0); }
+      if (fluid.live) {
+        // while the pointer moves it all dries very slowly. Once it has rested for a moment it closes little by little,
+        // from the side away from the pointer to the pointer's side
+        const rest = (now - (st.movedAt || 0)) / 1000, moving = rest < 0.7, way = (st.brush ? st.brush[0] : 1) < (st.lo + st.hi) / 2 ? -1 : 1;
+        const gone = (rest - 1.2) / 4, front = moving ? 9 * way : gone < 0 ? -9 * way : (way > 0 ? st.lo : st.hi) + way * gone * (st.hi - st.lo + 0.1);
+        for (let left = dt, i = 0; left > 0.001 && i < 3; left -= sdt, i++) fluid.step(Math.min(sdt, left), moving ? 0.22 + 3.4 * (1 - st.open) : 3.5, moving ? st.open : 0, front, way);
+      }
       fluid.bind();
     }
     // the head leans toward the pointer
