@@ -1,18 +1,19 @@
 import * as THREE from './vendor/three.bundle.min.js';
-import { elephant, person } from './characters.js';
+import { elephant, person } from './creatures.js';
 
 const BAY = 7, HALL_END = -238, LAST_GATE = -264;
-const LED = new THREE.Color(1, 0.62, 0.3);
+const LED = new THREE.Color(1, 0.62, 0.3), sunDay = new THREE.Color(0xfff1dc), sunLow = new THREE.Color(0xff9a55);
+const skyDay = new THREE.Color(0xffffff), skyNight = new THREE.Color(0x7f9cff);
 
 // The mood of the world along the walk (z in metres): fog/horizon, sky top, clouds, floor and lights.
 const moods = [
-  // z      fog       top       cloud     floor     hemi sun  env  led  stars sunlit stripes on the floor
-  [20,   0xa9b8c8, 0x27405c, 0x8fa2b8, 0x8b98a8, 0.7, 0.9, 0.22, 1.7, 0, 0],
-  [-6,   0xd5dbe2, 0x6f88a3, 0xe6ebf0, 0xc4c9d0, 1.25, 1.25, 0.3, 1.35, 0, 0.6],
-  [-104, 0xdfe2e6, 0x7f97b0, 0xf2f4f6, 0xcdd0d5, 1.3, 1.3, 0.32, 1.35, 0, 1],
-  [-138, 0xe0a27a, 0x5a5f86, 0xffb48a, 0xa88774, 0.6, 1.0, 0.18, 1.6, 0, 0.8],
-  [-166, 0x131a38, 0x0a1130, 0x41304f, 0x2a3148, 0.4, 0.4, 0.09, 1.9, 0.5, 0],
-  [-250, 0x0a1130, 0x040818, 0x101a3c, 0x1a2036, 0.4, 0.38, 0.08, 2.0, 1, 0],
+  // z      fog       top       cloud     floor     hemi  sun  env   led  stars
+  [20,   0xa3b1c0, 0x2b4560, 0x9fb0c2, 0x8f979f, 0.25, 1.5, 0.62, 1.7, 0],
+  [-6,   0xd3d9df, 0x6f8aa6, 0xe9edf1, 0xaeb0b1, 0.45, 2.7, 0.66, 1.35, 0],
+  [-104, 0xdcdfe2, 0x7f9ab6, 0xf4f5f6, 0xb4b4b3, 0.45, 2.8, 0.68, 1.35, 0],
+  [-138, 0xe3a67c, 0x5a6288, 0xffb98e, 0xa89a90, 0.25, 4.2, 0.42, 1.6, 0],
+  [-166, 0x10172f, 0x0a1130, 0x3a3049, 0x6d7078, 0.50, 0.0, 0.10, 1.9, 0.5],
+  [-250, 0x0a1026, 0x040818, 0x101a3c, 0x666a74, 0.50, 0.5, 0.10, 2.0, 1],
 ].map(([z, fog, top, cloud, floor, ...n]) => ({ z, c: [fog, top, cloud, floor].map(h => new THREE.Color(h)), n }));
 
 const noise = `
@@ -26,24 +27,38 @@ export async function start(content, calm) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xffffff, 26, 170);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+  renderer.shadowMap.enabled = true;
+  const file = path => new URL(path, import.meta.url).href;
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x7d8799, 1), sun = new THREE.DirectionalLight(0xfff0dd, 1);
-  sun.position.set(5, 9, 7);
-  scene.add(hemi, sun);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 60 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 3;
+  scene.add(hemi, sun, sun.target);
+  const glow = [0, 1].map(() => { const l = new THREE.PointLight(0xffb066, 0, 16, 1.6); scene.add(l); return l; }); // light from the nearest arches
 
   const fonts = Promise.all(['500', '700', '900'].map(w => document.fonts.load(`${w} 40px Figtree`)));
-  const [outlines] = await Promise.all([fetch(new URL('fonts/figtree-black.json', import.meta.url)).then(r => r.json()), fonts]);
+  const tile = async (name, colour) => {
+    const t = await new THREE.TextureLoader().loadAsync(file(`textures/${name}.webp`));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    if (colour) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const env = name => new THREE.EXRLoader().loadAsync(file(`env/${name}.exr`)).then(t => { t.mapping = THREE.EquirectangularReflectionMapping; return t; });
+  const [outlines, concrete, concreteN, surroundings, pet, me] = await Promise.all([
+    fetch(file('fonts/figtree-black.json')).then(r => r.json()), tile('concrete'), tile('concrete-normal'), env('day'), elephant(), person(), fonts]);
+  scene.environment = surroundings;
 
   // Helpers
   const std = (color, roughness = 0.4, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  const add = (geo, mat, x = 0, y = 0, z = 0, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const add = (geo, mat, x = 0, y = 0, z = 0, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const many = (geo, mat, spots) => {
     const m = new THREE.InstancedMesh(geo, mat, spots.length), o = new THREE.Object3D();
     spots.forEach(([x, y, z, s = 1], i) => { o.position.set(x, y, z); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
     m.frustumCulled = false;
+    m.castShadow = m.receiveShadow = !mat.isMeshBasicMaterial;
     scene.add(m);
     return m;
   };
@@ -55,6 +70,32 @@ export async function start(content, calm) {
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     return map;
+  };
+
+  // Concrete mapped from world position, so every block shows a different patch
+  const cast = (color, size, rough = 1, bump = 1) => {
+    const m = std(color, rough);
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, { uCon: { value: concrete }, uConN: { value: concreteN } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vFace;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 at = vec4(position, 1.); vec3 face = normal;
+        #ifdef USE_INSTANCING
+          at = instanceMatrix * at; face = mat3(instanceMatrix) * face;
+        #endif
+        vAt = (modelMatrix * at).xyz; vFace = mat3(modelMatrix) * face;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uCon, uConN; varying vec3 vAt, vFace; vec2 conUv; vec3 conAxis;')
+        .replace('#include <map_fragment>', `conAxis = abs(normalize(vFace));
+          conUv = (conAxis.y > max(conAxis.x, conAxis.z) ? vAt.xz : conAxis.x > conAxis.z ? vAt.zy : vAt.xy) / float(${size});
+          vec4 con = texture2D(uCon, conUv); float broad = texture2D(uCon, conUv * .23 + .4).r;
+          diffuseColor.rgb *= pow(con.r / .8, 1.6) * mix(.82, 1.14, smoothstep(.62, .95, broad));
+          diffuseColor.rgb *= 1. - .30 * exp(-max(vAt.y, 0.) * 3.5);`) // grime towards the ground
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * con.g * 1.25, .12, 1.);')
+        .replace('#include <normal_fragment_maps>', `vec3 cn = texture2D(uConN, conUv).xyz * 2. - 1.;
+          vec3 cw = conAxis.y > max(conAxis.x, conAxis.z) ? vec3(cn.x, 0., cn.y) : conAxis.x > conAxis.z ? vec3(0., cn.y, cn.x) : vec3(cn.x, cn.y, 0.);
+          normal = normalize(normal + (viewMatrix * vec4(cw, 0.)).xyz * float(${bump}));`);
+    };
+    m.customProgramCacheKey = () => `cast${size}/${bump}`;
+    return m;
   };
 
   // ---------- Sky ----------
@@ -77,39 +118,37 @@ export async function start(content, calm) {
   sky.frustumCulled = false;
   sky.renderOrder = 10; // after the solid objects, so hidden sky costs nothing
 
-  // ---------- Polished floor with a real, blurred reflection ----------
-  const floor = new THREE.Reflector(new THREE.PlaneGeometry(420, 460), {
-    textureWidth: 512, textureHeight: 512, clipBias: 0.002, multisample: 0,
-    shader: {
-      name: 'PolishedFloor',
-      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uBase: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uStripe: { value: 0 } },
-      vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW; void main(){ vUv = textureMatrix * vec4(position, 1.); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 uBase, uFog; uniform float uStripe; varying vec4 vUv; varying vec3 vW; ${noise}
-        void main(){
-          vec2 uv = vUv.xy / vUv.w; float dist = distance(cameraPosition, vW);
-          float rough = .6 + .8 * noise(vW.xz * .6);
-          vec3 refl = vec3(0.); float sum = 0.;
-          for (int i = -4; i <= 4; i++) { float f = float(i), w = exp(-f*f*.12);
-            refl += w * texture2D(tDiffuse, uv + vec2((mod(f, 2.) - .5) * .0016, f * .0034) * rough).rgb; sum += w; }
-          refl /= sum;
-          vec2 tile = abs(fract(vW.xz / vec2(3.2, 3.5) + vec2(.5, 0.)) - .5);
-          float seam = 1. - smoothstep(.0, .006 + dist * .0006, .5 - max(tile.x, tile.y));
-          vec3 base = uBase * (1. - .22 * seam * smoothstep(60., 10., dist)) * (.96 + .08 * noise(vW.xz * 1.7));
-          float hall = step(vW.z, -1.) * smoothstep(5.4, 4.2, abs(vW.x));
-          float beam = smoothstep(.1, .9, sin((vW.z + vW.x * .55) * 3.6) * .5 + .5) * noise(vW.xz * .22 + 4.);
-          base *= 1. + uStripe * hall * (beam * .55 - .1);
-          vec3 v = normalize(cameraPosition - vW);
-          float fres = mix(.26, .82, pow(1. - v.y, 4.));
-          vec3 col = mix(base, refl, fres);
-          col = mix(col, uFog, smoothstep(35., 150., dist));
-          gl_FragColor = vec4(col, 1.); }`,
-    },
-  });
+  // ---------- Polished concrete floor: lit and shadowed like everything else, plus a real reflection ----------
+  const floor = new THREE.Reflector(new THREE.PlaneGeometry(420, 460), { textureWidth: 512, textureHeight: 512, clipBias: 0.002, multisample: 0 });
+  const mirrorU = floor.material.uniforms, floorMat = std(0xffffff, 1);
+  floorMat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { tMirror: mirrorU.tDiffuse, uMirror: mirrorU.textureMatrix, uCon: { value: concrete }, uConN: { value: concreteN } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uMirror; varying vec4 vMir; varying vec3 vAt;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMir = uMirror * vec4(position, 1.); vAt = (modelMatrix * vec4(position, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMirror, uCon, uConN; varying vec4 vMir; varying vec3 vAt; float conRough, seam;')
+      .replace('#include <map_fragment>', `
+        vec2 slab = vAt.xz / vec2(3.2, 3.5) + vec2(.5, 0.), id = floor(slab); float dist = length(vViewPosition);
+        vec2 turn = fract(sin(vec2(dot(id, vec2(12.9, 78.2)), dot(id, vec2(39.3, 11.1)))) * 437.5);
+        vec2 cu = vAt.xz / 2.6 + turn; vec4 con = texture2D(uCon, cu, -.5); float broad = texture2D(uCon, vAt.xz / 13.).r;
+        vec2 edge = .5 - abs(fract(slab) - .5); seam = 1. - smoothstep(.0015, .004 + dist * .0005, min(edge.x, edge.y));
+        conRough = clamp(con.g * .8 + (broad - .8) * 1.5, .15, 1.);
+        diffuseColor.rgb *= pow(con.r / .8, 1.5) * mix(.86, 1.1, smoothstep(.6, .95, broad)) * (.95 + .1 * turn.x) * (1. - .6 * seam * smoothstep(70., 12., dist));`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = .35 + .5 * conRough;')
+      .replace('#include <normal_fragment_maps>', 'vec3 cn = texture2D(uConN, cu).xyz * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(cn.x, 0., cn.y, 0.)).xyz * .35);')
+      .replace('#include <opaque_fragment>', `
+        vec2 mu = vMir.xy / vMir.w + cn.xy * .012 * smoothstep(40., 4., dist); vec3 refl = vec3(0.); float sum = 0.;
+        float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) - .5;
+        for (int i = -4; i <= 4; i++) { float f = float(i) + jit, w = exp(-f * f * .1);
+          refl += w * texture2D(tMirror, mu + vec2((mod(float(i), 2.) - .5) * .002, f * .0042) * (.25 + 1.5 * conRough)).rgb; sum += w; }
+        float fres = mix(.10, .72, pow(1. - saturate(dot(normalize(vViewPosition), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz))), 3.2)) * (1.15 - .75 * conRough) * (1. - .8 * seam);
+        outgoingLight = mix(outgoingLight, refl / sum, clamp(fres, 0., 1.));
+        #include <opaque_fragment>`);
+  };
+  floor.material = floorMat;
+  floor.receiveShadow = true;
   floor.rotation.x = -Math.PI / 2;
   floor.position.z = -120;
   scene.add(floor);
-  const floorU = floor.material.uniforms;
-  floorU.uFog.value = scene.fog.color;
 
   // ---------- Arches ----------
   const archShape = (half, height, r, thick) => {
@@ -123,7 +162,7 @@ export async function start(content, calm) {
   const extrude = (shape, depth, bevel) => new THREE.ExtrudeGeometry(shape, { depth, curveSegments: 14, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 });
   const archGeo = extrude(archShape(3.9, 5.6, 1.9, 0.75), 0.9, 0.09);
   const ledGeo = extrude(archShape(4.17, 5.87, 2.17, 0.1), 0.03, 0);
-  const archMat = std(0xb9bdc4, 0.34), ledMat = new THREE.MeshBasicMaterial({ color: LED });
+  const archMat = cast(0xd0cdc8, 2.4, 0.8, 0.5), ledMat = new THREE.MeshBasicMaterial({ color: LED });
   const bays = [[0, 0, 0, 1.12]];
   for (let z = -BAY; z >= HALL_END; z -= BAY) bays.push([0, 0, z]);
   bays.push([0, 0, LAST_GATE, 1.5]);
@@ -134,17 +173,17 @@ export async function start(content, calm) {
   many(plinth, archMat, bays.flatMap(([, , z, s = 1]) => [-1, 1].map(k => [k * 4.28 * s, 0, z + 0.45 * s, s])));
 
   // Walls of tall fins, and a ceiling with a skylight down the middle
-  const navy = std(0x081434, 0.4), fins = [];
+  const navy = std(0x0d1a38, 0.32, 0.55), fins = [];
   for (let z = -2.4; z > HALL_END; z -= 1.4) fins.push([-5.5, 3.3, z], [5.5, 3.3, z]);
   many(box(0.2, 6.6, 0.6), navy, fins);
-  const ceil = std(0x9aa1ab, 0.7), length = -HALL_END - 2;
+  const ceil = cast(0xa8a6a2, 3.4, 1, 0.5), length = -HALL_END - 2;
   for (const s of [-1, 1]) add(box(5.4, 0.2, length), ceil, s * 3.5, 6.98, HALL_END / 2 - 1).rotation.z = -s * 0.24;
 
   // ---------- Plaza: the name in giant letters around the gate ----------
   const font = new THREE.Font(outlines), words = content.name.trim().toUpperCase().split(/\s+/);
   const half = Math.ceil(words[0].length / 2);
   const [left, right] = words.length > 1 ? [words[0], words.slice(1).join(' ')] : [words[0].slice(0, half), words[0].slice(half)];
-  const inkMat = std(0x071226, 0.3, 0.1);
+  const inkMat = std(0x0a1428, 0.2, 0.35);
   const letters = [[left, -1], [right, 1]].map(([word, s]) => {
     const g = new THREE.Group();
     scene.add(g);
@@ -170,7 +209,7 @@ export async function start(content, calm) {
   for (let z = HALL_END - 6; z > LAST_GATE; z -= 5) posts.push([-5.4, 0, z], [5.4, 0, z]);
   many(new THREE.CylinderGeometry(0.07, 0.07, 1, 14).translate(0, 0.5, 0), archMat, posts);
   many(new THREE.CylinderGeometry(0.074, 0.074, 0.4, 14).translate(0, 0.72, 0), ledMat, posts);
-  const city = new THREE.InstancedMesh(box(1, 1, 1), std(0x9fadbc, 0.9), 34), dummy = new THREE.Object3D();
+  const city = new THREE.InstancedMesh(box(1, 1, 1), cast(0xa9b1ba, 9, 1, 0.3), 34), dummy = new THREE.Object3D();
   for (let i = 0; i < 34; i++) { // distant blocks fading into the haze
     const s = i % 2 ? 1 : -1, r = Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1;
     dummy.scale.set(8 + r * 16, 5 + r * 13, 12);
@@ -198,8 +237,7 @@ export async function start(content, calm) {
     return { id, m };
   });
 
-  const me = person();
-  prop(me.root, $('#about .card')[0], 5.4, -1.75);
+  prop(me.root, $('#about .card')[0], 4.6, -1.5);
 
   const chips = [];
   $('#skills .card').forEach((el, i) => content.skills[i][2].forEach((word, n) => {
@@ -269,8 +307,11 @@ export async function start(content, calm) {
   });
 
   // ---------- Living things ----------
-  const pet = elephant();
-  pet.root.scale.setScalar(0.66);
+  const contact = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: 0x05070c, map: paint(128, 128, g => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.75)'); r.addColorStop(0.5, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }) });
+  for (const [who, w, d] of [[pet.root, 0.85, 1.35], [me.root, 0.8, 0.6]]) { // soft darkness where feet meet the floor
+    const m = add(new THREE.PlaneGeometry(w, d), contact, 0, 0.008, 0, who);
+    m.rotation.x = -Math.PI / 2; m.castShadow = false;
+  }
   scene.add(pet.root);
   const wing = new THREE.BufferGeometry();
   wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.2, 0, 0, 0.22, 0.55, 0.12, 0.02, 0.55, 0.12, 0.02, 0, 0, 0.22, 1.15, 0, 0.2], 3));
@@ -329,10 +370,10 @@ export async function start(content, calm) {
 
   const mouse = { x: 0, y: 0 }, ray = new THREE.Raycaster(), tip = new THREE.Vector3();
   addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; });
-  addEventListener('click', e => { // tap the elephant and it jumps
+  addEventListener('click', e => { // tap the elephant and it trumpets
     if (e.target.closest('a, button')) return;
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-    if (ray.intersectObject(pet.root, true).length) pet.jump();
+    if (ray.intersectObject(pet.root, true).length) pet.trumpet();
   });
 
   // ---------- Frame ----------
@@ -354,11 +395,17 @@ export async function start(content, calm) {
     let i = moods.findIndex(m => m.z < camZ);
     i = i < 0 ? moods.length - 1 : Math.max(1, i);
     const a = moods[i - 1], b = moods[i], k = clamp((a.z - camZ) / (a.z - b.z), 0, 1);
-    [scene.fog.color, skyU.uTop.value, skyU.uCloud.value, floorU.uBase.value].forEach((c, n) => c.lerpColors(a.c[n], b.c[n], k));
-    const [hemiI, sunI, env, led, stars, stripe] = a.n.map((v, n) => mix(v, b.n[n], k));
-    hemi.intensity = hemiI; sun.intensity = sunI; scene.environmentIntensity = env;
+    [scene.fog.color, skyU.uTop.value, skyU.uCloud.value, floorMat.color].forEach((c, n) => c.lerpColors(a.c[n], b.c[n], k));
+    const [hemiI, sunI, envI, led, stars] = a.n.map((v, n) => mix(v, b.n[n], k));
+    hemi.intensity = hemiI; sun.intensity = sunI; scene.environmentIntensity = envI;
+    hemi.color.lerpColors(skyDay, skyNight, smooth(-130, -160, camZ));
+    sun.color.lerpColors(sunDay, sunLow, clamp((-104 - camZ) / 30, 0, 1));
+    const low = smooth(-100, -140, camZ) * (camZ > -160 ? 1 : 0), reach = camZ - 11; // the sun sinks as you walk
+    sun.target.position.set(0, 0, reach);
+    sun.position.set(mix(15, 21, low), mix(20, 9, low), reach + mix(9, 5, low));
     ledMat.color.copy(LED).multiplyScalar(led);
-    skyU.uStars.value = stars; skyU.uTime.value = t; floorU.uStripe.value = stripe;
+    glow.forEach((l, n) => { l.position.set(0, 4.6, Math.round((camZ - 5 - n * 7) / BAY) * BAY + 1.4); l.intensity = Math.max(0, led - 1.38) * (camZ < 1 ? 24 : 0); });
+    skyU.uStars.value = stars; skyU.uTime.value = t;
 
     // Camera
     const plaza = smooth(2, zStart, camZ);
@@ -369,22 +416,22 @@ export async function start(content, calm) {
 
     // Elephant: runs ahead while you scroll, turns to look at you when you stop, peeks in close before Skills
     const peek = Math.exp(-(((camZ + 46) / 3.5) ** 2)), finale = smooth(-244, -249, camZ);
-    const goalZ = Math.min(camZ - mix(mix(6.4, 2.7, peek), tall ? 8 : 5, finale), 7);
+    const goalZ = Math.min(camZ - mix(mix(6.4, 2.7, peek), tall ? 8.4 : 6.4, finale), 7);
     const before = petZ;
     petZ += (goalZ - petZ) * ease(7);
     const dz = petZ - before;
     const near = props.reduce((best, p) => (p.obj.position.z < camZ && (!best || p.obj.position.z > best.obj.position.z) ? p : best), null);
     if (near) sideNow = Math.sign(near.x);
     const beside = camZ < -2 ? sideNow * 0.45 : 0.9;
-    petX += (mix(beside, tall ? 0 : 2.15, finale) * squeeze - petX) * ease(2);
+    petX += (mix(beside, tall ? 0 : 3, finale) * squeeze - petX) * ease(2);
     still = Math.abs(dz) / dt > 0.7 ? 0 : still + dt;
-    const facing = still > 0.6 || peek > 0.5 || finale > 0.5 ? -petX * 0.12 + 0.35 * (1 - finale) : dz > 0 ? 0 : Math.PI;
+    const facing = still > 0.6 || peek > 0.5 || finale > 0.5 ? -petX * 0.12 + 0.35 - 0.95 * finale : dz > 0 ? 0 : Math.PI;
     yaw += (facing - yaw) * ease(6);
     pet.root.position.set(petX, 0, petZ);
     pet.root.rotation.y = yaw;
     pet.update(t, dt, Math.abs(dz), finale, lookX);
 
-    me.update(t);
+    me.update(t, clamp(Math.atan2(camera.position.x - me.root.position.x, camZ - me.root.position.z), -0.7, 0.7));
     chips.forEach((c, n) => { c.quaternion.copy(camera.quaternion); c.position.y += Math.sin(t * 1.4 + n * 1.9) * 0.0016; });
     const flock = camZ > -40 ? [0, -14] : [0, -285];
     birds.forEach(({ b: bird, wings }, n) => {
@@ -396,10 +443,11 @@ export async function start(content, calm) {
     });
 
     // Finale
+    glow[1].position.lerp(tip.set(petX + 0.9, 2.3, petZ + 2.1), finale); // key light for the farewell
     sparks.visible = finale > 0.02;
     if (sparks.visible) {
       for (let n = 0; n < 140; n++) {
-        const age = (t * 0.32 + n * 0.0713) % 1, ang = n * 2.399, r = (0.5 + (n % 7) * 0.22) * (0.3 + age);
+        const age = (t * 0.32 + n * 0.0713) % 1, ang = n * 2.399, r = (1 + (n % 7) * 0.3) * (0.3 + age);
         sparkPos.set([petX + Math.cos(ang) * r, 0.1 + age * (1.8 + (n % 5) * 0.5), petZ + Math.sin(ang) * r], n * 3);
       }
       sparks.geometry.attributes.position.needsUpdate = true;
@@ -409,7 +457,7 @@ export async function start(content, calm) {
     if (bubble.hidden === greet) bubble.hidden = !greet;
     if (greet) {
       camera.updateMatrixWorld();
-      tip.set(petX, 1.62, petZ).project(camera);
+      tip.set(petX, 1.75, petZ).project(camera);
       const w = bubble.offsetWidth / 2 + 10;
       bubble.style.left = clamp((tip.x + 1) / 2 * innerWidth, w, innerWidth - w) + 'px';
       bubble.style.top = (1 - tip.y) / 2 * innerHeight + 'px';
@@ -417,11 +465,11 @@ export async function start(content, calm) {
 
     if (bloom.enabled) composer.render(); else renderer.render(scene, camera);
 
-    // On slower devices trade sharpness, then glow, for smoothness
+    // On slower devices trade sharpness, then shadows, then glow, for smoothness
     if (!fixedQuality && real < 0.5 && ++frames > 30) {
       slow += real;
       if (frames === 90) {
-        if (slow / 60 > 0.026) { if (ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.75); layout(); } else bloom.enabled = false; }
+        if (slow / 60 > 0.026) { if (ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.75); layout(); } else if (sun.castShadow) sun.castShadow = false; else bloom.enabled = false; }
         slow = 0; frames = 0;
       }
     }
