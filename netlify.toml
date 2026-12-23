@@ -1,0 +1,6 @@
+# The portfolio with its Gemini voice. The key lives in Netlify's settings (GEMINI_API_KEY), never in the code.
+[build]
+  publish = "portfolio"
+
+[functions]
+  directory = "netlify/functions"

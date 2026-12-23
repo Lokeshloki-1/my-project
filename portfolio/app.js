@@ -294,19 +294,20 @@
      (dictation). Hosted anywhere else, it falls back to the browser's
      own voice and the answers written in data.js.
   ========================================================= */
-  const caps = { ai: null, tts: null, dict: null };
+  const caps = { ai: null, tts: null, dict: null, gem: false };
   // The voices to choose from: the device's own voice made deep, then deeper still, then Claude's four,
   // whose pitch cannot be changed.
   // Which one sounds most like a man is up to the visitor's ear: the [ Voice n ] button tries the next one.
-  const VOICES = ["deep", "deeper", "rounded", "buttery", "glassy", "airy"];
+  let VOICES = ["deep", "deeper", "rounded", "buttery", "glassy", "airy"];
   const DEEP = { deep: [0.55, 0.9], deeper: [0.3, 0.86] };      // pitch and pace (1 is the voice as it comes)
   let voiceIx = 0;
   try { voiceIx = Math.max(0, VOICES.indexOf(localStorage.getItem("clone-voice-2") || "deep")); } catch (_) {}
   let ttsReady = null, ttsLastStart = 0, speechSeq = 0;
   // What the voice is really doing, from the audio events, so the mouth and the words keep pace with it.
   // active: a line is being spoken (maybe still loading); on: sound is coming out right now;
+  // level: how loud Gemini's voice is just now (-1: not known);
   // chars: how far the browser voice has read; ms: how far Claude's voice has played; pulse: last word start.
-  const vs = { active: false, on: false, start: 0, chars: -1, ms: -1, pulse: 0 };
+  const vs = { active: false, on: false, start: 0, chars: -1, ms: -1, pulse: 0, level: -1 };
   function voiceOn(on) {
     if (on && !vs.on) vs.start = performance.now();
     vs.on = on;
@@ -323,6 +324,68 @@
       if (x && x.onPosition) x.onPosition(({ ms }) => { vs.ms = ms; });
     });
     use("dictation").then((x) => { caps.dict = x; if (x) wireDictation(x); });
+  }
+
+  // On your own site (see netlify/) Gemini answers and speaks, if its key is set there. Claude's pages can't reach it.
+  const GEM = ["Charon", "Algenib", "Orus", "Fenrir"];
+  if (!window.claude && /^http/.test(location.protocol)) {
+    fetch("/api/ask").then((r) => (r.ok ? r.json() : {})).then((r) => {
+      if (!r.ready) return;
+      caps.gem = true;
+      VOICES = [...GEM, "deep", "deeper"];
+      let saved = null;
+      try { saved = localStorage.getItem("clone-voice-2"); } catch (_) {}
+      voiceIx = Math.max(0, VOICES.indexOf(saved));
+      showVoice();
+    }).catch(() => {});
+  }
+  let actx = null, gemSrc = null;
+  const gemLines = new Map(); // lines already fetched
+  function gemLine(text, name) {
+    const url = `/api/voice?voice=${name}&text=${encodeURIComponent(text)}`;
+    if (!gemLines.has(url)) {
+      const p = fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => actx.decodeAudioData(b));
+      p.catch(() => gemLines.delete(url));
+      gemLines.set(url, p);
+      if (gemLines.size > 12) gemLines.delete(gemLines.keys().next().value);
+    }
+    return gemLines.get(url);
+  }
+  // Speak with Gemini: the first sentence alone, so it starts soon, while the rest is on its way.
+  // Gives back how many letters were said (all of them if it went well).
+  async function gemSpeak(text, name, my) {
+    let said = 0;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state !== "running") await Promise.race([actx.resume(), wait(600)]);
+      if (actx.state !== "running") return 0;
+      const cut = text.slice(0, 1700).match(/^[\s\S]{40,}?[.!?](?=\s)/);
+      const parts = cut ? [cut[0], text.slice(cut[0].length)] : [text];
+      const lines = parts.map((p) => gemLine(p.trim().slice(0, 900), name));
+      lines.forEach((l) => l.catch(() => {}));
+      for (let i = 0; i < parts.length; i++) {
+        const buf = await lines[i];
+        if (my !== speechSeq) return text.length;
+        await new Promise((res) => {
+          const src = gemSrc = actx.createBufferSource(), an = actx.createAnalyser(), wave = new Uint8Array(an.fftSize = 512);
+          src.buffer = buf; src.connect(an); an.connect(actx.destination);
+          const t0 = actx.currentTime;
+          const guard = setTimeout(() => end(), buf.duration * 1000 + 1500);
+          const step = setInterval(() => {
+            if (my !== speechSeq) return end();
+            an.getByteTimeDomainData(wave);
+            let s = 0; for (const x of wave) s += (x - 128) ** 2;
+            vs.level = Math.min(1, Math.sqrt(s / wave.length) / 22);          // the mouth opens with the real sound
+            vs.chars = said + Math.floor(Math.min(1, (actx.currentTime - t0) / buf.duration) * parts[i].length);
+          }, 40);
+          function end() { clearInterval(step); clearTimeout(guard); vs.level = -1; voiceOn(false); res(); }
+          src.onended = end; src.start(); voiceOn(true);
+        });
+        if (my !== speechSeq) return text.length;
+        said += parts[i].length;
+      }
+    } catch (_) {}
+    return said;
   }
 
   const soundBtn = $("#soundBtn");
@@ -359,6 +422,7 @@
     speechSeq++;
     vs.active = false; vs.on = false;
     try { caps.tts && caps.tts.stop(); } catch (_) {}
+    try { gemSrc && gemSrc.stop(); } catch (_) {}
     if ("speechSynthesis" in window) speechSynthesis.cancel();
   }
 
@@ -417,7 +481,12 @@
       let why = "";
       if (!DEEP[VOICES[voiceIx]] && !caps.tts && ttsReady) await Promise.race([ttsReady, wait(2000)]);
       if (my !== speechSeq) return;
-      const deep = !!DEEP[VOICES[voiceIx]];
+      const gem = caps.gem && GEM.includes(VOICES[voiceIx]);
+      if (gem) {
+        const said = await gemSpeak(text, VOICES[voiceIx], my);
+        if (my !== speechSeq || said) return;     // if it could not start, the device's voice steps in
+      }
+      const deep = gem || !!DEEP[VOICES[voiceIx]];
       if (deep) {
         if (!deviceMute && await browserSpeak(text)) { deviceSpoke = true; return; }
         if (my !== speechSeq) return;
@@ -450,6 +519,7 @@
     const syll = 0.2 + 0.8 * Math.abs(Math.sin(t * 11)) * (0.5 + 0.5 * Math.sin(t * 3.1));
     if (vs.active) {
       if (!vs.on) return 0;
+      if (vs.level >= 0) return vs.level;
       const sinceWord = performance.now() - vs.pulse;
       const word = sinceWord < 400 ? Math.exp(-sinceWord / 140) : 0; // browser voice: per word
       return Math.max(syll * (vs.chars >= 0 ? 0.6 : 0.9), word);
@@ -607,33 +677,8 @@
     else if (convo && live()) setTimeout(() => convo && !rec && !dictating && listen(), 350);
   }
 
-  // Real AI answers (Claude), grounded in data.js so it only says true things.
+  // Real AI answers (Claude, or Gemini on your own site), grounded in data.js so it only says true things.
   const history = [];
-  function buildPrompt(q) {
-    const facts = {
-      name: P.name, role: P.role, location: P.location, bio: P.bio, about: P.about,
-      email: P.email, github: P.github, stack: P.stack,
-    };
-    const convo = history.map(([u, a]) => `Visitor: ${u}\nAssistant: ${a}`).join("\n");
-    return `You are the AI assistant on ${P.name}'s personal website, talking out loud with a visitor.
-Answer whatever the visitor types or says, on any topic: general knowledge, coding, tech, careers, study, everyday questions, or questions about ${P.name}.
-Talk like a friendly, smart person in a voice conversation: warm, natural and to the point.
-Rules:
-- Always reply in English, even if the visitor writes in Tamil or Tanglish.
-- The visitor may be using a microphone, so their words can have speech-recognition mistakes. Work out what they most likely meant and answer that.
-- Answer the actual question directly and correctly. If it's ambiguous, give the most likely answer, then ask one short follow-up question.
-- Keep it short enough to listen to: usually 2 to 4 sentences, at most about 90 words.
-- Plain spoken sentences only: no markdown, bullet lists, emoji, links or code blocks. Say code ideas in words.
-- When asked about ${P.name}, use only the facts below. Never invent projects, jobs, clients, degrees, dates or numbers. If something isn't in the facts (for example his projects), say honestly that it isn't shared here yet and suggest emailing ${P.email}.
-- If the visitor wants to contact or hire ${P.name}, give the email ${P.email}.
-
-Facts about ${P.name} (JSON):
-${JSON.stringify(facts)}
-
-${convo ? "Conversation so far:\n" + convo + "\n\n" : ""}Visitor: ${q}
-Assistant:`;
-  }
-
   async function ask(q, where) {
     q = q.trim();
     if (!q) return;
@@ -658,7 +703,7 @@ Assistant:`;
     let text = "", streamed = false;
     if (caps.ai) {
       try {
-        const res = await caps.ai(buildPrompt(q), {
+        const res = await caps.ai(window.buildPrompt(q, history), {
           modelTier: "default",
           cache: false,
           onText: ({ text: t }) => {
@@ -679,6 +724,12 @@ Assistant:`;
         text = "";
       }
       state.talking = 0;
+    } else if (caps.gem) {
+      try {
+        const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, history }) });
+        if (r.ok) text = ((await r.json()).text || "").trim();
+        else if (r.status === 429 && run === state.busy) toast("The AI is busy. Using my saved answers for now.");
+      } catch (_) {}
     } else {
       await wait(450 + Math.random() * 450);
     }
