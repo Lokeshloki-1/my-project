@@ -129,13 +129,28 @@ float dropR(float an){          // the drop's radius in one direction: slow lobe
   float lobes = .42*(vnoise(ring*1.25 + vec2(T*.34, -T*.24)) - .5) + .2*(vnoise(ring*2.8 + vec2(4. - T*.55, T*.43)) - .5);
   return LENS.z*(.95 + lobes + LAG.z*pow(max(0., dot(ring, LAG.xy)), 3.));
 }
+float body(vec2 at){             // how far outside the liquid (negative: inside), in canvas heights
+  vec2 o = (at - LENS.xy)*vec2(ASP/WIDE, 1.);
+  float d = length(o) - dropR(atan(o.y, o.x + 1e-5));
+  if (TR[0].z + TR[1].z + TR[3].z + TR[6].z < .05) return d;       // nothing is flowing behind: skip the work
+  vec2 q = at*vec2(ASP, 1.);
+  for (int i = 0; i < 9; i++){
+    vec2 a = (FR.xy + TR[i].xy*FR.zw)*vec2(ASP, 1.), ab = (FR.xy + TR[i+1].xy*FR.zw)*vec2(ASP, 1.) - a, qa = q - a;
+    float h = clamp(dot(qa, ab)/(dot(ab, ab) + 1e-5), 0., 1.), k = (float(i) + h)/9.;
+    float s = mix(TR[i].z, TR[i+1].z, h);
+    float e = length(qa - ab*h) - LENS.z*.62*sqrt(s)*(1. - .7*k) + .03*step(s, .03);
+    float m = clamp(.5 + .5*(e - d)/.055, 0., 1.);        // they melt into one another
+    d = mix(e, d, m) - .055*m*(1. - m);
+  }
+  return d;
+}
 vec4 dropEdge(vec3 c, vec2 at){                 // returns the colour over c, and how solid it is
   vec2 o = (at - LENS.xy)*vec2(ASP/WIDE, 1.);
   float an = atan(o.y, o.x + 1e-5), dist = length(o);
   vec2 ring = vec2(cos(an), sin(an));
   float r = dropR(an);
   float w = (.006 + .085*LENS.z) * (.55 + 1.1*vnoise(ring*2.3 + vec2(5., T*.4)));
-  float u = (dist - r)/w;
+  float u = body(at)/w;
   float thick = smoothstep(.52, .74, vnoise(ring*2.3 + vec2(T*.3, 9.)) + .16*max(0., -ring.y));   // where the white metal gathers
   float q = dist/(r + 1e-4);
   c *= 1. - .4*smoothstep(1.05, 1.3, q)*(1. - smoothstep(1.4, 1.75, q));
@@ -161,10 +176,9 @@ vec4 dropEdge(vec3 c, vec2 at){                 // returns the colour over c, an
   float solid = max(max(metal, band*.7), max(far*.35, exp(-pow((u + .05)/.3, 2.))));
   return vec4(c, clamp(solid, 0., 1.));
 }
-float liquid(vec2 c){           // a small round drop at the pointer, its edge just stirring
-  vec2 o = (c - LENS.xy)*vec2(ASP/WIDE, 1.);
-  float r = dropR(atan(o.y, o.x + 1e-5));
-  return LENS.z > 0. ? clamp(.56 + (r*.91 - length(o))/min(r*.7, .07), 0., 1.) : 0.;
+float liquid(vec2 c){           // how much liquid is at this point: 0 outside .. 1 well inside
+  if (LENS.z <= 0.) return 0.;
+  return clamp(.56 - (body(c) + LENS.z*.09)/min(LENS.z*.7, .07), 0., 1.);
 }
 
 // the face as a dark grey mask: the picture's light and shade, without its colours
@@ -272,7 +286,7 @@ void main(){
     vec2 fv = v + flow;
     float dl = liquid(fv - hx), dr = liquid(fv + hx), du = liquid(fv - hy), dd = liquid(fv + hy);
     float d = (dl + dr + du + dd) * .25;
-    if (d > .004 || (LENS.z > 0. && length((v - LENS.xy)*vec2(ASP/WIDE, 1.)) < LENS.z*1.7)){
+    if (d > .004 || (LENS.z > 0. && body(v) < LENS.z*.8)){
       vec2 gd = vec2(dr - dl, dd - du) / (2.*h);             // points into the liquid
       float gl = length(gd);
       vec2 nd = gd / (gl + .001);
@@ -285,13 +299,13 @@ void main(){
       vec3 under = vec3(0.);
       vec2 still = (v - FR.xy)/FR.zw;
       float broke = smoothstep(0., .4, DIS);
-      float slip = (hash(vec2(floor(v.y*38.), floor(T*11.))) - .5) * step(.5, hash(vec2(floor(v.y*13.), floor(T*7.))));
-      still.x += slip*.11*broke;
+      vec2 sway = vec2(sin(v.y*21. + T*2.6) + .5*sin(v.y*47. - T*3.4), sin(v.x*17. - T*2.1));
+      still += sway*vec2(.014, .008)*broke;
       for (int c = 0; c < 6; c++){                           // six steps through the spectrum, so colours fringe softly
         float k = float(c)/5.;
         vec2 b = base - bend * (.72 + .56*k) * toImg;
         float fc = tone(texture2D(TEX, b).rgb) * step(0., b.x) * step(b.x, 1.) * step(0., b.y) * step(b.y, 1.);
-        float sc = skull_at(still + vec2((k - .5)*.07*broke, 0.));
+        float sc = skull_at(still + vec2((k - .5)*.05, sin(k*6.28)*.018)*broke);
         vec3 w = max(vec3(0.), 1. - abs(vec3(k) - vec3(.1, .5, .9))*2.2);
         under += w * mix(fc, sc, inside);
       }
@@ -342,7 +356,7 @@ void main(){
         vec3 pool = mix(col0, mix(shell, col0*.45 + film*(.07 + loops*.8) + loops*.25, inside), bead);
         col = mix(col, pool, YOUNG);
       }
-      vec4 rimc = dropEdge(col, fv + vec2(slip*.05*broke, 0.));
+      vec4 rimc = dropEdge(col, fv + sway*.008*broke);
       col = mix(col0, rimc.rgb, fade);
       a0 = max(inside, rimc.a) * fade;
       if (DIS > 0.){
@@ -351,7 +365,7 @@ void main(){
         float n = fbm(p*2.2 + vec2(T*.09, -T*.06));
         float order = clamp(.5 + SHUT.z*(v.x - SHUT.x)/(2.4*SHUT.y + .01), 0., 1.);
         float t0 = clamp((DIS - .35)/.65, 0., 1.)*1.55 - order*.95 - n*.3;
-        float gone = smoothstep(-.05, .28, t0);
+        float gone = smoothstep(-.18, .5, t0);
         float bell = smoothstep(-.3, .05, t0) * (1. - smoothstep(.15, .6, t0));
         float where = smoothstep(.0, .35, d) * fade;
         vec3 hue = .5 + .5*cos(6.2832*(fbm(p*1.7 - T*.05)*2.6 + vec3(0., .33, .67)));
@@ -363,12 +377,10 @@ void main(){
   }
   // the glitch trail: torn into thin slices, red, green and blue pulled apart
   vec2 tq = (v - FR.xy)/FR.zw;
-  float row = floor(v.y*90.), jit = (hash(vec2(row, floor(T*18.))) - .5);
-  tq.x += jit*.045*step(.55, hash(vec2(row*3.1, floor(T*11.))));
+  tq.x += .012*sin(v.y*31. + T*4.);
   vec2 off = vec2(.022, .006);
   vec3 tr = vec3(streak(tq + off), streak(tq), streak(tq - off));
   if (max(tr.r, max(tr.g, tr.b)) > .01){
-    tr *= .75 + .25*sin(v.y*700.);
     col = col*(1. - .35*tr.g) + tr*.95;
     a0 = max(a0, max(tr.r, max(tr.g, tr.b)));
   }
