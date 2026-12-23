@@ -501,7 +501,7 @@ void main(){
       div: prog("gl_FragColor=vec4(.5*(a(X).x-a(-X).x+a(Y).y-a(-Y).y));"),
       pres: prog("gl_FragColor=vec4((a(X).r+a(-X).r+a(Y).r+a(-Y).r-b(vec2(0.)).r)*.25);"),
       proj: prog("gl_FragColor=vec4(a(vec2(0.)).xy-.5*vec2(b(X).r-b(-X).r,b(Y).r-b(-Y).r),0.,0.);"),
-      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;vec2 z=(s-P.xy)*vec2(ASP*.7,1.);float D=DT*Q.x*smoothstep(0.,.2,length(z)-Q.z+.05*sin(z.y*9.+2.)+.05*sin(z.x*7.)),dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));float w=Q.y*smoothstep(.15,.6,o.a);o.r+=w*max(0.,.62-o.r)*(1.-exp(-DT*3.));o.b=max(o.b,1.75*w);o.a=max(0.,o.a-DT*.1);o.g=clamp(o.g+(o.r>.42?DT*.32:-DT*.14-D*.12),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
+      creep: prog("vec2 c=s-DT*texture2D(B,s).xy/vec2(ASP,1.);vec4 o=texture2D(A,c);vec2 t=PX*2.;vec4 n=(texture2D(A,c+X*t)+texture2D(A,c-X*t)+texture2D(A,c+Y*t)+texture2D(A,c-Y*t))*.25;vec2 z=(s-P.xy)*vec2(ASP*.7,1.);float away=smoothstep(0.,.2,length(z)-Q.z+.05*sin(z.y*9.+2.)+.05*sin(z.x*7.)),D=DT*Q.x*away,dry=1.-smoothstep(.98,1.03,o.b);float still=min(1.,D/DT)*dry;o.g=mix(o.g,n.g,.5*still);o.r=mix(o.r,n.r,min(.5,DT*mix(5.,22.,dry*min(1.,D/DT))));o.r=max(0.,o.r-dry*(o.r*(1.-exp(-D*mix(.26,.1,min(1.,o.b))))+D*.012));float w=Q.y*(1.-away)*smoothstep(.15,.6,o.a);o.r+=w*max(0.,.62-o.r)*(1.-exp(-DT*3.));o.b=max(o.b,1.75*w);o.a=max(0.,o.a-DT*.1);o.g=clamp(o.g+(o.r>.42?DT*.32:-DT*.14-D*.12),0.,1.);o.b=max(0.,o.b-D*.3);gl_FragColor=o;"),
     };
     if (Object.values(S).some((x) => !x)) return null;
     const buf = (w, h, type) => {
@@ -791,12 +791,18 @@ void main(){
       }
       st.busy = Math.max(0, (st.busy || 0) - dt * 0.05);
       if (fluid.live) {
-        // while the pointer moves it all dries very slowly. Once it has rested for a moment (a second, then about four to close) the opening shrinks little
-        // by little toward the pointer, the farthest part first, and leaves mist behind
-        const rest = (now - (st.ptrAt || 0)) / 1000, moving = rest < 0.3, at = st.brush || [0.5, 0.4];
+        // once open, it stays open round where the pointer has been working and slowly closes on the opposite side.
+        // When the pointer rests (a second, then about four to close) the opening shrinks little by little toward it,
+        // the farthest part first, and leaves mist behind
+        const rest = (now - (st.ptrAt || 0)) / 1000, moving = rest < 0.3, at = st.brush || [0.5, 0.4], open = st.open >= 1;
+        if (!st.mid || !open) st.mid = [(st.lo + st.hi) / 2, at[1]];
+        const kk = 1 - Math.exp(-dt / 0.5); st.mid = [st.mid[0] + (at[0] - st.mid[0]) * kk, st.mid[1] + (at[1] - st.mid[1]) * kk];
         const far = Math.max(at[0] - st.lo, st.hi - at[0]) * a * 0.7 - 0.06, gone = (rest - 0.6) / 3.8;
-        const open = moving ? -9 : gone < 0 ? 9 : far - gone * (far + 0.16);
-        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? 0.22 + 3.4 * (1 - st.open) : 5, moving ? st.open : 0, at, open);
+        // in the middle it reaches both ends; the further to one side, the less of the other side stays open
+        const off = Math.max(0, Math.min(1, (Math.abs(st.mid[0] - (st.lo + st.hi) / 2) / ((st.hi - st.lo) / 2 + 0.01) - 0.15) / 0.4));
+        const all = (st.hi - st.lo) * a * 0.35 + 0.12, near = all + (0.06 - all) * off * off * (3 - 2 * off);
+        const left = moving ? (open ? near : -9) : gone < 0 ? 9 : far - gone * (far + 0.16);
+        for (let todo = dt, i = 0; todo > 0.001 && i < 3; todo -= sdt, i++) fluid.step(Math.min(sdt, todo), moving ? (open ? 2.8 : 0.22 + 3.4 * (1 - st.open)) : 5, moving ? st.open : 0, moving && open ? st.mid : at, left);
       }
       fluid.bind();
     }
