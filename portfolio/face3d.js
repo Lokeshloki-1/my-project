@@ -42,6 +42,7 @@ uniform float DIS;            // 0 .. 1: an open melt dissolving into coloured h
 uniform float SHOW;           // 0: all dark .. 1: the face is there
 uniform vec3 TR[10];           // where the pointer has just been (image coords) and how strong there, newest first
 uniform vec3 LENS;            // the small circle: where on the canvas, and its radius (canvas heights)
+uniform vec3 LAG;             // the way the drop is being pulled, and how hard
 uniform float STAGE;          // how far the drop has grown, 0..1
 uniform float WIDE;           // how much wider than tall it has become
 uniform vec3 SHUT;            // the opening: its middle and half width across the canvas, and the pointer's side
@@ -123,14 +124,22 @@ float streak(vec2 q){          // how much of the pointer's path runs through q
   return m;
 }
 vec3 spectrum(float u){ return clamp(1.25 - abs(vec3(u) - vec3(.12, .48, .84))*2.9, 0., 1.); }   // red, green, blue
+float dropR(float an){          // the drop's radius in one direction: slow lobes, small swells, a tail behind it
+  vec2 ring = vec2(cos(an), sin(an));
+  float lobes = .42*(vnoise(ring*1.25 + vec2(T*.34, -T*.24)) - .5) + .2*(vnoise(ring*2.8 + vec2(4. - T*.55, T*.43)) - .5);
+  return LENS.z*(.95 + lobes + LAG.z*pow(max(0., dot(ring, LAG.xy)), 3.));
+}
 vec4 dropEdge(vec3 c, vec2 at){                 // returns the colour over c, and how solid it is
   vec2 o = (at - LENS.xy)*vec2(ASP/WIDE, 1.);
   float an = atan(o.y, o.x + 1e-5), dist = length(o);
   vec2 ring = vec2(cos(an), sin(an));
-  float r = LENS.z*(.93 + .1*(vnoise(ring*1.7 + T*.35) - .5) + .02*sin(an*3. + T*2.));
+  float r = dropR(an);
   float w = (.006 + .085*LENS.z) * (.55 + 1.1*vnoise(ring*2.3 + vec2(5., T*.4)));
   float u = (dist - r)/w;
-  float thick = smoothstep(.42, .66, vnoise(ring*1.9 + vec2(T*.3, 9.)) + .2*max(0., -ring.y));   // where the white metal gathers
+  float thick = smoothstep(.52, .74, vnoise(ring*2.3 + vec2(T*.3, 9.)) + .16*max(0., -ring.y));   // where the white metal gathers
+  float q = dist/(r + 1e-4);
+  c *= 1. - .4*smoothstep(1.05, 1.3, q)*(1. - smoothstep(1.4, 1.75, q));
+  c += vec3(.62, .68, .8) * exp(-pow((q - 1.55 - .22*(vnoise(ring*2.2 - T*.2) - .5))/.028, 2.)) * smoothstep(.52, .8, vnoise(ring*1.5 + vec2(7., T*.22)));
   // soft coloured halo outside
   float far = exp(-pow((u - 1.6)/1.3, 2.));
   c = c*(1. - .55*exp(-pow((u - 1.1)/.9, 2.))) + mix(spectrum(fract(u*.3 + an*.16 + .1)), vec3(.35), .4)*far*.17*smoothstep(.25, .75, vnoise(ring*1.3 + T*.15));
@@ -154,7 +163,7 @@ vec4 dropEdge(vec3 c, vec2 at){                 // returns the colour over c, an
 }
 float liquid(vec2 c){           // a small round drop at the pointer, its edge just stirring
   vec2 o = (c - LENS.xy)*vec2(ASP/WIDE, 1.);
-  float an = atan(o.y, o.x + 1e-5), r = LENS.z*(1. + .018*sin(an*3. + T*2.) + .012*sin(an*5. - T*1.6));
+  float r = dropR(atan(o.y, o.x + 1e-5));
   return LENS.z > 0. ? clamp(.56 + (r*.91 - length(o))/min(r*.7, .07), 0., 1.) : 0.;
 }
 
@@ -174,6 +183,12 @@ void main(){
   uv -= DRAG * ww * 1.3;
   uv += wdir * sin(wr*55. - T*9.) * .011 * ww;
   vec2 ca = (wdir*.018 + DRAG*.4) * ww;                     // red and blue come apart
+  if (LENS.z > 0.){
+    vec2 o = (v - LENS.xy)*vec2(ASP/WIDE, 1.);
+    float dist = length(o), r = dropR(atan(o.y, o.x + 1e-5));
+    float k = exp(-pow((dist - r*1.2)/(.3*r + .02), 2.)) * (1. - DIS);
+    uv -= o/(dist + .001) * vec2(WIDE/ASP, 1.)/FR.zw * k * min(.2*r, .05);
+  }
   vec2 p = vec2(uv.x*AR, uv.y);
   vec2 base = uv;
   // where the face is: the face itself is never bent or covered, it stays exactly as the picture
@@ -300,7 +315,7 @@ void main(){
       // a net of liquid strings over a fresh opening; they thin out and snap one after another
       float web = 0., webIn = 0., set = smoothstep(.3, .75, STAGE);
       if (inside > .01 && set < .97 && CLOSE < .9){
-        vec2 q = p*vec2(11., 9.) + 1.2*vec2(wob, -wob) + nd*gl*.12, cell = floor(q);
+        vec2 q = p*vec2(11., 9.) + 1.2*vec2(wob, -wob) + nd*gl*.12 + 1.3*vec2(vnoise(p*13. + T*.35) - .5, vnoise(p*13. + 9. - T*.3) - .5), cell = floor(q);
         float f1 = 9., f2 = 9.; float id = 0.;
         for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){
           vec2 c = cell + vec2(float(i), float(j));
@@ -310,7 +325,7 @@ void main(){
           if (m < f1){ f2 = f1; f1 = m; id += hs; } else if (m < f2){ f2 = m; id += hs*.37; }
         }
         float gap = sqrt(f2) - sqrt(f1);
-        float wd = .22*max(0., 1. - set*1.4)*step(.45 + set*.5, fract(id*3.7));
+        float wd = (.2 + .34*vnoise(p*9. - T*.4))*max(0., 1. - set*1.4)*step(.45 + set*.5, fract(id*3.7));
         web = (1. - smoothstep(wd*.75, wd + .02, gap)) * step(.01, wd) * inside * (1. - CLOSE);
         webIn = 1. - smoothstep(wd*.2, wd*.8, gap);
       }
@@ -385,7 +400,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR", "SHUT", "LENS", "STAGE", "WIDE"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR", "SHUT", "LENS", "STAGE", "WIDE", "LAG"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -1022,7 +1037,7 @@ void main(){
     }
     gl.uniform1f(U.DIS, m === "big" ? st.dis || 0 : 0);
     // small at first, then growing until the whole skull fits inside it
-    st.size = st.lens ? (st.size || 0) + ((st.grow || 0) - (st.size || 0)) * Math.min(1, dt * 6) : 0;
+    st.size = st.lens ? (st.size || 0) + Math.max(-dt, Math.min(dt * 0.17, (st.grow || 0) - (st.size || 0))) : 0;   // never faster than about six seconds to full
     const big = st.size * st.size * (3 - 2 * st.size);
     const lr = st.lens ? (fr.h / hero.clientHeight) * (0.13 + 0.45 * big) * st.lens : 0, at = st.at || [0.5, 0.5];
     // as in the recording: it turns into a wide oval, and only the last part of the growth draws it over the face
@@ -1031,8 +1046,10 @@ void main(){
     const cx = at[0] + ((fr.x + fr.w / 2) / hero.clientWidth - at[0]) * home, cy = at[1] + ((fr.y + fr.h * 0.44) / hero.clientHeight - at[1]) * home;
     gl.uniform3f(U.LENS, cx, cy, lr);
     gl.uniform1f(U.STAGE, st.size);
+    const pull = st.lens && st.ptr ? [(at[0] - st.ptr[0]) * (W / H), at[1] - st.ptr[1]] : [0, 0], far = Math.hypot(pull[0], pull[1]);
+    gl.uniform3f(U.LAG, far ? pull[0] / far : 0, far ? pull[1] / far : 0, Math.min(0.45, far * 3));
     gl.uniform1f(U.WIDE, wider);
-    gl.uniform1f(U.YOUNG, 1 - ramp(0.02, 0.12));
+    gl.uniform1f(U.YOUNG, 1 - ramp(0.04, 0.19));
     gl.uniform3f(U.SHUT, cx, lr * wider / (W / H), at[0] < 0.5 ? -1 : 1);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
     const sway = calmMotion ? 0 : 0.12 * Math.sin(t * 0.6);     // it never holds quite still
