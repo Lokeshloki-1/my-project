@@ -33,3 +33,5 @@ button,.btn{font:inherit;cursor:pointer;background:#fff;color:#0b1026;border:0;b
 #loader.done{transform:translateY(-100%);visibility:hidden;transition:transform .8s ease,visibility 0s .8s}
 @media(max-width:640px){.card{top:22vh;padding:20px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#loader{transition:none}}
+#bubble{position:fixed;z-index:1;transform:translate(-50%,-100%);width:max-content;max-width:240px;background:#f7f4ee;color:#0b1026;border-radius:16px;padding:12px 16px;font-size:14px;text-align:center;pointer-events:none}
+#bubble[hidden]{display:none}
