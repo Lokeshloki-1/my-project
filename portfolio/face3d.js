@@ -41,6 +41,7 @@ uniform float T, MOUTH, HOVER, AR;
 uniform float DIS;            // 0 .. 1: an open melt dissolving into coloured haze
 uniform float SHOW;           // 0: all dark .. 1: the face is there
 uniform vec3 TR[10];           // where the pointer has just been (image coords) and how strong there, newest first
+uniform vec3 SHUT;            // the opening: its middle and half width across the canvas, and the pointer's side
 uniform vec3 WARP;            // the pointer on the face: where (image coords) and how strong
 uniform vec2 DRAG;            // how far the skin is being pulled along
 uniform vec2 ROT;             // how far the head is turned: x sideways, y up and down (-1..1)
@@ -289,10 +290,13 @@ void main(){
       col = mix(col0, col, fade * smoothstep(.004, .05, d));
       a0 = max(max(inside, lip), mist*.5) * fade;
       if (DIS > 0.){
-        // it does not shrink away: it goes soft in patches, like coloured smoke, and the face comes through
+        // it does not shrink away: it goes soft like coloured smoke, starting at one side (the one away from
+        // the pointer's side of the face) and moving across to the other
         float n = fbm(p*2.2 + vec2(T*.09, -T*.06));
-        float gone = smoothstep(0., .45, DIS*1.9 - n*1.1);
-        float bell = sin(3.1416*clamp(DIS, 0., 1.));
+        float order = clamp(.5 + SHUT.z*(v.x - SHUT.x)/(2.4*SHUT.y + .01), 0., 1.);
+        float t0 = DIS*1.55 - order*.95 - n*.3;
+        float gone = smoothstep(-.05, .28, t0);
+        float bell = smoothstep(-.3, .05, t0) * (1. - smoothstep(.15, .6, t0));
         float where = smoothstep(.0, .35, d) * fade;
         vec3 hue = .5 + .5*cos(6.2832*(fbm(p*1.7 - T*.05)*2.6 + vec3(0., .33, .67)));
         vec3 haze = vec3(.10, .11, .13)*smoothstep(.3, .7, n) + hue*.42*smoothstep(.45, .72, fbm(p*2.6 + 7. + T*.07));
@@ -340,7 +344,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR", "SHUT"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -839,12 +843,12 @@ void main(){
       act.last = act.melt;
       if (st.mine > 0.05) handOver();
     } else st.mine = 0;
-    const idle = now - lastStir > (energy < 0.12 ? 1400 : 1500);
+    const idle = now - lastStir > (energy < 0.12 ? 1400 : 2200);
     const resting = !idle && energy >= 0.12 && now - lastStir > 600;   // stopped, but keep it as it is
     if (idle) drops.length = 0;
     // once open, stopping dissolves it where it is; moving again brings it straight back
     const fading = m === "big" && fluid && fluid.live && idle && (energy >= 0.12 || st.dis > 0);
-    st.dis = fading ? (st.dis || 0) + dt / 1.3 : Math.max(0, (st.dis || 0) - dt * 3);
+    st.dis = fading ? (st.dis || 0) + dt / 3.4 : Math.max(0, (st.dis || 0) - dt * 3);
     if (m !== "big") st.dis = 0;
     else if (st.dis >= 1) { st.dis = 0; energy = 0; fluid.clear(); }
     if (!fading) energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
@@ -870,11 +874,11 @@ void main(){
       const step = (lo, hi) => { const k = Math.max(0, Math.min(1, (energy - lo) / (hi - lo))); return k * k * (3 - 2 * k); };
       const skullK = step(0.3, 0.55), wide = step(0.62, 0.92), room = panelY / hh;
       const to4 = (s, t, k) => s.map((v, i) => v + (t[i] - v) * k);
-      // only the pointer's side of the face opens: the opening stops at the middle of it
-      st.side = (st.side || 0) + ((px < fx ? -1 : 1) - (st.side || 0)) * Math.min(1, dt * 9);
-      const half = tall * 0.74, part = a * 0.27;
-      const oval = to4(to4([px, py, ball * 0.95, ball], [fx + st.side * half * 0.93 / a, fy, half, tall * 1.34], skullK), [fx + st.side * part * 0.95 / a, room * 0.5, part, room * 0.66], wide);
+      // it opens right where the pointer is, never anywhere else; more movement only makes it bigger
+      st.side = px < fx ? -1 : 1;
+      const oval = to4(to4([px, py, ball * 0.95, ball], [px, py, tall * 0.95, tall * 1.2], skullK), [px, py, Math.min(a * 0.34, tall * 1.6), room * 0.6], wide);
       if (skullK > 0 && !idle && fluid.live) fluid.pour(oval[0], oval[1], Math.min(oval[2], oval[3]) * 0.6, 0.35 * skullK, 1.05, Math.max(oval[2], oval[3]) * 1.25);
+      if (!fading) st.shut = [oval[0], oval[2] / a, st.side];   // where it is, for closing from one side
       let left = 10;                                         // splashes at most per frame
       trail.splice(0, due).forEach((q) => {
         const o = st.tp; st.tp = q;
@@ -957,6 +961,8 @@ void main(){
     }
     gl.uniform1f(U.YOUNG, st.young);
     gl.uniform1f(U.DIS, m === "big" ? st.dis || 0 : 0);
+    const shut = st.shut || [0.5, 0.3, 1];
+    gl.uniform3f(U.SHUT, shut[0], shut[1], shut[2]);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
     const sway = calmMotion ? 0 : 0.12 * Math.sin(t * 0.6);     // it never holds quite still
     // while it speaks the head moves with the voice: small nods on the syllables and a slow turn
