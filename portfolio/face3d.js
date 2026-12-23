@@ -41,6 +41,7 @@ uniform float T, MOUTH, HOVER, AR;
 uniform float DIS;            // 0 .. 1: an open melt dissolving into coloured haze
 uniform float SHOW;           // 0: all dark .. 1: the face is there
 uniform vec3 TR[10];           // where the pointer has just been (image coords) and how strong there, newest first
+uniform vec3 LENS;            // the small circle: where on the canvas, and its radius (canvas heights)
 uniform vec3 SHUT;            // the opening: its middle and half width across the canvas, and the pointer's side
 uniform vec3 WARP;            // the pointer on the face: where (image coords) and how strong
 uniform vec2 DRAG;            // how far the skin is being pulled along
@@ -114,12 +115,16 @@ float streak(vec2 q){          // how much of the pointer's path runs through q
     vec2 a = TR[i].xy*vec2(AR, 1.), ab = TR[i+1].xy*vec2(AR, 1.) - a, qa = q*vec2(AR, 1.) - a;
     float h = clamp(dot(qa, ab)/(dot(ab, ab) + 1e-5), 0., 1.), k = (float(i) + h)/9.;
     float s = mix(TR[i].z, TR[i+1].z, h) * (1. - .5*k);
-    float d = length(qa - ab*h)/(.012 + .075*s*(1. - .7*k));
+    float d = length(qa - ab*h)/(.006 + .03*s*(1. - .7*k));
     m = max(m, s*exp(-d*d));
   }
   return m;
 }
-float liquid(vec2 c){ c.y = 1. - c.y; return mix(texture2D(DYE, c).r, texture2D(SOFT, c).r, .94); }
+float liquid(vec2 c){           // a small round drop at the pointer, its edge just stirring
+  vec2 o = (c - LENS.xy)*vec2(ASP, 1.);
+  float an = atan(o.y, o.x + 1e-5), r = LENS.z*(1. + .018*sin(an*3. + T*2.) + .012*sin(an*5. - T*1.6));
+  return LENS.z > 0. ? clamp((r*1.3 - length(o))/(r*.7), 0., 1.) : 0.;
+}
 
 // the face as a dark grey mask: the picture's light and shade, without its colours
 float tone(vec3 c){ float l = dot(c, vec3(.3, .4, .3)); return .05*smoothstep(0., .04, l) + .40*pow(l, .85); }
@@ -132,7 +137,7 @@ void main(){
   uv -= ROT * (vec2(.12, .07) * deep + vec2(.03, .018));     // the middle swings furthest, the whole head follows a little
   // the skin under the pointer stretches after it and ripples
   vec2 wd = (uv - WARP.xy)*vec2(AR, 1.);
-  float wr = length(wd), ww = WARP.z * exp(-wr*wr/(.17*.17));
+  float wr = length(wd), ww = WARP.z * exp(-wr*wr/(.11*.11));
   vec2 wdir = wd/(wr + .001)/vec2(AR, 1.);
   uv -= DRAG * ww * 1.3;
   uv += wdir * sin(wr*55. - T*9.) * .011 * ww;
@@ -216,7 +221,7 @@ void main(){
     const float h = .005;
     vec2 hx = vec2(h/ASP, 0.), hy = vec2(0., h);
     vec2 flow = vec2(sin(v.y*19. + T*1.3 + 2.*sin(v.x*7. - T*.6)) + .45*sin(v.y*47. - T*2.1 + v.x*13.),
-                     sin(v.x*15. - T*1.1 + 2.*sin(v.y*9. + T*.5)) + .45*sin(v.x*41. + T*1.7 - v.y*17.)) * vec2(.011/ASP, .011);
+                     sin(v.x*15. - T*1.1 + 2.*sin(v.y*9. + T*.5)) + .45*sin(v.x*41. + T*1.7 - v.y*17.)) * vec2(.0035/ASP, .0035);
     vec2 fv = v + flow;
     float dl = liquid(fv - hx), dr = liquid(fv + hx), du = liquid(fv - hy), dd = liquid(fv + hy);
     float d = (dl + dr + du + dd) * .25;
@@ -224,7 +229,7 @@ void main(){
       vec2 gd = vec2(dr - dl, dd - du) / (2.*h);             // points into the liquid
       float gl = length(gd);
       vec2 nd = gd / (gl + .001);
-      float CLOSE = 1. - smoothstep(.2, .62, texture2D(SOFT, vec2(v.x, 1. - v.y)).b);   // 1 where it is dissolving: soft, like smoke
+      float CLOSE = 0.;   // 1 where it is dissolving: soft, like smoke
       float soft = mix(.035, .3, CLOSE);
       float inside = smoothstep(.56 - soft, .56 + soft, d);
       // what is behind, bent by the liquid's slope, each colour a little differently
@@ -258,7 +263,7 @@ void main(){
       float steep = smoothstep(.2, .8, gl);
       float lip = smoothstep(.12, .16, d) * (1. - smoothstep(.8, .84, d)) * steep * (1. - .6*CLOSE);
       // a net of liquid strings over a fresh opening; they thin out and snap one after another
-      float web = 0., webIn = 0., set = texture2D(SOFT, vec2(v.x, 1. - v.y)).g;
+      float web = 0., webIn = 0., set = 1.;
       if (inside > .01 && set < .97 && CLOSE < .9){
         vec2 q = p*vec2(11., 9.) + 1.2*vec2(wob, -wob) + nd*gl*.12, cell = floor(q);
         float f1 = 9., f2 = 9.; float id = 0.;
@@ -347,7 +352,7 @@ void main(){
   const loc = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR", "SHUT"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
+  ["TEX", "MASK", "SK", "DYE", "SOFT", "ASP", "MELT", "YOUNG", "CUT", "FR", "T", "MOUTH", "HOVER", "AR", "MP", "DROPS", "SHOW", "ROT", "DIS", "WARP", "DRAG", "TR", "SHUT", "LENS"].forEach((k) => (U[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1f(U.AR, AR);
 
   // the face's outline (white inside), on texture unit 1; until it loads, nothing counts as face
@@ -749,6 +754,11 @@ void main(){
     if (mode !== "big") { trail = []; return; }
     const hr = hero.getBoundingClientRect();
     act.user = performance.now();
+    const mv = st.moved;
+    if (!mv || Math.hypot(e.clientX - mv[0], e.clientY - mv[1]) > 4) {
+      st.moved = [e.clientX, e.clientY]; st.moveAt = act.user;
+      st.ptr = [(e.clientX - hr.left) / hr.width, (e.clientY - hr.top) / hr.height];
+    }
     const x = (e.clientX - hr.left) / hr.width, y = (e.clientY - hr.top) / hr.height;
     const ok = x > 0 && x < 1 && y > 0 && y < panelY / hr.height;   // anywhere above the text panel
     // once it is open, a moving pointer keeps it open wherever it goes, over the text panel or off to the side too;
@@ -849,13 +859,20 @@ void main(){
     const idle = now - lastStir > (energy < 0.12 ? 1400 : 2200);
     const resting = !idle && energy >= 0.12 && now - lastStir > 600;   // stopped, but keep it as it is
     if (idle) drops.length = 0;
-    // once open, stopping dissolves it where it is; moving again brings it straight back
-    const fading = m === "big" && fluid && fluid.live && idle && (energy >= 0.12 || st.dis > 0);
-    st.dis = fading ? (st.dis || 0) + dt / 3.4 : Math.max(0, (st.dis || 0) - dt * 3);
-    if (m !== "big") st.dis = 0;
-    else if (st.dis >= 1) { st.dis = 0; energy = 0; fluid.clear(); }
-    if (!fading) energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));   // a little fidgeting never adds up
-    if (fluid && m === "big") {
+    energy = Math.max(0, energy - dt * (idle ? 1.5 : energy < 0.12 ? 0.012 : 0));
+    // the small circle follows the pointer while it moves; once it rests the circle holds, then turns to smoke
+    const alive = m === "big" && st.ptr && now - st.moveAt < 2200 && now - (st.openAt || 0) > 2500;
+    if (alive) {
+      const k = st.lens ? Math.min(1, dt * 14) : 1;
+      st.at = st.at && st.lens ? [st.at[0] + (st.ptr[0] - st.at[0]) * k, st.at[1] + (st.ptr[1] - st.at[1]) * k] : st.ptr.slice();
+      st.lens = (st.lens || 0) + (1 - (st.lens || 0)) * Math.min(1, dt * 7);
+      st.dis = Math.max(0, (st.dis || 0) - dt * 3);
+    } else if (st.lens) {
+      st.dis = (st.dis || 0) + dt / 2.2;
+      if (st.dis >= 1 || m !== "big") { st.lens = 0; st.dis = 0; }
+    }
+    const simulate = false;                                  // the opening is the small circle now
+    if (simulate && fluid && m === "big") {
       const a = W / H, sdt = Math.min(dt, 1 / 30);
       // the liquid follows the pointer a moment later, as if it were heavy
       let due = 0;
@@ -952,7 +969,7 @@ void main(){
       // the path behind the pointer: a point every few hundredths of a second, each fading out
       const tp = st.path || (st.path = new Float32Array(30));
       const moved = Math.hypot(st.mx - tp[0], st.my - tp[1]);
-      for (let i = 2; i < 30; i += 3) tp[i] *= 0.95;
+      for (let i = 2; i < 30; i += 3) tp[i] *= 0.9;
       if (on && moved > 0.008 && now - (st.pathAt || 0) > 30) {
         const first = !st.pathAt || now - st.pathAt > 300;      // after a pause the path starts afresh
         tp.copyWithin(3, 0, 27);
@@ -962,10 +979,11 @@ void main(){
       }
       gl.uniform3fv(U.TR, tp);
     }
-    gl.uniform1f(U.YOUNG, st.young);
+    gl.uniform1f(U.YOUNG, 0);
     gl.uniform1f(U.DIS, m === "big" ? st.dis || 0 : 0);
-    const shut = st.shut || [0.5, 0.3, 1];
-    gl.uniform3f(U.SHUT, shut[0], shut[1], shut[2]);
+    const lr = st.lens ? (fr.h / hero.clientHeight) * 0.17 * st.lens : 0, at = st.at || [0.5, 0.5];
+    gl.uniform3f(U.LENS, at[0], at[1], lr);
+    gl.uniform3f(U.SHUT, at[0], lr / (W / H), at[0] < 0.5 ? -1 : 1);
     gl.uniform1f(U.SHOW, m === "big" ? act.show * (1 - act.scroll) : 1);
     const sway = calmMotion ? 0 : 0.12 * Math.sin(t * 0.6);     // it never holds quite still
     // while it speaks the head moves with the voice: small nods on the syllables and a slow turn
@@ -973,7 +991,7 @@ void main(){
     const talk = calmMotion ? 0 : st.voice, nod = talk * (st.mouth * 0.3 + 0.1 * Math.sin(t * 2.7)), turn = talk * 0.16 * Math.sin(t * 1.3);
     if (m === "big") gl.uniform2f(U.ROT, Math.max(-1, Math.min(1, st.rx + act.turn + sway + turn)), Math.max(-1, Math.min(1, st.ry * 0.85 + act.nod + sway * 0.5 + act.scroll * 0.6 + nod)));
     else gl.uniform2f(U.ROT, 0, 0);
-    gl.uniform1f(U.MELT, fluid && m === "big" && fluid.live ? 1 : 0);
+    gl.uniform1f(U.MELT, m === "big" && st.lens ? 1 : 0);
     gl.uniform2f(U.MP, st.mx, st.my);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
