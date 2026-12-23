@@ -755,7 +755,8 @@ void main(){
     const hr = hero.getBoundingClientRect();
     act.user = performance.now();
     const mv = st.moved;
-    if (!mv || Math.hypot(e.clientX - mv[0], e.clientY - mv[1]) > 4) {
+    // just passing over does nothing: the circle comes only while the button (or finger) is held down and moved
+    if (st.drag && (e.buttons & 1) && (!mv || Math.hypot(e.clientX - mv[0], e.clientY - mv[1]) > 4)) {
       st.moved = [e.clientX, e.clientY]; st.moveAt = act.user;
       st.ptr = [(e.clientX - hr.left) / hr.width, (e.clientY - hr.top) / hr.height];
     }
@@ -779,11 +780,16 @@ void main(){
   addEventListener("touchmove", (e) => { if (mode === "big" && touchOnFace && e.cancelable) e.preventDefault(); }, { passive: false });
   window.__faceMelt = (k) => stir(k == null ? 1 : k);
   window.__faceMeltLevel = () => [energy, fluid && fluid.live ? 1 : 0];
+  // a press that starts on the page's own buttons or text is left to them
   addEventListener("pointerdown", (e) => {
+    st.drag = mode === "big" && e.button === 0 && hero.contains(e.target) && !keepsScroll(e.target);
+    st.moved = [e.clientX, e.clientY];
     onMove(e);
     if (st.over) addDrop(st.mx, st.my, 1);
   }, { passive: true });
   addEventListener("pointerleave", () => (st.over = false));
+  for (const up of ["pointerup", "pointercancel", "blur"]) addEventListener(up, () => (st.drag = false));
+  addEventListener("selectstart", (e) => { if (st.drag) e.preventDefault(); });      // dragging must not select text
   addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") st.over = false; }); // finger lifted
   document.addEventListener("pointerout", (e) => { if (!e.relatedTarget) st.over = false; });
 
