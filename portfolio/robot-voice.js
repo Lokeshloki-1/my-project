@@ -60,7 +60,11 @@ window.ROBOT_TALK = (() => {
     hush(); const my = turn;
     if (caps.gem && await gemini(text, my).catch(() => false)) return true; if (my !== turn) return true;
     if (!deaf) { if (await device(text, my)) return true; if (my !== turn) return true; deaf = true; }
-    if (caps.tts) try { await caps.tts.speak(text.slice(0, 2000), { voice: LOOKS[look].claude, rate: 0.9, language: "en" }); return true; } catch (e) { if (e && e.code === "not_granted") caps.tts = null; }
+    await Promise.race([asked, wait(6000)]); if (my !== turn) return true;
+    for (let go = 0; caps.tts && go < 2; go++) {
+      try { await caps.tts.speak(text.slice(0, 2000), { voice: LOOKS[look].claude, rate: 0.9, language: "en" }); return true; }
+      catch (e) { const why = e && e.code; if (my !== turn || why === "viewer_stopped") return true; if (why === "not_granted") caps.tts = null; else if (why === "rate_limited") break; else if (!go) { await wait(900); if (my !== turn) return true; } }
+    }
     return my !== turn;
   }
   // how open his mouth is now, 0 to 1
@@ -81,8 +85,11 @@ window.ROBOT_TALK = (() => {
   }
   async function say(text, my = ++run) {
     line("ai", text); status("Speaking"); const ok = await speak(text); if (my !== run) return;
-    status(ok ? "" : "No voice on this browser"); if (talkingOn) listen();
+    owed = !ok && caps.tts ? text : ""; status(ok ? "" : owed ? "Click once to hear me" : "No voice on this browser"); if (talkingOn) listen();
   }
+  // Claude's voice may only speak after a click on the page: what was not heard is said again at the next one
+  let owed = "";
+  addEventListener("click", () => { const text = owed, my = run; if (!text) return; setTimeout(async () => { if (owed !== text || my !== run || talkingOn || input.value) return; owed = ""; status("Speaking"); const ok = await speak(text); if (my === run) status(ok ? "" : "No voice just now"); }, 60); });
 
   /* ---------- listening: press Talk once, and he listens again after each answer ---------- */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, hearing = false, words = "", settled = "", quiet = 0;

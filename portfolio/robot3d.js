@@ -407,7 +407,7 @@ window.ROBOT3D = (() => {
   /* ---------- his right hand (the one on the right of the screen): zoom in and out again, and it goes down, once, and stays.
      It shoots only when you click it: the first time the arm goes out straight, and it stays out, so later shots need no lifting ---------- */
   const FIRE = 0.66, IN = 0.82, OUT = 0.93;                       // seconds from the hand closing to the shot; how near counts as in, and as out
-  const REACH = [1, 0.1, 0.62];                                 // the straight arm: which way it points from his shoulder
+  const REACH = [0.1, 0.04, 1];                                 // the straight arm: which way it points from his shoulder
   let dips = 0, inside = false, out = false, rest = 0, gun = 0, loaded = false, shot = -1, kick = 0; const muzzle = { p: null };
   function armStep(dt) {
     if (fallT < HIT + 6) { dips = rest = gun = kick = 0; inside = loaded = out = false; shot = -1; return; }
@@ -420,7 +420,7 @@ window.ROBOT3D = (() => {
   function fire() { if (!heart() || loaded || (shot >= 0 && shot < 1.3)) return false; loaded = out = true; return true; }
   // what the page needs to draw the shot: how far it is, where the palm is, and points on its way past the camera (k: 0 to 1)
   function shooting() {
-    if (shot < 0 || !muzzle.p) return null; const x = V3.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), y = V3.set(0, 1, 0).applyQuaternion(camera.quaternion).clone(), end = camera.position.clone().addScaledVector(x, 1.1).addScaledVector(y, -0.8);
+    if (shot < 0 || !muzzle.p) return null; const x = V3.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), y = V3.set(0, 1, 0).applyQuaternion(camera.quaternion).clone(), end = camera.position.clone().addScaledVector(x, 0.5).addScaledVector(y, -0.35);
     return { s: shot, fire: FIRE, at: (k) => { const p = muzzle.p.clone().lerp(end, Math.min(k, 0.965)), deep = Math.max(0.3, -p.clone().applyMatrix4(camera.matrixWorldInverse).z), a = at(p.x, p.y, p.z); return { x: a[0], y: a[1], unit: 0.5 / (VIEW.y * deep) }; } };      // unit: one unit there, in heights of the screen
   }
   // the arms as he lands: one fist hammers into the floor, the other arm is thrown back; then a hand on the knee, and both hang
