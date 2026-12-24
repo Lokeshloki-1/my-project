@@ -319,7 +319,7 @@
       const open = t >= END;
       window.__intro = t < END - 0.7;                                      // the page behind warms up for its entrance
       if (!open) shards = null; else if (!shards) shatter();
-      boot.classList.toggle("open", open); boot.classList.toggle("moved", t > 0.25);
+      boot.classList.toggle("open", open); boot.classList.toggle("moved", t > 0.25 || down() >= 0);
       if (open) document.body.classList.add("ready");
       cv3.style.visibility = open ? "hidden" : "";
       if (ready) open ? drawShards(t - END) : scene(t);
