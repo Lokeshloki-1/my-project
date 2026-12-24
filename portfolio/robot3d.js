@@ -323,7 +323,7 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the fall: with both thick wires gone his weight takes him down; he hits, bounces, and slumps ---------- */
-  const BASE = 0.975, DEEP = 28, FLOOR = -9.3 - DEEP, LOW = 3.9, DROP = BASE - (FLOOR + LOW), GRAV = 16, HIT = 3.65, HOLDS = 4.4, HIDE = 3.3, WALK = 4.4, POSE = [2.85, 3.3], RISE = HIT + WALK, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls; HIDE: when the smoke has covered him; WALK: when he sets out; POSE: when he takes the landing pose, still in the air
+  const BASE = 0.975, DEEP = 28, FLOOR = -9.3 - DEEP, LOW = 3.8, DROP = BASE - (FLOOR + LOW), GRAV = 16, HIT = 3.65, HOLDS = 6.7, HIDE = 4.9, WALK = 6.2, RISE = HIT + WALK, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls; HIDE: when the smoke has covered him; WALK: when he sets out
   // the way down: he drops, the lights in his hands and feet come on and hold him to a steady fall, he turns over once as he comes down, and hits hard
   const turnOver = new THREE.Quaternion(), TURN = [1.1, 3.0];     // when the turn starts and ends
   const WAY = [[0, 0, 0], [0.45, 1.62, 7.2], [1.15, 8.0, 9.6], [2.95, 22.5, 9], [HIT, DROP, 31]];      // time, how far down, how fast: always downward
@@ -407,8 +407,8 @@ window.ROBOT3D = (() => {
     if (gone < 2) { fall = { drop: 0, slump: 0, lag: 0, limp: 0, side: 1, dead: 0, tuck: 0, jets: 0, u: -1 }; return; }
     if (fallT < 0) { fallT = 0; fall.side = lean < 0 ? -1 : 1; for (const c of TORN) if (c.hand < 0 && !(c.k > 0)) c.hand = 0; }     // the thin ones cannot take his weight
     fallT += dt * (fallT > HIT && fallT < HIT + 0.04 ? 0.4 : 1);      // the blow stops time for a moment
-    const u = fallT - HIT, k = fall.key = getUp(Math.max(0, u)), into = ramp(fallT, ...POSE), jar = u > 0 ? Math.exp(-u * 6) * Math.sin(u * 15) : 0;
-    fall.u = u; fall.drop = u < 0 ? dropAt(fallT) : BASE - (FLOOR + k[1] - 0.45 * jar); fall.above = u < 0 ? DROP - fall.drop : 0;      // the knees and the arm take the blow
+    const u = fallT - HIT, k = fall.key = getUp(Math.max(0, u)), into = fall.into = 0.55 * ramp(fallT, 2.75, 3.35) + 0.45 * clamp((fallT - 3.46) / (HIT - 3.46)) ** 1.4, jar = u > 0 ? Math.exp(-u * 6) * Math.sin(u * 15) : 0;
+    fall.u = u; fall.drop = u < 0 ? dropAt(fallT) : BASE - (FLOOR + k[1] - 0.5 * jar); fall.above = u < 0 ? DROP - fall.drop : 0;      // the knees and the arm take the blow
     if (me.legs > 0.002) { const long = (m) => -(m.thigh.y * THIGH + m.shin.y * SHIN), high = clamp(Math.max(long(me.L), long(me.R)) + M.legs.ankle - (M.legs.hip[1] - BASE), 3.4, 8.9); fall.drop = mix(fall.drop, BASE - (FLOOR + high), me.legs); }      // your knees bend: his hips go down with them
     fall.slump = 0; fall.lag = 0; fall.limp = ramp(fallT, 0, 0.55);
     const over = clamp((fallT - TURN[0]) / (TURN[1] - TURN[0])), spin = over - 0.13 * Math.sin(over * Math.PI * 2), wind = Math.sin(clamp((fallT - 0.6) / 0.6) * Math.PI), turned = (over < 1 ? -Math.PI * 2 * spin : 0) + 0.2 * wind;
@@ -425,15 +425,15 @@ window.ROBOT3D = (() => {
   /* ---------- the landing: down on one knee with a fist in the floor and the other arm thrown back, still for a moment,
      the head comes up, then he pushes up off the front leg and the back foot steps in ---------- */
   const UP = [
-    // time, hips: height, forward | lean, -, head | front foot x y z | back foot x y z | its toes down | front hand: on the knee, hanging | back hand hanging | fist on the floor: x, z | knees outward: front, back | roll, twist
-    [0.00, 3.90, 0.0, 1.02, 0, -10, 2.15, 0.8, 4.6, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.8, 3.1, 0.28, 0.16, 0.52, 0.34],
-    [0.75, 3.90, 0.0, 1.02, 0, -12, 2.15, 0.8, 4.6, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.8, 3.1, 0.28, 0.16, 0.52, 0.34],
-    [1.70, 3.90, 0.0, 1.02, 0, -53, 2.15, 0.8, 4.6, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.8, 3.1, 0.28, 0.16, 0.52, 0.34],
-    [3.50, 3.90, 0.0, 1.02, 0, -53, 2.15, 0.8, 4.6, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.8, 3.1, 0.28, 0.16, 0.52, 0.34],
+    // time, hips: height, forward | lean, -, head | front foot x y z | the knee on the floor: x, its ankle: height, x | its toes down | front hand: on the knee, hanging | back hand hanging | fist on the floor: x, z | knees outward: front, back | roll, twist
+    [0.00, 3.80, 0.0, 1.18, 0, -6, 2.45, 0.8, 4.3, 2.3, 1.2, 1.75, 1.0, 0, 0, 0, 1.55, 4.75, 0.42, 0.16, 0.06, 0.55],
+    [0.90, 3.80, 0.0, 1.18, 0, -8, 2.45, 0.8, 4.3, 2.3, 1.2, 1.75, 1.0, 0, 0, 0, 1.55, 4.75, 0.42, 0.16, 0.06, 0.55],
+    [2.00, 3.80, 0.0, 1.18, 0, -60, 2.45, 0.8, 4.3, 2.3, 1.2, 1.75, 1.0, 0, 0, 0, 1.55, 4.75, 0.42, 0.16, 0.06, 0.55],
+    [3.50, 3.80, 0.0, 1.18, 0, -60, 2.45, 0.8, 4.3, 2.3, 1.2, 1.75, 1.0, 0, 0, 0, 1.55, 4.75, 0.42, 0.16, 0.06, 0.55]
     ];
   const UPRIGHT = [0, 8.50, 4.35, 0, 0, 0, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0];      // how he stands at the end
   // hidden by the smoke he has got up and gone back; then he walks out of it: four steps forward and one that brings his feet together
-  const PACE = 0.7, STEPS = 5, FROM = -14, STEP = (UPRIGHT[2] - FROM) / (STEPS - 1), ARRIVES = WALK + PACE * STEPS;
+  const PACE = 0.8, STEPS = 5, FROM = -14, STEP = (UPRIGHT[2] - FROM) / (STEPS - 1), ARRIVES = WALK + PACE * STEPS;
   function walkAt(s) {
     const p = clamp((s - WALK) / PACE, 0, STEPS), i = Math.min(STEPS - 1, Math.floor(p)), a = p - i, w = clamp((a - 0.1) / 0.9), far = STEPS - 1, o = [null, null];
     const at = p < 1 ? 0.5 * p * p : p > far ? far - 0.5 * (STEPS - p) ** 2 : p - 0.5, go = ramp(p, 0, 0.8) * (1 - ramp(p, STEPS - 1, STEPS));
@@ -472,17 +472,17 @@ window.ROBOT3D = (() => {
   function legsMove() {
     legs.group.visible = fallT >= 0; if (fallT < 0) return;
     const facing = (y, front) => { const z = front.clone().addScaledVector(y, -front.dot(y)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); };
-    const k = fall.key, air = 1 - ramp(fallT, ...POSE);
+    const k = fall.key, air = 1 - (fall.into || 0);
     for (const g of [legs.L, legs.R]) {
       const s = g.s, hip = robot.localToWorld(v3([s * M.legs.hip[0], M.legs.hip[1], M.legs.hip[2]])), front = s === fall.side, c = front ? 6 : 9, toes = front ? 0 : k[12];
-      const foot = v3([s * k[c], FLOOR + (fall.above || 0) + Math.max(M.legs.ankle, k[c + 1]), k[c + 2]]), tread = fall.walk && fall.walk[s > 0 ? "L" : "R"]; if (tread) { foot.x = s * mix(1.1, k[c], fall.walk.near); foot.y += tread.y; foot.z += FROM + tread.z * STEP - UPRIGHT[2]; }
+      const foot = v3([s * k[c], FLOOR + (fall.above || 0) + Math.max(M.legs.ankle, k[c + 1]), k[c + 2]]), tread = fall.walk && fall.walk[s > 0 ? "L" : "R"]; let kneel = null; if (!front && !k.walk) { const y = FLOOR + (fall.above || 0) + 0.68, dx = s * k[9] - hip.x, dy = y - hip.y; kneel = v3([s * k[9], y, hip.z + Math.sqrt(Math.max(0.5, THIGH * THIGH - dx * dx - dy * dy))]); const back = v3([s * (k[11] - k[9]), k[10] - 0.68, 0]); back.z = -Math.sqrt(SHIN * SHIN - back.x * back.x - back.y * back.y); foot.copy(kneel).add(back); } if (tread) { foot.x = s * mix(1.1, k[c], fall.walk.near); foot.y += tread.y; foot.z += FROM + tread.z * STEP - UPRIGHT[2]; }
       // in the air the legs hang, a little drawn up, and reach for the floor
       foot.lerp(v3([s * 0.4, -(front ? 7.75 : 7.7) + (front ? 4.0 : 3.7) * fall.tuck, (front ? 0.15 : -0.2) + (front ? 2.3 : 1.7) * fall.tuck]).applyQuaternion(turnOver).add(hip), air); const m = me[s > 0 ? "L" : "R"]; if (me.legs > 0.002) foot.lerp(hip.clone().addScaledVector(m.thigh, THIGH).addScaledVector(m.shin, SHIN), me.legs); if (sky.on > 0.002) { const late = Math.sin(sky.t * 2.5 - 1.1) * 0.5 / (1 + 0.16 * sky.t); foot.x += sky.x * sky.on; const jolt = sky.jolt[s > 0 ? 0 : 1]; foot.lerp(hip.clone().add(V1.set(s * 0.95 - late * sky.on, -7.6 + (front ? 0.2 : 0) + 0.12 * Math.sin(sky.t * 5 + s) + 0.9 * jolt, -0.6 + s * late * 0.5 - 1.1 * jolt).applyQuaternion(turnOver)), sky.on); }      // off the floor his legs hang, a little apart, and swing a little late; the one that lost its jet kicks
       // the slip: both feet shoot forward, one farther than the other; then he takes them back, one step after the other
       let slid = 0; if (sky.stand >= 0) { const st = sky.stand, a = front ? 1.15 : 1.65, home = ramp(st, a, a + 0.42); slid = ramp(st, 0, 0.55) * (1 - home); foot.x += slid * fall.side * (front ? 1.2 : 0.9); foot.z += slid * (front ? 3.4 : 2.0); foot.y += 0.55 * Math.sin(home * Math.PI) + (front ? 0.5 * Math.exp(-(((st - 0.62) / 0.16) ** 2)) : 0); }
       if (foot.y < FLOOR + M.legs.ankle) foot.y = FLOOR + M.legs.ankle;
       const to = foot.clone().sub(hip), dist = clamp(to.length(), 0.5, THIGH + SHIN - 0.02); to.normalize(); foot.copy(hip).addScaledVector(to, dist);
-      const a = (THIGH * THIGH - SHIN * SHIN + dist * dist) / (2 * dist), out = v3([s * k[18 + (front ? 0 : 1)], 0.05, 1]).applyQuaternion(turnOver); if (me.legs > 0.002) out.lerp(m.thigh.clone().multiplyScalar(3).add(V1.set(s * 0.05, 0, 0.35)).addScaledVector(to, -3 * m.thigh.dot(to)), me.legs); out.addScaledVector(to, -out.dot(to)).normalize();
+      const a = (THIGH * THIGH - SHIN * SHIN + dist * dist) / (2 * dist), out = v3([s * k[18 + (front ? 0 : 1)], 0.05, 1]).applyQuaternion(turnOver); if (kneel) out.lerp(kneel.clone().sub(hip).normalize(), 1 - air); if (me.legs > 0.002) out.lerp(m.thigh.clone().multiplyScalar(3).add(V1.set(s * 0.05, 0, 0.35)).addScaledVector(to, -3 * m.thigh.dot(to)), me.legs); out.addScaledVector(to, -out.dot(to)).normalize();
       const knee = hip.clone().addScaledVector(to, a).addScaledVector(out, Math.sqrt(Math.max(0, THIGH * THIGH - a * a))), down = knee.clone().sub(hip).normalize(), on = foot.clone().sub(knee).normalize();
       // the front of the thigh and the shin stay in the plane the knee bends in
       const way = out.clone().multiplyScalar(0.8).add(V1.set(s * 0.1, 0, 0.2).applyQuaternion(turnOver)), hinge = down.clone().cross(way).normalize();
@@ -565,7 +565,7 @@ window.ROBOT3D = (() => {
   // the arms as he lands: one fist hammers into the floor, the other arm is thrown back; then a hand on the knee, and both hang
   function limpArms(now) {
     const w = fall.limp; if (w <= 0) return;
-    const J0 = M.joints, k = fall.key, back = robot.quaternion.clone().invert(), turnBack = (a) => v3(a).normalize().applyQuaternion(turnOver).applyQuaternion(back), slam = ramp(fallT, ...POSE), be = (a, b) => a.map((v, i) => mix(v, b[i], slam)), aimed = fall.aim || 0;
+    const J0 = M.joints, k = fall.key, back = robot.quaternion.clone().invert(), turnBack = (a) => v3(a).normalize().applyQuaternion(turnOver).applyQuaternion(back), slam = fall.into || 0, be = (a, b) => a.map((v, i) => mix(v, b[i], slam)), aimed = fall.aim || 0;
     for (const side of ["L", "R"]) {
       const s = side === "L" ? 1 : -1, flip = (a) => v3([s * a[0], a[1], a[2]]), Sr = flip(J0.shoulder), Er = flip(J0.elbow), Wr = flip(J0.wrist), front = s === fall.side;
       const fingers = M.fold[side].fingers, mid = v3(fingers[2][1][1]).sub(v3(fingers[2][0][1])).normalize(), palm = v3(fingers[2][0][2]).cross(mid).normalize();
@@ -573,7 +573,7 @@ window.ROBOT3D = (() => {
       { const m = me[side]; robot.pose8[M.bones.indexOf("upperarm01." + side)].p.add(V1.set(s * 0.12, 1.15, 0).multiplyScalar(me.on * m.arm * ease(clamp((m.up.y - 0.1) / 0.8)))); }      // an arm held up high lifts its shoulder
       const leg = legs[side], shoulder = robot.localToWorld(place(robot.pose8[M.bones.indexOf("upperarm01." + side)], Sr.clone())), sway = Math.sin(now * 1.1 + s) * 0.04;
       // where the wrist goes, in the room
-      const tk = fall.tuck, jet = fall.spread, fly = V1.set(s * mix(2.5, 2.0, tk), mix(-2.45, -2.3, tk) + 4.2 * Math.sin(clamp((fallT - 0.7) / 0.7) * Math.PI), mix(0.1, 2.3, tk)).applyQuaternion(turnOver).add(shoulder), target = front ? fly.clone().lerp(V2.set(s * 3.5, 2.1, -2.6).add(shoulder), slam) : fly.clone().lerp(V2.set(s * k[16], FLOOR + 1.13 + (fall.above || 0), k[17]), slam);
+      const tk = fall.tuck, jet = fall.spread, fly = V1.set(s * mix(2.5, 2.0, tk), mix(-2.45, -2.3, tk) + 4.2 * Math.sin(clamp((fallT - 0.7) / 0.7) * Math.PI), mix(0.1, 2.3, tk)).applyQuaternion(turnOver).add(shoulder), target = front ? fly.clone().lerp(V2.set(s * 3.5, 2.1, -2.6).add(shoulder), slam) : fly.clone().lerp(V2.set(s * k[16], FLOOR + 0.86 + (fall.above || 0), k[17]), slam);
       if (knee) target.lerp(leg.at.clone().add(V1.set(s * 0.1, 0.95, -0.25)), knee);
       if (hang) target.lerp(V1.copy(shoulder).add(V2.set(s * 0.78, -3.6 + (fall.walk ? 0.22 * Math.abs(fall.walk.wide) * fall.walk.go : 0), 0.45 + sway - (fall.walk ? s * fall.walk.wide * 1.45 * fall.walk.go : 0))), hang);
       const W = place(hand, Wr.clone()).lerp(robot.worldToLocal(target), w), rested = ease(rest), up = ease(s > 0 ? gun : other), last = s > 0 ? ramp(fall.last || 0, 0.1, 0.95) * (1 - rested) * (1 - up) : 0;
@@ -638,17 +638,17 @@ window.ROBOT3D = (() => {
     for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) { const x = (i - 3.5) * 6.6 + rnd(-2.2, 2.2), y = j * 4.6 - 2 + rnd(-1.5, 1.5); bank.push({ x, y, z: rnd(8.5, 12.5), r: rnd(6.5, 9.5), late: 0.62 * Math.exp(-x * x / 110) + 0.12 * j / 5 + rnd(0, 0.16) }); }
     const burst = "float g = 1. - exp(-age * pb.y); c.x *= g; c.y = c.y * (1. - exp(-age * 1.3)) + age * .28; size *= .3 + .7 * (1. - exp(-age * 1.9)) + .02 * age; a *= smoothstep(0., .12, age);";
     // the bank closes from both sides and opens again from the middle; the puffs drift aside as they thin out
-    smoke = { wall: cloud(wall, burst), front: cloud(front, burst, false, true), bank: cloud(bank, "a = smoothstep(0., .3, amt * 1.32 - pb.w); c.x += (c.x < 0. ? -1. : 1.) * (1. - a) * 7. + .5 * sin(age * .5 + pb.x); c.y += .5 * sin(age * .37 + pb.x * 2.); size *= .8 + .2 * a;", true) };
+    smoke = { wall: cloud(wall, burst), front: cloud(front, burst, false, true), bank: cloud(bank, "a = smoothstep(0., .62, amt * 1.55 - pb.w); a *= a; c.x += (c.x < 0. ? -1. : 1.) * (1. - a) * 7. + .5 * sin(age * .5 + pb.x); c.y += .5 * sin(age * .37 + pb.x * 2.); size *= .8 + .2 * a;", true) };
     const flat = smoke.haze = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { amt: { value: 0 } }, vertexShader: "varying vec2 p; void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: "varying vec2 p; uniform float amt; void main() { gl_FragColor = vec4(.13, .145, .18, amt * smoothstep(1., .55, length(p / vec2(36., 21.)))); }" }));      // so that nothing of him shows between the puffs
     flat.position.set(0, FLOOR + 9, 8); flat.renderOrder = 8; flat.visible = false; scene.add(flat); smoke.all = [smoke.wall, smoke.front, smoke.bank, flat];
   }
   function smokeMove() {
-    const u = fallT - HIT, on = fallT >= 0 && u > 0, gone = u > HIDE, full = on ? ramp(u, 1.3, 3.0) * (1 - ramp(u, WALK + 0.9, WALK + 3.4)) : 0, amt = on ? 1 - ramp(u, ARRIVES, ARRIVES + 3.2) : 0, put = (m, a) => { m.visible = a > 0.004; const w = m.material.uniforms; w.amt.value = a; if (w.age) w.age.value = Math.max(0, u); };
-    put(smoke.wall, full > 0.995 ? 0 : amt); put(smoke.front, full > 0.995 ? 0 : amt * (1 - ramp(u, WALK + 1, ARRIVES))); put(smoke.bank, full); put(smoke.haze, ramp(full, 0.72, 0.97)); veil = ramp(full, 0.5, 0.85); smoke.bank.material.uniforms.thick.value = veil;
+    const u = fallT - HIT, on = fallT >= 0 && u > 0, gone = u > HIDE, full = on ? clamp((u - 0.7) / 4.1) * (1 - clamp((u - WALK - 0.3) / (ARRIVES + 2.4 - WALK))) : 0, amt = on ? 1 - ramp(u, ARRIVES + 0.5, ARRIVES + 5.5) : 0, put = (m, a) => { m.visible = a > 0.004; const w = m.material.uniforms; w.amt.value = a; if (w.age) w.age.value = Math.max(0, u); };
+    put(smoke.wall, full > 0.995 ? 0 : amt); put(smoke.front, full > 0.995 ? 0 : amt * (1 - ramp(u, WALK + 1, ARRIVES + 2))); put(smoke.bank, full); put(smoke.haze, clamp((full - 0.2) / 0.78) ** 2); veil = clamp((full - 0.2) / 0.75) ** 1.5; smoke.bank.material.uniforms.thick.value = veil;
     smoke.wall.position.z = gone ? -11 * (1 - ramp(u, ARRIVES - 1.6, ARRIVES + 1.4)) : 0;      // once he is hidden the wall stands behind the place he comes from
     // what is seen of him first: the light in his chest, dim and then bright; then his eyes; then the smoke opens
-    const lamp = post.last.uniforms, there = 1 - ramp(u, WALK + 1.9, WALK + 2.9), blink = (s) => (s < 0 ? 0 : s < 0.32 ? (Math.sin(s * 60) > 0 ? 0.8 : 0.15) : 1), chest = on ? ramp(u, HIDE + 0.25, HIDE + 1) * there * (0.85 + 0.15 * Math.sin(u * 7)) : 0, eyes = on ? blink(u - WALK - 0.35) * there : 0;
+    const lamp = post.last.uniforms, there = 1 - ramp(u, WALK + 1.8, ARRIVES), blink = (s) => (s < 0 ? 0 : s < 0.32 ? (Math.sin(s * 60) > 0 ? 0.8 : 0.15) : 1), chest = on ? ramp(u, HIDE + 0.25, HIDE + 1) * there * (0.85 + 0.15 * Math.sin(u * 7)) : 0, eyes = on ? blink(u - WALK - 0.2) * there : 0;
     lamp.asp.value = VIEW.x / VIEW.y; lamp.lampSize.value = 0.87 / (VIEW.y * camera.position.distanceTo(V1.copy(reactor.position).applyMatrix4(robot.matrixWorld)) / 16); const spot = (w, p, k) => { if (k > 0.002) { const a = at(p.x, p.y, p.z); w.value.set(a[0], 1 - a[1], k); } else w.value.set(0, 0, 0); };
     spot(lamp.lamp0, V1.copy(reactor.position).applyMatrix4(robot.matrixWorld), chest); spot(lamp.lamp1, robot.localToWorld(place(parts.eyeL, V1.copy(J.eyeL))), eyes); spot(lamp.lamp2, robot.localToWorld(place(parts.eyeR, V1.copy(J.eyeR))), eyes);
   }
@@ -667,7 +667,7 @@ window.ROBOT3D = (() => {
           vec3 c = tint * pool * grain * shade * 1.5 + .0015;
           if (blow > 0.) { float r = length(w.xz - vec2(0., 3.)), front = blow * 17.; c += vec3(.2, .75, .85) * exp(-pow((r - front) * .8, 2.)) * exp(-blow * 3.2) * 1.1 * (.5 + grain);      // the blow runs out over the floor
             // the ground breaks under his fist: stone plates with dark gaps, widest where he struck
-            vec2 q = w.xz - vec2(at, 3.4), s = w.xz + (vec2(n(w.xz * .9), n(w.xz * .9 + 7.)) - .5) * 1.5 + (vec2(n(w.xz * 4.), n(w.xz * 4. + 3.)) - .5) * .22;
+            vec2 q = w.xz - vec2(at, 4.7), s = w.xz + (vec2(n(w.xz * .9), n(w.xz * .9 + 7.)) - .5) * 1.5 + (vec2(n(w.xz * 4.), n(w.xz * 4. + 3.)) - .5) * .22;
             float cr = length(q * vec2(.85, 1.)), reach = 13. * (1. - exp(-blow * 4.5)), wide = .05 + .2 * exp(-cr * .42);
             vec2 big = cells(s * .42), small = cells(s * 1.15 + 9.), an = vec2(atan(q.y, q.x) / 6.2832 * 11., 0.); float ray = an.x + (n(q * 1.3) - .5) * 1.3; float star = abs(fract(ray + 11.) - .5) * cr * .55;
             float gap = max(smoothstep(wide, wide * .35, big.x), smoothstep(wide * .75, wide * .2, small.x) * smoothstep(6.5, 2., cr)); gap = max(gap, smoothstep(.07, .02, star) * smoothstep(4.6, 1.5, cr));
@@ -1077,14 +1077,14 @@ window.ROBOT3D = (() => {
     const b = blow(o.punch); b.down -= 0.055 * life.breath; b.bow -= 0.016 * life.breath; work(b); punch(o.punch); fold("R", o.foldR, clamp(menace * 1.6)); fold("L", o.foldL);
     const free0 = 1 - (fallT >= 0 ? fall.limp : 0), hang = ramp(t, T.cut + 0.15, T.cut + 0.85) * (1 - ramp(t, T.wake, T.word + 0.1)) * free0,      // once he falls his head never hangs
       tired = Math.max(hang, clamp((t - 3.75) / 0.6) * (1 - ramp(t, T.near, 5.4))), free1 = 1 - 0.55 * tired;
-    const alive = 1 - fall.limp * (1 - (fall.rise || 0)), yaw = lookX * 30 * free1 * alive * (1 - me.on) * RAD - b.turn * 0.5 + life.yaw + me.on * (me.yaw - me.turn), lift = ramp(t, T.wake + 0.1, T.wake + 1.05), bow = life.nod - life.breath * 0.012 + me.on * (me.nod - me.bow) + (lookY * 15 * (1 - me.on) * free1 * (1 - 0.6 * lift) * (1 - 0.8 * menace) - 13 * lift + hang * 36 + 10 * menace + Math.sin(now * 1.1) * 0.7) * RAD * (1 - 0.7 * fall.limp) + b.whip * (1 - 0.6 * menace) + (fall.bow || 0) * RAD + said * 1.6 * RAD, tilt = me.on * (me.tilt - me.lean) - life.side * 0.018 - lookX * 3 * alive * (1 - me.on) * RAD + b.hit * 6 * RAD + (4 * lift - 4 * menace) * RAD - (22 * fall.side * fall.slump + 9 * lean) * RAD - 0.9 * (fall.roll || 0) * fall.side;      // he holds his head level, however the body leans
+    const alive = 1 - fall.limp * (1 - (fall.rise || 0)), yaw = lookX * 30 * free1 * alive * (1 - me.on) * RAD - (fall.twist || 0) * fall.side - b.turn * 0.5 + life.yaw + me.on * (me.yaw - me.turn), lift = ramp(t, T.wake + 0.1, T.wake + 1.05), bow = life.nod - life.breath * 0.012 + me.on * (me.nod - me.bow) + (lookY * 15 * (1 - me.on) * free1 * (1 - 0.6 * lift) * (1 - 0.8 * menace) - 13 * lift + hang * 36 + 10 * menace + Math.sin(now * 1.1) * 0.7) * RAD * (1 - 0.7 * fall.limp) + b.whip * (1 - 0.6 * menace) + (fall.bow || 0) * RAD + said * 1.6 * RAD, tilt = me.on * (me.tilt - me.lean) - life.side * 0.018 - lookX * 3 * alive * (1 - me.on) * RAD + b.hit * 6 * RAD + (4 * lift - 4 * menace) * RAD - (22 * fall.side * fall.slump + 9 * lean) * RAD - 0.9 * (fall.roll || 0) * fall.side;      // he holds his head level, however the body leans
     const q = (k) => T1.setFromAxisAngle(V1.set(0, 1, 0), yaw * k).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), bow * k)).multiply(T2.setFromAxisAngle(V1.set(0, 0, 1), tilt * k)).clone();
     const { neck, head, eyeL, eyeR } = parts, top = [head, eyeL, eyeR], base = place(neck[0], V2.copy(J.neck)).clone();
     neck.forEach((n, i) => turnAbout([n], base, q(0.1 * (i + 1)))); turnAbout(top, base, q(0.3)); turnAbout(top, place(head, V2.copy(J.head)).clone(), q(0.7));
     ex += (lookX - ex) * Math.min(1, dt * 14); ey += (lookY - ey) * Math.min(1, dt * 14);                      // the eyes are quicker than the head
     for (const e of ["eyeL", "eyeR"]) turnAbout([parts[e]], place(parts[e], V2.copy(J[e])).clone(), T1.setFromAxisAngle(V1.set(0, 1, 0), clamp(o.toX - ex * 0.4, -0.8, 0.8) * 0.62).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), clamp(o.toY - ey * 0.4, -0.8, 0.8) * 0.34 - 0.17 * menace)).clone());
     raise(t, T, now, o); follow(o); settle(robot); scene.environment = fallT > HIT * 0.6 ? (fall.last > 0.5 ? envs.blue : envs.silver) : o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); if (fall.last) scene.environmentIntensity *= Math.abs(1 - 2 * fall.last) * mix(1, 0.75, fall.last); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006; robot.rotation.z = 0; robot.position.x = robot.position.z = 0; bodyFall(); legsMove(); armStep(o.dt); if (fall.limp > 0) { limpArms(now); settle(robot); }
-    floor.visible = fallT >= 0; mat.uDown.value = fall.limp; floor.material.uniforms.near.value = fallT >= 0 ? Math.max(ramp(fall.drop, 1.5, DROP), 0.9 * ramp(fallT, HIT, HIT + 0.1)) : 0; floor.material.uniforms.ahead.value = fall.walk ? fall.ahead - 1.41 : 1.2 + (fall.ahead || 0) * 0.4; floor.material.uniforms.at.value = -fall.side * 3; floor.material.uniforms.blow.value = fallT >= 0 ? fallT - HIT : -1;
+    floor.visible = fallT >= 0; mat.uDown.value = fall.limp; floor.material.uniforms.near.value = fallT >= 0 ? Math.max(ramp(fall.drop, 1.5, DROP), 0.9 * ramp(fallT, HIT, HIT + 0.1)) : 0; floor.material.uniforms.ahead.value = fall.walk ? fall.ahead - 1.41 : 1.2 + (fall.ahead || 0) * 0.4; floor.material.uniforms.at.value = -fall.side * UP[0][16]; floor.material.uniforms.blow.value = fallT >= 0 ? fallT - HIT : -1;
     if (fallT >= 0) for (const l of [lights.left, lights.right, lights.fill]) { l.color.lerp(V1White, 0.75 * fall.limp * (1 - (fall.last || 0))); l.intensity *= (1 + 0.9 * fall.limp * (1 - (fall.last || 0))) * (1 - 0.5 * (fall.aim || 0)); }      // clean light, so the silver reads as silver
     shaft.visible = fallT >= 0; shaft.material.uniforms.on.value = 0.75 * fall.limp * (1 - (fall.round || 0)) * (1 - 0.8 * ramp(fallT, HIT, HIT + 0.8)); shaft.material.uniforms.fast.value = fall.u < 0 ? clamp(fallT / HIT) : 0;
     const down = fallT >= 0 ? Math.min(fall.drop, DEEP) + Math.max(0, fall.drop - DEEP) * 0.85 : 0; for (const k in lights) { const l = lights[k]; if (!l || !l.position) continue; if (l.userData.y === undefined) l.userData.y = l.position.y; l.position.y = l.userData.y - down; }
@@ -1153,5 +1153,5 @@ window.ROBOT3D = (() => {
     M = await unpack(); await picture(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); maskBuild().catch((e) => console.warn(e)); return true;
   }
   const feet = () => (heart() && legs ? [legs.L, legs.R].map((g) => { const p = g.foot.position, a = at(p.x, p.y, p.z); return { x: a[0], y: a[1], at: [p.x, p.y, p.z] }; }) : []);
-  return { start, draw, at, heart, face, feet, hover, sky: () => sky, paint, change, copy, fire, lift, shooting, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 10.2 + HOLDS, jets, turning: () => (fallT < HIT ? fall.fire || 0 : 0), landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, suitsAt: HIT + HIDE, lampAt: HIT + HIDE + 0.25, eyesAt: HIT + WALK + 0.35, floorY: FLOOR, steps: () => (fallT >= 0 && fall.steps) || 0, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, heart, face, feet, hover, sky: () => sky, paint, change, copy, fire, lift, shooting, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 7.4 + HOLDS, jets, turning: () => (fallT < HIT ? fall.fire || 0 : 0), landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, suitsAt: HIT + HIDE, lampAt: HIT + HIDE + 0.25, eyesAt: HIT + WALK + 0.2, floorY: FLOOR, steps: () => (fallT >= 0 && fall.steps) || 0, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
