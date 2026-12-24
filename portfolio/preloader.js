@@ -12,7 +12,7 @@
 ========================================================= */
 (() => {
   const boot = document.getElementById("boot"), cv = document.getElementById("bootCv"), cv3 = document.getElementById("boot3d"), R3 = window.ROBOT3D, nEl = document.getElementById("bootN"), skipBtn = document.getElementById("bootSkip");
-  const talker = window.ROBOT_TALK, onBar = (e) => !!(e.target.closest && e.target.closest(".talk"));      // robot-voice.js: he speaks and listens once he stands
+  const talker = window.ROBOT_TALK, onBar = (e) => !!(e.target.closest && e.target.closest(".talk, .hands"));      // robot-voice.js: he speaks and listens once he stands
   const TITLE = ((window.PROFILE || {}).name || "Hello").toUpperCase();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const TEAL = "95,240,228";
@@ -326,17 +326,26 @@
   }, true);
   skipBtn.addEventListener("click", skip);
   const onHeart = (h) => Math.hypot(cx - h.x * innerWidth, cy - h.y * innerHeight) < Math.max(30, h.r * innerHeight * 1.25);
-  // the plates of the mask flying, and each one locking
-  function maskOn() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tink(); hiss(n, "bandpass", 1500, 0.14, 1.6); tone(n, 220, 720, 0.06, 1.6); for (const at of [0.95, 1.09, 1.12, 1.25, 1.37, 1.7]) { const big = at === 1.7 ? 1.8 : 1; hiss(n + at, "bandpass", 2400, 0.3 * big, 0.04); tone(n + at, 420 / big, 120, 0.3 * big, 0.1); tone(n + at, 1850, 1700, 0.06 * big, 0.2); } tone(n + 1.78, 500, 1500, 0.07, 0.35); }
+  // the mask closing in one move, and locking
+  function maskOn() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tink(); hiss(n, "bandpass", 1700, 0.16, 1); tone(n, 200, 760, 0.07, 1); hiss(n + 0.95, "bandpass", 2400, 0.5, 0.05); tone(n + 0.95, 260, 90, 0.5, 0.14); tone(n + 0.96, 1850, 1700, 0.09, 0.25); tone(n + 1.02, 500, 1500, 0.06, 0.3); }
   function maskOff() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tink(); hiss(n, "bandpass", 2400, 0.4, 0.05); tone(n, 720, 220, 0.06, 1.1); hiss(n + 0.05, "bandpass", 1500, 0.12, 1); }
-  const onHand = (h) => off(R3.palms()[1]) < Math.max(30, h.r * innerHeight * 2);      // his right hand, once he stands
+  const onHand = (h, i = 1) => off(R3.palms()[i]) < Math.max(30, h.r * innerHeight * 2);      // his hands, once he stands: 1 is the one on the right
+  function mask() { const to = R3.change(); if (to === "mask") maskOn(); else if (to) maskOff(); if (talker && to) talker.change(to); }
   addEventListener("click", (e) => {
     if (over || !ready || e.target === skipBtn || onBar(e) || dragged > 14) return; cx = e.clientX; cy = e.clientY;
-    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); const to = R3.change(); if (to === "mask") maskOn(); else if (to) maskOff(); if (talker && to) talker.change(to); } else if (h && onHand(h)) { hear(); if (R3.fire()) tink(); } return; }      // standing: the light in his chest is for the mask, his right hand shoots
+    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); mask(); } else if (h && onHand(h)) { hear(); if (R3.fire()) tink(); } else if (h && onHand(h, 0)) { hear(); R3.lift("left"); tink(); } return; }      // standing: the light in his chest is for the mask, his right hand goes up and shoots, his left goes up and down
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; gripAt = now; hear(); tink(); }
   });
 
+  // for robot-hands.js: what your own hands, seen by the camera, can do
+  if (alone) window.ROBOT_HANDS = {
+    standing: () => ready && !!R3.heart(),
+    point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
+    swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) R3.slash(a, 0.06, b, 0.06); },      // the wires are high on the screen: a swipe in the upper half reaches them
+    punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
+    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, shoot() { const f = R3.fire(); if (f) tink(); return f; }, mask, zoom: (d) => R3.zoom(d),
+  };
   let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
   const wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
@@ -368,13 +377,13 @@
     if (ready) t = Math.abs(want - t) < 0.002 ? want : t + clamp(step, -top, top);
     // once he is falling the story waits
     const fell = ready ? down() : -1;
-    { const h = fell >= 0 && near ? R3.heart() : null; boot.style.cursor = h && (onHeart(h) || onHand(h)) ? "pointer" : ""; }
+    { const h = fell >= 0 && near ? R3.heart() : null; boot.style.cursor = h && (onHeart(h) || onHand(h) || onHand(h, 0)) ? "pointer" : ""; }
     if (fell >= 0) {
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < 0) wind();
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest light: mask · Click his right hand: he shoots" : "He is up · Scroll to enter the site"; }
+      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest light: mask · Click his hands: they go up, the right one shoots" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself

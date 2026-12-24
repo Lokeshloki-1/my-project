@@ -28,7 +28,7 @@ const api = {
   "/api/voice": (await import("./netlify/functions/voice.mjs")).default,
 };
 const { checkKey, hasKey } = await import("./netlify/lib/gemini.mjs");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".wasm": "application/wasm", ".bin": "application/octet-stream" };
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -43,7 +43,7 @@ const server = http.createServer(async (req, res) => {
     // only the website's own files, never .env or the backend
     const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     const file = path.join(site, name), type = TYPES[path.extname(name)];
-    if (!type || !/^(robot\/)?[\w-][\w.-]*$/.test(name) || !fs.existsSync(file)) { res.writeHead(404); return res.end("Not found"); }
+    if (!type || !/^((robot|hands)\/)?[\w-][\w.-]*$/.test(name) || !fs.existsSync(file)) { res.writeHead(404); return res.end("Not found"); }
     res.writeHead(200, { "content-type": type, "cache-control": "no-cache" });
     res.end(fs.readFileSync(file));
   } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); res.end(); }
