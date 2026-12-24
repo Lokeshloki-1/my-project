@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Nesavu Sarees</title>
-<meta name="claude:search" content="A cinematic saree shop website. A curved monitor stands in a red studio; scrolling flies the camera into its screen, sarees come out in 3D and become the shop. Touching a colour dresses the drawn woman on the screen in that saree. Visitors open silk curtains to see her in each weave, slide sarees along a rail, weave their own on a loom, fill a bag and send the order on WhatsApp. An animated 3D scroll e-commerce page for silk sarees.">
+<meta name="claude:search" content="An animated saree shop website. A woman stands in front of moving silk; touching a colour changes her saree and the background. Scrolling slides in curtain windows that open under the pointer to show each weave worn, then a rail of swinging hangers, a loom to weave your own and a bag that orders on WhatsApp.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Handwoven-style silk and cotton sarees. Browse the rail, weave your own and order on WhatsApp.">
 <meta name="theme-color" content="#2a0409">
@@ -28,53 +28,29 @@
 </header>
 
 <main id="top">
-  <section id="stage" aria-label="Welcome">
-    <div class="room" aria-hidden="true">
-      <i class="wall"></i><i class="lamp"></i><i class="ledge"></i><i class="floor"></i>
-      <i class="follow"></i>
-    </div>
-
-    <div class="intro">
-      <h1>Come closer to the silk.</h1>
-      <p class="hint">Touch a colour. She wears that saree.</p>
-      <div class="swatches" role="group" aria-label="Change the silk on the screen"></div>
-      <p class="silkname" aria-live="polite"></p>
-    </div>
-
-    <div class="scene">
-      <div class="monitor">
-        <div class="tilt">
-          <canvas class="mirror" width="96" height="54" aria-hidden="true"></canvas>
-          <i class="shadow"></i><i class="foot"></i><i class="neck"></i>
-          <i class="bar"></i>
-          <i class="case"></i>
-          <div class="screen">
-            <div class="pg home">
-              <canvas id="silkHome"></canvas>
-              <div class="m-nav" aria-hidden="true"><b data-shop>Nesavu</b><span>Collections</span><span>Sarees</span><span>Loom</span><u>Bag</u></div>
-              <p class="m-say l">Worn<br>once.</p><p class="m-say r">Kept<br>for life.</p>
-              <div class="girls"><img class="girl a" alt=""><img class="girl b" alt=""></div>
-              <p class="m-price"></p>
-              <div class="m-sw" role="group" aria-label="Choose the saree she wears"></div>
-            </div>
-            <div class="pg coll" aria-hidden="true"><div class="m-head">Six weaves. Open a curtain.</div><div class="m-rail"></div></div>
-            <div class="pg fresh"></div>
-            <i class="glare"></i>
-          </div>
-        </div>
+  <section id="stage" aria-label="Choose a saree">
+    <div class="home">
+      <canvas id="silkHome" aria-hidden="true"></canvas>
+      <h1 class="say l">Worn<br>once.</h1>
+      <p class="say r">Kept<br>for life.</p>
+      <div class="girls"><img class="girl a" alt="A woman wearing the chosen saree"><img class="girl b" alt=""></div>
+      <div class="pick">
+        <p class="silkname" aria-live="polite"></p>
+        <p class="hint">Touch a colour. She wears that saree.</p>
+        <div class="swatches" role="group" aria-label="Choose the saree she wears"></div>
       </div>
     </div>
-
-    <div class="shelf" id="new">
-      <h2>Fresh off the loom</h2>
-      <div class="cards"></div>
-    </div>
-    <p class="cue" aria-hidden="true">Scroll to step inside</p>
+    <p class="cue" aria-hidden="true">Scroll down</p>
   </section>
 
   <section id="collections">
     <h2>Six weaves. Open a curtain.</h2>
     <div class="arches"></div>
+  </section>
+
+  <section id="new">
+    <h2>Fresh off the loom</h2>
+    <div class="cards"></div>
   </section>
 
   <section id="rail">
