@@ -7,7 +7,7 @@
    runs backwards (also from the top of the site).
    The robot itself is live 3D (robot3d.js, three.js): its face and eyes follow
    the mouse, and a mouse on a palm folds that hand and turns the background orange. The scroll, the
-   ripples on the glass, the words, the sparks and the falling glass are here.
+   the breaking glass, the words, the sparks and the falling glass are here.
    Turn it off in data.js.
 ========================================================= */
 (() => {
@@ -45,17 +45,17 @@
   let ready = false;
   R3.start(cv3).then((ok) => { ok ? ready = true : finish(); }, (e) => { console.error(e); finish(); });
   cv3.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (!over) finish(); });
-  let lookX = 0, lookY = 0, near = false, cx = 0, cy = 0, warmth = 0; const curl = { L: 0, R: 0 };   // where it looks, -1 to 1; the mouse on the screen; orange behind; how far each hand has folded
+  let lookX = 0, lookY = 0, near = false, cx = 0, cy = 0, warmth = 0, hx = 0.56, hy = 0.1, sx = 0, sy = 0, pressed = false, grip = 0, on = false; const curl = { L: 0, R: 0 };   // where it looks, -1 to 1; the mouse on the screen; orange behind; how far each hand has folded
 
   /* ---------- later: the words and the sparks ---------- */
   const T = { near: 4.75, hello: 5.75, cut: 7.35, blue: 8.75, wake: 9.55, word: 10.1, warm: 10.6, end: 11.4 };   // moments, in seconds
   // sparks from the torn cables; each one is a small throw, so they also fly backwards
-  const sparks = Array.from({ length: 150 }, (_, i) => { const j = i % 3, a = rr(-2.7, -0.4), v = rr(40, 300); return { t: 7.3 + j * 0.16 + rr(0, 0.28) + (i % 7 === 0 ? 0.5 : 0), j, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(0.35, 1), w: rr(0.6, 1.9) }; });
+  const sparks = Array.from({ length: 150 }, (_, i) => { const j = i % 2, a = rr(-2.7, -0.4), v = rr(40, 300); return { t: 7.3 + j * 0.22 + rr(0, 0.28) + (i % 7 === 0 ? 0.5 : 0), j, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(0.35, 1), w: rr(0.6, 1.9) }; });
   function drawSparks(t) {
-    if (t < 7.2 || t > 9.4) return;
+    if (t < 7.2 || t > T.wake) return;
     const w = W / U, h = H / U, from = R3.ends().map(([x, y]) => [x - 0.5, y - 0.5]);
     g.globalCompositeOperation = "lighter";
-    from.forEach(([x, y], j) => { const k = t - 7.3 - j * 0.16, b = k > 0 ? Math.exp(-k * 5) : 0; if (b < 0.02) return; const r = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, 95); r.addColorStop(0, `rgba(255,240,190,${b})`); r.addColorStop(0.2, `rgba(255,190,80,${0.5 * b})`); r.addColorStop(1, "rgba(255,140,40,0)"); g.fillStyle = r; g.fillRect(x * w - 95, y * h - 95, 190, 190); });
+    from.forEach(([x, y], j) => { const k = t - 7.3 - j * 0.22, b = k > 0 ? Math.max(Math.exp(-k * 5), (0.38 + 0.12 * Math.sin(now * 9 + j * 2)) * (1 - ramp(t, T.blue + 0.3, T.wake))) : 0; if (b < 0.02) return; const r = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, 95); r.addColorStop(0, `rgba(255,240,190,${b})`); r.addColorStop(0.2, `rgba(255,190,80,${0.5 * b})`); r.addColorStop(1, "rgba(255,140,40,0)"); g.fillStyle = r; g.fillRect(x * w - 95, y * h - 95, 190, 190); });
     for (const s of sparks) {
       const k = t - s.t; if (k < 0 || k > s.life) continue;
       const at = (q) => [from[s.j][0] * w + s.vx * q, from[s.j][1] * h + s.vy * q + 330 * q * q], a = at(k), b = at(Math.max(0, k - 0.035)), al = 1 - k / s.life;
@@ -74,11 +74,45 @@
   const HITS = [1.45, 2.4, 3.4], NAME = 4.1, END = T.end, TOTAL = END + 1.2;   // moments, in seconds: the three punches, the name, the glass gives way, all pieces gone
   const SPOT = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];  // where the fist lands on a 16:9 screen, 0 to 1
   const spot = (i) => [(SPOT[i][0] - 0.5) * 0.51 / R3.view.x * W / U, (SPOT[i][1] - 0.5) * 0.2867 / R3.view.y * H / U];
-  // a punch on the glass: one soft ring of light that spreads and is gone; no lines stay behind
-  function ripple(t) {
-    HITS.forEach((h, i) => {
-      const k = (t - h) / 0.45; if (k <= 0 || k >= 1) return; const [cx, cy] = spot(i);
-      g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * (i === 2 ? 1.5 : 1), 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.5 * (1 - k)})`; g.lineWidth = 2 + 10 * (1 - k); g.stroke();
+  // a punch breaks the glass where the fist lands: short cracks flash, pieces burst out and fall, and all of it is
+  // soon gone, so no lines stay across the face. Everything follows t, so it also flies back on the way up
+  let breaks = [];
+  function build() {
+    breaks = HITS.map((at, i) => {
+      const reach = [105, 135, 185][i], rays = [8, 10, 13][i];
+      const cracks = Array.from({ length: rays }, (_, r) => { let a = (r + rr(-0.3, 0.3)) / rays * 6.283, x = 0, y = 0; const pts = [[0, 0]], len = reach * rr(0.5, 1); for (let s = 0; s < 4; s++) { a += rr(-0.3, 0.3); x += Math.cos(a) * len / 4; y += Math.sin(a) * len / 4; pts.push([x, y]); } return pts; });
+      const pieces = Array.from({ length: [18, 26, 44][i] }, (_, n) => {
+        const a = rr(0, 6.283), from = rr(6, reach * 0.55), size = rr(7, 22) * (n % 6 === 0 ? 2.1 : 1) * (1 + i * 0.18), v = rr(90, 330) * (1 + i * 0.25);
+        const sides = n % 3 ? 3 : 4, shape = Array.from({ length: sides }, (_, k) => { const q = k / sides * 6.283 + rr(-0.5, 0.5), m = size * rr(0.45, 1.25); return [Math.cos(q) * m, Math.sin(q) * m]; });
+        return { x: Math.cos(a) * from, y: Math.sin(a) * from, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, spin: rr(-5, 5), flip: rr(3, 9), life: rr(0.6, 1.05), shape, size };
+      });
+      return { at, cracks, pieces };
+    });
+  }
+  build();
+  const trace = (pts) => pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  function breaking(t) {
+    breaks.forEach(({ at, cracks, pieces }, i) => {
+      const k = t - at; if (k <= 0 || k >= 1.05) return; const [cx, cy] = spot(i);
+      const hold = 1 - clamp((k - 0.2) / 0.4);
+      if (hold > 0) {
+        const grow = clamp(k / 0.07);
+        g.save(); g.translate(cx, cy);
+        for (const pass of [0, 1]) { g.beginPath(); for (const c of cracks) trace(c.slice(0, 1 + Math.round(grow * (c.length - 1))).map(([x, y]) => [x + (pass ? 0 : 2), y + (pass ? 0 : 2)])); g.strokeStyle = pass ? `rgba(232,255,252,${0.9 * hold})` : `rgba(0,0,0,${0.6 * hold})`; g.lineWidth = pass ? 1.6 : 2.8; g.stroke(); }
+        const glow = g.createRadialGradient(0, 0, 0, 0, 0, 75); glow.addColorStop(0, `rgba(230,255,252,${0.75 * hold})`); glow.addColorStop(1, "rgba(190,255,250,0)"); g.fillStyle = glow; g.fillRect(-75, -75, 150, 150);
+        g.restore();
+      }
+      for (const s of pieces) {
+        const al = 1 - clamp((k - s.life * 0.55) / (s.life * 0.45)); if (al <= 0) continue;
+        const x = cx + s.x + s.vx * k, y = cy + s.y + s.vy * k + 520 * k * k;
+        g.save(); g.globalAlpha = al; g.translate(x, y); g.rotate(s.spin * k); g.scale(1, Math.max(0.2, Math.abs(Math.cos(s.flip * k))));
+        g.beginPath(); trace(s.shape); g.closePath();
+        if (s.size > 24) {                                        // a big piece bends the picture behind it, as thick glass does
+          g.save(); g.clip(); g.setTransform(1, 0, 0, 1, 14 * U, -10 * U); g.drawImage(cv3, 0, 0, W, H); g.restore();
+        }
+        const shine = g.createLinearGradient(-s.size, -s.size, s.size, s.size); shine.addColorStop(0, "rgba(235,255,253,.55)"); shine.addColorStop(0.5, "rgba(150,225,220,.12)"); shine.addColorStop(1, "rgba(210,255,250,.34)");
+        g.fillStyle = shine; g.fill(); g.strokeStyle = "rgba(240,255,253,.9)"; g.lineWidth = 1.1; g.stroke(); g.restore();
+      }
     });
   }
   // the pieces the glass falls into: rings and spokes round the last hit
@@ -108,14 +142,24 @@
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
-    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
+    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), handX: hx, handY: hy, swayX: sx, swayY: sy, grip: ease(grip), foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); breaking(t); if (!plain) label();
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
   }
+
+  function label() {
+    const palm = R3.held(); if (!palm) return;
+    const text = grip > 0.5 ? "LOCKED" : on ? (T.wake < t ? "HELLO THERE" : "PRESS AND HOLD") : t < T.cut ? "FOLLOWING YOU" : "TOUCH THE GLASS";
+    const d = W / innerWidth; g.setTransform(d, 0, 0, d, 0, 0); g.font = "500 11px 'JetBrains Mono', ui-monospace, monospace"; g.textAlign = "center"; g.fillStyle = "rgba(235,255,252,.85)"; g.shadowColor = "#000"; g.shadowBlur = 6;
+    g.fillText(text, Math.min(palm.x * innerWidth, innerWidth - 70), Math.min(palm.y * innerHeight + Math.min(innerHeight * 0.3, 190), innerHeight - 44)); g.shadowBlur = 0;
+  }
+
+  addEventListener("pointerdown", () => (pressed = true), { passive: true });
+  ["pointerup", "pointercancel"].forEach((n) => addEventListener(n, () => (pressed = false), { passive: true }));
 
   /* ---------- the scroll ---------- */
   let t = 0, want = 0, last = 0, topSince = 0, quick = false, moved = 0, lastWheel = -9999, away = 1;
@@ -168,6 +212,13 @@
     let touched = null;
     if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (Math.hypot(cx - h.x * innerWidth, cy - h.y * innerHeight) < reach && !(h.side === "R" && t > 0.25 && t < 4.1)) touched = h.side; }     // not while it punches with it
     for (const s of ["L", "R"]) curl[s] = clamp(curl[s] + (touched === s ? dt * 3 : -dt * 3));
+    // the second hand goes after the mouse on the right side of the face; pressing closes it
+    const tx = near ? cx / innerWidth * 2 - 1 : 0.56 + Math.sin(now * 0.7) * 0.04, ty2 = near ? cy / innerHeight * 2 - 1 : 0.1 + Math.sin(now * 0.9) * 0.05, ox = hx, oy = hy;
+    hx += (clamp(tx, 0.34, 0.8) - hx) * (1 - Math.exp(-dt * 6)); hy += (clamp(ty2, -0.3, 0.6) - hy) * (1 - Math.exp(-dt * 6));
+    if (dt) { sx += (clamp((hx - ox) / dt * 0.12, -0.5, 0.5) - sx) * Math.min(1, dt * 8); sy += (clamp((hy - oy) / dt * 0.1, -0.4, 0.4) - sy) * Math.min(1, dt * 8); }
+    grip = clamp(grip + (pressed ? dt : -dt) * 4);
+    const palm = ready ? R3.held() : null; on = !!(palm && near && Math.hypot(cx - palm.x * innerWidth, cy - palm.y * innerHeight) < Math.min(innerWidth, innerHeight) * 0.13);
+    if (on) touched = "free";
     warmth = clamp(warmth + (touched ? dt : -dt) * 2);
     // the face looks at the mouse; without one it looks about by itself
     toX = Math.sin(now * 0.6) * 0.22; toY = Math.sin(now * 0.43) * 0.15;
