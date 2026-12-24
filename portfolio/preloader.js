@@ -262,9 +262,12 @@
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
   skipBtn.addEventListener("click", skip);
+  const onHeart = (h) => Math.hypot(cx - h.x * innerWidth, cy - h.y * innerHeight) < Math.max(30, h.r * innerHeight * 1.25);
+  // the armour going, or coming back
+  function turn(to) { if (!ac || ac.state !== "running" || to === null) return; const n = ac.currentTime; tink(); tone(n, to ? 520 : 130, to ? 130 : 560, 0.14, 1.1); tone(n, to ? 1040 : 262, to ? 262 : 1120, 0.05, 1.1); hiss(n, "bandpass", 2600, 0.12, 1); for (let i = 0; i < 12; i++) hiss(n + 0.08 + i * 0.085, "bandpass", rr(1800, 4200), rr(0.08, 0.2), 0.03); }
   addEventListener("click", (e) => {
     if (over || !ready || e.target === skipBtn || dragged > 14) return; cx = e.clientX; cy = e.clientY;
-    if (down() >= 0) return;                                          // once up, he stays standing
+    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); turn(R3.change()); } return; }      // standing: the light in his chest changes him
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; hear(); tink(); }
   });
@@ -298,12 +301,13 @@
     if (ready) t = Math.abs(want - t) < 0.002 ? want : t + clamp(step, -top, top);
     // once he is falling the story waits
     const fell = ready ? down() : -1;
+    { const h = fell >= 0 && near ? R3.heart() : null; boot.style.cursor = h && onHeart(h) ? "pointer" : ""; }
     if (fell >= 0) {
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < 0) wind();
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.upAt) { boot.classList.add("down"); hint.textContent = alone ? "Turn the mouse wheel to zoom in and out" : "He is up · Scroll to enter the site"; }
+      if (fell > R3.upAt) { boot.classList.add("down"); hint.textContent = alone ? "Click the light on his chest to change him · Mouse wheel to zoom" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
