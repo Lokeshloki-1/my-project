@@ -207,7 +207,7 @@ export async function dragon() {
 
       // body
       const stroke = sin(beat), lag = sin(beat - 0.9), glide = air * smoothGlide(t);
-      b.body.position.set(rest.body.p.x, rest.body.p.y + air * (0.48 - 0.055 * stroke) + (cos(phase * 2) * 0.007 - 0.008) * go + breathing * 0.003, rest.body.p.z);
+      b.body.position.set(rest.body.p.x, rest.body.p.y + air * (0.80 - 0.055 * stroke) + (cos(phase * 2) * 0.007 - 0.008) * go + breathing * 0.003, rest.body.p.z);
       b.body.rotation.set(-0.10 * air + 0.045 * air * cos(beat) - breath * 0.06, sin(phase) * 0.03 * go, sin(phase) * 0.025 * go - clamp(turn, -3, 3) * 0.12 * air);
       b.chest.rotation.set(-breath * 0.06 + blast * 0.05, sin(phase) * 0.03 * go, 0); b.chest.scale.set(1 + breathing * 0.010 + breath * 0.05, 1 + breathing * 0.008 + breath * 0.03, 1);
       b.hips.rotation.set(0, -sin(phase) * 0.05 * go, 0);

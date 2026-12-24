@@ -374,7 +374,7 @@ export async function start(content, calm) {
   addEventListener('click', e => { // tap the dragon and it breathes fire
     if (e.target.closest('a, button')) return;
     // near enough counts, so it is easy with a finger
-    const spot = tip.set(petX, 0.7, petZ).project(camera), size = innerHeight * 0.85 / (camZ - petZ) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / 2;
+    const spot = tip.set(petX, 0.5, petZ).project(camera), size = innerHeight * 0.65 / (camZ - petZ) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / 2;
     if (Math.hypot((spot.x + 1) / 2 * innerWidth - e.clientX, (1 - spot.y) / 2 * innerHeight - e.clientY) < Math.max(size, 44)) pet.breathe();
   });
 
@@ -418,7 +418,7 @@ export async function start(content, calm) {
 
     // Dragon: flies ahead while you scroll, lands and turns to look at you when you stop, peeks in close before Skills
     const peek = Math.exp(-(((camZ + 46) / 3.5) ** 2)), finale = smooth(-244, -249, camZ);
-    const goalZ = Math.min(camZ - mix(mix(7.0, 3.2, peek), tall ? 10.5 : 7.4, finale), 7);
+    const goalZ = Math.min(camZ - mix(mix(6.4, 2.6, peek), tall ? 10.5 : 7.4, finale), 7);
     const before = petZ;
     petZ += (goalZ - petZ) * ease(7);
     const dz = petZ - before;
@@ -459,7 +459,7 @@ export async function start(content, calm) {
     if (bubble.hidden === greet) bubble.hidden = !greet;
     if (greet) {
       camera.updateMatrixWorld();
-      tip.set(petX, tall ? 1.9 : 1.75, petZ).project(camera);
+      tip.set(petX, tall ? 1.42 : 1.3, petZ).project(camera);
       const w = bubble.offsetWidth / 2 + 10;
       bubble.style.left = clamp((tip.x + 1) / 2 * innerWidth, w, innerWidth - w) + 'px';
       bubble.style.top = (1 - tip.y) / 2 * innerHeight + 'px';
