@@ -354,10 +354,12 @@
     const p = R3.palms()[i]; if (p.y < 0.96) return off(p) < Math.max(30, h.r * innerHeight * 2);
     const r = h.r * innerHeight, dx = (cx - h.x * innerWidth) * (i ? 1 : -1); return dx > r * 3.4 && dx < r * 8 && cy > h.y * innerHeight - r * 3.2;
   };
+  const onFace = (h) => { const far = (o) => Math.hypot(cx - o.x * innerWidth, cy - o.y * innerHeight), d = far(h); return d < Math.max(26, h.r * innerHeight) && d < far(R3.heart()); };      // far away the two are close together: the nearer one counts
+  function paint() { const to = R3.paint(); if (to && ac && ac.state === "running") { const n = ac.currentTime; tink(); hiss(n, "bandpass", 900, 0.1, 1.7); tone(n, to === "red" ? 140 : 420, to === "red" ? 620 : 120, 0.08, 1.7); } return to; }      // his colours
   function mask() { const to = R3.change(); if (to === "mask") maskOn(); else if (to) maskOff(); if (talker && to) talker.change(to); }
   addEventListener("click", (e) => {
     if (over || !ready || e.target === skipBtn || onBar(e) || dragged > 14) return; cx = e.clientX; cy = e.clientY;
-    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); mask(); } else if (h && (onHand(h) || onHand(h, 0))) { hear(); if (R3.fire((onHand(h, 0) && onHand(h) ? off(R3.palms()[0]) < off(R3.palms()[1]) : onHand(h, 0)) ? "left" : "right")) tink(); } return; }      // standing: the light in his chest is for the mask, each hand goes up and shoots
+    if (down() >= 0) { const h = R3.heart(); if (h && onFace(R3.face())) { hear(); mask(); } else if (h && onHeart(h)) { hear(); paint(); } else if (h && (onHand(h) || onHand(h, 0))) { hear(); if (R3.fire((onHand(h, 0) && onHand(h) ? off(R3.palms()[0]) < off(R3.palms()[1]) : onHand(h, 0)) ? "left" : "right")) tink(); } return; }      // standing: the light in his chest changes his colour, his face the mask, each hand goes up and shoots
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; gripAt = now; hear(); tink(); }
   });
@@ -368,7 +370,7 @@
     point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
     swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
-    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, mask, zoom: (d) => R3.zoom(d),
+    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, mask, paint, zoom: (d) => R3.zoom(d),
   };
   let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
@@ -401,13 +403,13 @@
     if (ready) t = Math.abs(want - t) < 0.002 ? want : t + clamp(step, -top, top);
     // once he is falling the story waits
     const fell = ready ? down() : -1;
-    { const h = fell >= 0 && near ? R3.heart() : null; boot.style.cursor = h && (onHeart(h) || onHand(h) || onHand(h, 0)) ? "pointer" : ""; }
+    { const h = fell >= 0 && near ? R3.heart() : null; boot.style.cursor = h && (onHeart(h) || onFace(R3.face()) || onHand(h) || onHand(h, 0)) ? "pointer" : ""; }
     if (fell >= 0) {
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < 0) wind();
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); strike(); crash(1); }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest light: mask · Click the light in a hand: it shoots" : "He is up · Scroll to enter the site"; }
+      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself

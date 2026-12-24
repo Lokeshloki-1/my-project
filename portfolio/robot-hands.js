@@ -3,7 +3,7 @@
 
    While he hangs behind the glass:  your hand moves his; a fast sideways swipe cuts the wires; a fist is a punch
    Once he stands:                   he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
-                                     close either hand and open it: his hand on that side shoots; two fingers (V), or your hand held on your chest: the mask.
+                                     close either hand and open it: his hand on that side shoots; two fingers (V): the mask; your hand held on your chest: his colour.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
   const boot = document.getElementById("boot"), DO = window.ROBOT_HANDS; if (!boot || !DO) return;      // DO: what the hands can do, from preloader.js
@@ -102,13 +102,14 @@
   }
 
   /* ---------- what the hands mean ---------- */
-  let side = {}, wide = 0, quietMask = 0, seen = null, vSince = 0, fistBefore = false, swiped = 0;
+  let side = {}, wide = 0, quietMask = 0, seen = null, vSince = 0, vLast = 0, vDone = false, fistBefore = false, swiped = 0;
   let touched = 0, toggled = false;                                // since when your hand is on your chest
   let copied = 0;                                                  // when your body was last seen
   function forget() { DO.copy(null); body = null; seenHands = []; copied = 0; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
   function read(hands, now, body) {
-    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: Iron Man · Fist, then open: shoot"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
-    if (you && you.touch < 0.27) { touched = touched || now; if (!toggled && now - touched > 0.4 && now > quietMask) { toggled = true; quietMask = now + 2; DO.mask(); say("Mask"); } } else if (you) { touched = 0; if (you.touch > 0.36) toggled = false; }      // it counts once; take your hand away before the next time
+    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Fist, then open: shoot"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
+    const V = hands.some((h) => h.sign === "Victory");
+    if (you && you.touch < 0.27 && !V) { touched = touched || now; if (!toggled && now - touched > 0.4 && now > quietMask) { toggled = true; quietMask = now + 2; if (DO.paint()) say("Colour"); } } else if (you) { touched = 0; if (you.touch > 0.36) toggled = false; }      // it counts once; take your hand away before the next time
     if (!hands.length && !copied) say("Show me your hand");
     if (!stands) {                                          // behind the glass
       side = {}; const h = hands.find((q) => q.sign !== "Closed_Fist") || hands[0]; if (!h) { seen = null; fistBefore = false; return; }
@@ -130,7 +131,7 @@
       if (h && h.sign === "Closed_Fist") { k.fist = k.fist || now; k.last = now; k.gone = 0; } else if (k.fist && now - k.last > 0.9) k.fist = 0;
       if (h) k.gone = 0; else if (k.up) { k.gone = k.gone || now; if (now - k.gone > 1) { k.up = false; DO.lift(s, false); } }
     }
-    if (hands.some((h) => h.sign === "Victory")) { vSince = vSince || now; if (now - vSince > 0.35 && now > quietMask) { quietMask = now + 2.6; DO.mask(); say("Mask"); } } else vSince = 0;
+    if (V) { vSince = vSince || now; vLast = now; if (!vDone && now - vSince > 0.35 && now > quietMask) { vDone = true; quietMask = now + 1.5; DO.mask(); say("Mask"); } } else if (now - vLast > 0.4) { vSince = 0; vDone = false; }      // one sign, one change: lower the fingers before the next
     if (!copied && two && hands.every((h) => h.sign === "Open_Palm")) { const w = Math.abs(hands[0].x - hands[1].x); if (wide && Math.abs(w - wide) > 0.004) DO.zoom(Math.max(-0.25, Math.min(0.25, (wide - w) * 2.4))); wide = w; } else wide = 0;
   }
   window.ROBOT_SEES = read;                                        // (for the tests)
