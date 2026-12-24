@@ -438,16 +438,20 @@ window.ROBOT3D = (() => {
   /* ---------- he copies you: what the camera saw (from robot-hands.js), as in a mirror, and smoothed. L is the side on the right of the screen.
      arm: which way the upper arm and the forearm point; hand: which way the fingers and the palm point, and how far each finger is bent; legs only when they are seen ---------- */
   const me = { on: 0, legs: 0, x: 0, lean: 0, bow: 0, turn: 0, yaw: 0, nod: 0, tilt: 0, seen: null, L: null, R: null };
+  const RELAXED = [[4, 10, 12], [14, 18, 12], [16, 21, 14], [18, 24, 16], [20, 27, 18]];
   function meSide(s) { return { arm: 0, up: v3([s * 0.2, -1, 0]), fore: v3([s * 0.1, -1, 0.2]), hand: 0, dir: v3([0, -1, 0]), face: v3([-s, 0, 0]), curl: Array.from({ length: 5 }, () => [8, 12, 10]), thigh: v3([0, -1, 0]), shin: v3([0, -1, 0]) }; }
   function copy(seen) { me.seen = seen; return !!heart(); }
   function meStep(dt) {
     if (!me.L) { me.L = meSide(1); me.R = meSide(-1); }
-    const q = fallT >= STANDS ? me.seen : null, k = 1 - Math.exp(-dt * 13), slow = 1 - Math.exp(-dt * 4), to = (n, v, r = k) => { me[n] += (v - me[n]) * r; };
-    to("on", q ? 1 : 0, slow); to("legs", q && q.legs ? 1 : 0, slow); for (const n of ["lean", "bow", "turn", "yaw", "nod", "tilt"]) to(n, q ? q[n] : 0, q ? k * 0.8 : slow); to("x", q ? q.x : 0, slow);
+    const q = fallT >= STANDS ? me.seen : null, slow = 1 - Math.exp(-dt * 4), to = (n, v) => { me[n] += (v - me[n]) * slow; };
+    // like a weight on a spring that never swings over: it starts and stops softly, so the few looks a second the camera gets make one smooth movement
+    const soft = (o, key, want, time) => { const w = 2 / time, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), id = key + "~", c = o[key] - want, t = ((o[id] || 0) + w * c) * dt; o[id] = ((o[id] || 0) - w * t) * e; o[key] = want + (c + t) * e; };
+    const go = (o, d, time) => { soft(o, "x", d[0], time); soft(o, "y", d[1], time); soft(o, "z", d[2], time); };
+    to("on", q ? 1 : 0); to("legs", q && q.legs ? 1 : 0); for (const n of ["lean", "bow", "turn"]) soft(me, n, q ? q[n] : 0, 0.32); for (const n of ["yaw", "nod", "tilt"]) soft(me, n, q ? q[n] : 0, 0.2); soft(me, "x", q ? q.x : 0, 0.45);
     for (const s of ["L", "R"]) {
-      const m = me[s], a = q && q[s], go = (v, d, r = k) => v.lerp(V1.set(d[0], d[1], d[2]), r).normalize(); m.arm += ((a && a.up ? 1 : 0) - m.arm) * slow; m.hand += ((a && a.dir ? 1 : 0) - m.hand) * (1 - Math.exp(-dt * 7));
-      if (a && a.up) { go(m.up, a.up); go(m.fore, a.fore); } if (a && a.dir) { go(m.dir, a.dir); go(m.face, a.face); a.curl.forEach((c, i) => c.forEach((v, j) => { m.curl[i][j] += (v - m.curl[i][j]) * k; })); }
-      if (a && a.thigh) { go(m.thigh, a.thigh, k * 0.8); go(m.shin, a.shin, k * 0.8); }
+      const m = me[s], a = q && q[s]; m.arm += ((a && a.up ? 1 : 0) - m.arm) * slow; m.hand += ((a && a.dir ? 1 : 0) - m.hand) * slow;
+      if (a && a.up) { go(m.up, a.up, 0.13); go(m.fore, a.fore, 0.11); } if (a && a.dir) { go(m.dir, a.dir, 0.13); go(m.face, a.face, 0.15); (a.curl || RELAXED).forEach((c, i) => c.forEach((v, j) => soft(m.curl[i], j, v, 0.1))); }
+      if (a && a.thigh) { go(m.thigh, a.thigh, 0.24); go(m.shin, a.shin, 0.24); }
     }
   }
   // standing by himself he is never quite still: he breathes, his weight goes from one leg to the other, he looks about and blinks
@@ -489,7 +493,7 @@ window.ROBOT3D = (() => {
       if (last) W.lerp(V2.set(1.0, 6.62, 3.4), last).add(V2.set(0.5, 0, 1).multiplyScalar(Math.sin(last * Math.PI) * 0.7));      // the raised hand of the last picture
       const m = me[side], cw = me.on * m.arm * (1 - up), here = (v) => v.clone().applyQuaternion(back), bent = V2.set(0, 0, 0).clone();
       if (cw > 0.002) {                                          // your arm: the same two directions, with his own lengths; not through his chest
-        const L1 = Sr.distanceTo(Er), L2 = Er.distanceTo(Wr), E = from.clone().addScaledVector(here(m.up), L1), C = E.clone().addScaledVector(here(m.fore), L2 * (1 - 0.18 * back2)); if (Math.abs(C.x) < 1.7 && C.y > 1.6 && C.y < 6.9) C.z = Math.max(C.z, 2.3 - 0.35 * Math.abs(C.x));
+        const L1 = Sr.distanceTo(Er), L2 = Er.distanceTo(Wr), E = from.clone().addScaledVector(here(m.up).normalize(), L1), C = E.clone().addScaledVector(here(m.fore).normalize(), L2 * (1 - 0.18 * back2)); if (Math.abs(C.x) < 1.7 && C.y > 1.6 && C.y < 6.9) C.z = Math.max(C.z, 2.3 - 0.35 * Math.abs(C.x));
         bent.copy(E.sub(from)).normalize().addScaledVector(C.clone().sub(from).normalize(), -E.dot(C.clone().sub(from).normalize()) / Math.max(1e-3, E.length())).add(V3.set(s * 0.04, -0.06, -0.06)).normalize(); W.lerp(C, cw);
       }
       // the hand: open and thrown back, or a fist with the knuckles down; over the knee; at his side with the thumb to the front
@@ -497,7 +501,7 @@ window.ROBOT3D = (() => {
       const face = turnBack(be([mix(-s * 0.75, -s * 0.12, jet), mix(-0.6, -1, jet), mix(-0.25, 0, jet)], front ? [-s * 0.55, -0.75, -0.3] : [-s * 0.35, -0.1, -1])).lerp(turnBack([-s * 0.1, -0.7, -0.7]), knee).lerp(turnBack([-s * 0.95, 0, -0.3]), hang).lerp(V2.set(s * 0.1, 0.04, 1), aim).lerp(V2.set(0.85, -0.2, 0.3), grip).lerp(V2.set(-0.02, -0.39, 0.92), last); if (cw > 0.002) { const high = clamp(m.fore.y * 1.5 + 0.6); face.normalize().lerp(here(v3([-s * (1 - high), 0, mix(-0.3, 1, high)]).lerp(m.face, m.hand)), cw); }
       face.addScaledVector(dir, -face.dot(dir)).normalize();
       const elbow = turnBack(be([s * 0.2, 0.1, -1], front ? [s * 0.25, 1, -0.6] : [s, 0.15, -0.35])).lerp(turnBack([s * 0.8, 0.1, -0.7]), knee).lerp(turnBack([s * 0.35, 0, -1]), hang).lerp(V2.set(s * 0.7, -0.75, 0), aim).lerp(V2.set(-0.6, 0, -1), grip).lerp(V2.set(0.35, -1, 0), last); if (cw > 0.002) elbow.normalize().lerp(bent, cw);
-      pose(side, Sr, Er, Wr, W, hand.q.clone().slerp(turnTo(mid, palm, dir, face), w), palm, elbow, w);
+      pose(side, Sr, Er, Wr, W, hand.q.clone().slerp(turnTo(mid, palm, dir, face), w), palm, elbow, w, cw > 0.002 ? { dir, face, k: cw } : null);
       // the fingers: spread, shut into a fist, or relaxed and never quite still
       const base = be([10, 14, 10], [84, 96, 62]), mixed = (j) => mix(mix(mix(base[j], [16, 30, 22][j], knee), [14, 20, 14][j], hang), [3, 7, 5][j], Math.max(last, aim)) + [70, 76, 48][j] * Math.max(grip, shut), thumb = (j) => mix(mix([2, 6, 8][j], [22, 44, 46][j], slam), [6, 10, 12][j], Math.max(knee, hang)) * (1 - 0.7 * Math.max(last, aim)) + [12, 30, 32][j] * Math.max(grip, shut);
       const own = cw * m.hand * (1 - shut);
@@ -766,14 +770,15 @@ window.ROBOT3D = (() => {
     pose("R", Sr, Er, Wr, W, hand.q.clone().slerp(qh, w), palm, v3([-0.55, -0.75, 0.7]), w);
   }
   // shoulder, elbow and hand in one piece: the wrist goes to W, the elbow follows from the two lengths of the arm and bends toward `out`
-  function pose(side, Sr, Er, Wr, W, qHand, palm, out, k) {
+  function pose(side, Sr, Er, Wr, W, qHand, palm, out, k, wrist) {
     const bone = (n) => robot.pose8[M.bones.indexOf(n)];
     const S = place(bone("upperarm01." + side), Sr.clone()), L1 = Sr.distanceTo(Er), L2 = Er.distanceTo(Wr), to = W.clone().sub(S), dist = clamp(to.length(), Math.abs(L1 - L2) + 0.05, L1 + L2 - 0.001);
     to.normalize(); W.copy(S).addScaledVector(to, dist);
     const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist); out.addScaledVector(to, -out.dot(to)).normalize();
     const E = S.clone().addScaledVector(to, a).addScaledVector(out, Math.sqrt(Math.max(0, L1 * L1 - a * a)));
     const set = (name, q, from, at) => { const b = bone(name); if (!b) return; b.p.lerp(at.clone().sub(from.clone().applyQuaternion(q)), k); b.q.slerp(q, k); b.s = mix(b.s, 1, k); };
-    const face = palm.clone().applyQuaternion(qHand), qu = turnTo(Er.clone().sub(Sr), v3([0, 0, 1]), E.clone().sub(S), out.clone().negate()), qf = turnTo(Wr.clone().sub(Er), palm, W.clone().sub(E), face);
+    const face = palm.clone().applyQuaternion(qHand); if (wrist) { const f = W.clone().sub(E).normalize(), flat = wrist.dir.clone().cross(wrist.face).cross(f).normalize(); face.lerp(flat, wrist.k); }      // the forearm turns as the hand does, however the wrist is bent
+    const qu = turnTo(Er.clone().sub(Sr), v3([0, 0, 1]), E.clone().sub(S), out.clone().negate()), qf = turnTo(Wr.clone().sub(Er), palm, W.clone().sub(E), face);
     set("upperarm01." + side, qu, Sr, S); set("lowerarm01." + side, qf, Er, E); set("lowerarm02." + side, qf, Er, E);
     const hands = new RegExp("^(wrist|metacarpal|finger).*\\." + side + "$");
     M.bones.forEach((n) => { if (!hands.test(n)) return; const b = bone(n); if (b) { b.q.copy(qHand); b.s = 1; b.p.copy(W).sub(Wr.clone().applyQuaternion(qHand)); } });

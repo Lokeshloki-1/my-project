@@ -3,7 +3,7 @@
 
    While he hangs behind the glass:  your hand moves his; a fast sideways swipe cuts the wires; a fist is a punch
    Once he stands:                   he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
-                                     close either hand and open it: his hand on that side shoots; two fingers (V): the mask.
+                                     close either hand and open it: his hand on that side shoots; two fingers (V), or your hand held on your chest: the mask.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
   const boot = document.getElementById("boot"), DO = window.ROBOT_HANDS; if (!boot || !DO) return;      // DO: what the hands can do, from preloader.js
@@ -30,7 +30,7 @@
       if (!reader) {
         const V = await import(new URL("hands/vision.js", document.baseURI)), at = (n) => new URL("hands/" + n, document.baseURI).href;
         const files = { wasmLoaderPath: at("vision_wasm_internal.js"), wasmBinaryPath: at("vision_wasm_internal.wasm") };
-        const open = (delegate) => V.GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: at("model.bin"), delegate }, runningMode: "VIDEO", numHands: 2 });
+        const open = (delegate) => V.GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: at("model.bin"), delegate }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
         const body = (delegate) => V.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: at("pose.bin"), delegate }, runningMode: "VIDEO", numPoses: 1 });
         const hands = await open("GPU").catch(() => open("CPU")); poser = await body("GPU").catch(() => body("CPU")).catch((e) => { console.warn(e); return null; }); reader = hands;      // without the body reader the hands still work
       }
@@ -59,34 +59,56 @@
   const RADS = Math.PI / 180, limit = (v, a, b) => Math.max(a, Math.min(b, v));
   const minus = (a, b) => [-(a.x - b.x), -(a.y - b.y), -(a.z - b.z)], size = (v) => Math.hypot(...v) || 1e-6, unit = (v) => { const l = size(v); return v.map((c) => c / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
   const bend = (a, b) => Math.acos(limit(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)) / RADS;
+  // what the camera reads trembles a little each time: a point that rests is held still, one that moves fast is let through at once
+  let kept = {};
+  function steady(name, pts, now, slowest, quick) {
+    const part = (hz, dt) => 1 / (1 + 1 / (6.283 * hz * dt)); let k = kept[name]; if (!k || now - k.t > 0.6 || now < k.t) { kept[name] = { t: now, p: pts.map((q) => ({ ...q })), v: pts.map(() => [0, 0, 0]) }; return kept[name].p; }
+    const dt = Math.max(0.01, now - k.t), a = part(1, dt); k.t = now;
+    k.p = pts.map((q, i) => { const o = { ...q }, was = k.p[i], v = k.v[i]; ["x", "y", "z"].forEach((c, j) => { v[j] += ((q[c] - was[c]) / dt - v[j]) * a; }); const go = part(slowest + quick * Math.hypot(v[0], v[1], v[2] * 0.5), dt); for (const c of ["x", "y"]) o[c] = was[c] + (q[c] - was[c]) * go; o.z = was.z + (q.z - was.z) * go * 0.7; return o; });      // how near you are is read less surely than the rest
+    return k.p;
+  }
+  const firm = {}, sure = (name, low) => (firm[name] = low > (firm[name] ? 0.4 : 0.75));      // seen or not: it takes more to change its mind than to keep it
+  const calm = (v, d) => Math.sign(v) * Math.max(0, Math.abs(v) - d);      // very small leanings do not count
+  // how far his wrist can turn from the forearm: as far as yours
+  function wristed(dir, fore) { const a = bend(dir, fore), most = 75; if (a <= most) return dir; const side = unit(dir.map((v, i) => v - fore[i] * Math.cos(a * RADS))); return fore.map((v, i) => v * Math.cos(most * RADS) + side[i] * Math.sin(most * RADS)); }
   function handOf(p, s) {
     const a = minus(p[5], p[0]), b = minus(p[17], p[0]), dir = unit(minus(p[9], p[0])), face = unit(cross(b, a).map((v) => v * s)), curl = [];
     for (let f = 0; f < 5; f++) { const j = f * 4 + 1, seg = [unit(minus(p[j], p[0])), unit(minus(p[j + 1], p[j])), unit(minus(p[j + 2], p[j + 1])), unit(minus(p[j + 3], p[j + 2]))], v = [0, 1, 2].map((n) => bend(seg[n], seg[n + 1])); curl.push(f ? [limit(v[0] - 12, 0, 90), limit(v[1] - 4, 0, 105), limit(v[2] - 4, 0, 78)] : [limit(v[0] - 25, 0, 20), limit(v[1] - 8, 0, 50), limit(v[2] - 6, 0, 60)]); }
     return { dir, face, curl };
   }
-  function bodyOf(b, hands) {
-    const p = b.room, q = b.at, ok = (...n) => n.every((i) => (q[i].visibility ?? 1) > 0.55 && q[i].y > -0.12 && q[i].y < 1.08), out = {};
-    if (!ok(11, 12) || Math.abs(q[11].x - q[12].x) + Math.abs(q[11].y - q[12].y) < 0.05) return null;
-    const hips = ok(23, 24), across = minus(p[12], p[11]), up = minus(middle(p[11], p[12]), middle(p[23], p[24]));      // across: from the left of the screen to the right
-    out.turn = limit(Math.atan2(-across[2], Math.abs(across[0]) + 0.02), -0.9, 0.9) * 0.85;
-    out.lean = hips ? limit(-Math.atan2(up[0], up[1]), -0.6, 0.6) : limit(Math.atan2(across[1], Math.abs(across[0]) + 0.02), -0.5, 0.5) * 0.7; out.bow = hips ? limit(Math.atan2(up[2], up[1]) - 0.08, -0.3, 0.9) * 0.8 : 0;
+  function bodyOf(b, hands, now) {
+    if (b !== bodyOf.last) { bodyOf.last = b; bodyOf.room = steady("room", b.room, now, 0.8, 3.2); bodyOf.at = steady("at", b.at, now, 0.8, 7); }
+    const p = bodyOf.room, q = bodyOf.at, low = (...n) => Math.min(...n.map((i) => (b.at[i].y > -0.12 && b.at[i].y < 1.06 && b.at[i].x > -0.12 && b.at[i].x < 1.12 ? b.at[i].visibility ?? 1 : 0))), out = {};
+    if (!sure("body", low(11, 12)) || Math.abs(q[11].x - q[12].x) + Math.abs(q[11].y - q[12].y) < 0.05) return null;
+    const hips = sure("hips", low(23, 24)), across = minus(p[12], p[11]), up = minus(middle(p[11], p[12]), middle(p[23], p[24]));      // across: from the left of the screen to the right
+    out.turn = limit(calm(Math.atan2(-across[2], Math.abs(across[0]) + 0.02), 0.07), -0.9, 0.9) * 0.85;
+    out.lean = hips ? limit(calm(-Math.atan2(up[0], up[1]), 0.03), -0.6, 0.6) : limit(calm(Math.atan2(across[1], Math.abs(across[0]) + 0.02), 0.03), -0.5, 0.5) * 0.7; out.bow = hips ? limit(calm(Math.atan2(up[2], up[1]) - 0.08, 0.07), -0.3, 0.9) * 0.8 : 0;
     const ears = minus(p[8], p[7]), nose = minus(p[0], middle(p[7], p[8])); out.yaw = limit(Math.atan2(nose[0], nose[2]), -1.1, 1.1); out.nod = limit(-Math.atan2(nose[1], Math.hypot(nose[0], nose[2])) - 0.12, -0.6, 0.7); out.tilt = limit(Math.atan2(ears[1], Math.hypot(ears[0], ears[2])), -0.6, 0.6);
-    const mid = 1 - (q[11].x + q[12].x) / 2; out.legs = hips && ok(25, 26, 27, 28); out.x = out.legs ? limit((mid - 0.5) * 10, -4.5, 4.5) : limit((mid - 0.5) * 2, -0.6, 0.6);
-    for (const [name, s, sh, el, wr, hip, knee, foot] of [["L", 1, 12, 14, 16, 24, 26, 28], ["R", -1, 11, 13, 15, 23, 25, 27]]) {
-      const g = out[name] = {}; if (ok(el)) { g.up = unit(minus(p[el], p[sh])); g.fore = ok(wr) ? unit(minus(p[wr], p[el])) : g.up; }
+    const mid = 1 - (q[11].x + q[12].x) / 2; out.legs = sure("legs", low(23, 24, 25, 26, 27, 28)); out.x = out.legs ? limit(calm(mid - 0.5, 0.02) * 10, -4.5, 4.5) : limit(calm(mid - 0.5, 0.04) * 2, -0.6, 0.6);
+    // your hand resting on your chest
+    const high = video.videoWidth ? video.videoHeight / video.videoWidth : 0.75, wide = Math.hypot(q[11].x - q[12].x, (q[11].y - q[12].y) * high), chest = middle(q[11], q[12]); chest.y += wide * 0.42 / high; out.touch = 9;      // touch: how far your hand is from there, in widths of your shoulders
+    for (const [name, s, sh, el, wr, hip, knee, foot, little, first] of [["L", 1, 12, 14, 16, 24, 26, 28, 18, 20], ["R", -1, 11, 13, 15, 23, 25, 27, 17, 19]]) {
+      const g = out[name] = {}, arm = sure("arm" + name, low(el)), fore = sure("fore" + name, low(wr)); if (arm) { g.up = unit(minus(p[el], p[sh])); g.fore = fore ? unit(minus(p[wr], p[el])) : g.up; }
       if (out.legs) { g.thigh = unit(minus(p[knee], p[hip])); const shin = minus(p[foot], p[knee]); shin[2] *= 0.6; g.shin = unit(shin); }
-      let best = null, near = 0.16; if (ok(wr)) for (const h of hands) { if (!h.wrist || !h.room) continue; const d = Math.hypot(h.wrist.x - q[wr].x, h.wrist.y - q[wr].y); if (d < near) { near = d; best = h; } }      // the hand at the end of this arm
-      if (best && g.up) { best.side = s > 0 ? "right" : "left"; Object.assign(g, handOf(best.room, s)); }
+      let best = null, near = 0.16; if (fore) for (const h of hands) { if (!h.wrist || !h.room) continue; const d = Math.hypot(h.wrist.x - q[wr].x, h.wrist.y - q[wr].y); if (d < near) { near = d; best = h; } }      // the hand at the end of this arm
+      if (best && arm) { best.side = s > 0 ? "right" : "left"; if (best !== bodyOf[name]) { bodyOf[name] = best; bodyOf["points" + name] = steady("hand" + name, best.room, now, 1, 9); } Object.assign(g, handOf(bodyOf["points" + name], s)); }
+      else if (arm && fore) {                                      // its fingers are not seen clearly: which way it points and turns is still known from the body
+        const a = minus(p[first], p[wr]), c = minus(p[little], p[wr]), face = cross(c, a).map((v) => v * s); if (size(face) > 2e-4) { g.dir = unit(a.map((v, i) => v + c[i])); g.face = unit(face); }
+      }
+      if (g.dir) g.dir = wristed(g.dir, g.fore);
+      const tip = middle(middle(q[first], q[little]), q[wr]); if (fore) out.touch = Math.min(out.touch, Math.hypot(tip.x - chest.x, (tip.y - chest.y) * high) / wide);
     }
     return out;
   }
 
   /* ---------- what the hands mean ---------- */
   let side = {}, wide = 0, quietMask = 0, seen = null, vSince = 0, fistBefore = false, swiped = 0;
+  let touched = 0, toggled = false;                                // since when your hand is on your chest
   let copied = 0;                                                  // when your body was last seen
-  function forget() { DO.copy(null); body = null; seenHands = []; copied = 0; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
+  function forget() { DO.copy(null); body = null; seenHands = []; copied = 0; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
   function read(hands, now, body) {
-    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands) : null; if (you) { if (!copied) say("He copies you · Fist, then open: shoot · Two fingers: mask"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
+    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: Iron Man · Fist, then open: shoot"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
+    if (you && you.touch < 0.27) { touched = touched || now; if (!toggled && now - touched > 0.4 && now > quietMask) { toggled = true; quietMask = now + 2; DO.mask(); say("Mask"); } } else if (you) { touched = 0; if (you.touch > 0.36) toggled = false; }      // it counts once; take your hand away before the next time
     if (!hands.length && !copied) say("Show me your hand");
     if (!stands) {                                          // behind the glass
       side = {}; const h = hands.find((q) => q.sign !== "Closed_Fist") || hands[0]; if (!h) { seen = null; fistBefore = false; return; }
