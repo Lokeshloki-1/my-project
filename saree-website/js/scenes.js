@@ -2,7 +2,6 @@
 import { COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
 import { $, $$, worn, add, openDetail } from './shop.js'
 import { makeRibbon } from './ribbon.js'
-import { paintGarland } from './garland.js'
 
 // run a frame only while the section is on screen
 const whileSeen = (el, frame) => { let on = false; new IntersectionObserver(([e]) => on = e.isIntersecting).observe(el); gsap.ticker.add((t, dt) => on && frame(t, dt)) }
@@ -128,7 +127,6 @@ export function initForever(still) {
 /* ---------- seven lamps: touch one and its bride steps out ---------- */
 export function initBridal(still) {
   const sec = $('#bridal'), BRIDES = ['maroon', 'magenta', 'wine', 'violet', 'bottle', 'emerald', 'navy'].map(i => byId[i])
-  paintGarland($('.garland'))
   const lamp = '<svg viewBox="0 0 80 110" fill="#c9932f"><ellipse cx="40" cy="14" rx="30" ry="9" fill="#f0c56a"/><path d="M14 16q26 20 52 0l-14 14H28z"/><rect x="35" y="28" width="10" height="56"/><circle cx="40" cy="46" r="10"/><path d="M28 84h24l18 22H10z"/></svg>'
   const lamps = $('.lamps')
   // each lamp paints the room its own colour, pale and deep by turns: [stripe, groove, panel, pale?]
