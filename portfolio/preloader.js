@@ -1,21 +1,26 @@
 /* =========================================================
-   PRELOADER: the AI is trapped behind the screen. It presses a hand on the
-   glass, punches it three times, the name lands, and the glass breaks
-   open onto the site. The robot is a 3D render (intro.mp4 / intro.webm, with
-   intro.jpg until it plays); cracks, name and falling glass are drawn here.
-   Tap, click or press a key to skip. Turn it off in data.js.
+   OPENING: the AI is trapped behind the screen, and your scrolling moves it.
+   Scroll down: it presses a hand on the glass, punches it three times, the
+   name lands, and the glass breaks open onto the site. Stop, and it stops;
+   scroll up, and it all runs backwards (also from the top of the site).
+   The robot is a 3D render, one picture per moment (robot/000.webp ...);
+   cracks, name and falling glass are drawn here.
+   Turn it off in data.js.
 ========================================================= */
 (() => {
-  const boot = document.getElementById("boot"), cv = document.getElementById("bootCv"), nEl = document.getElementById("bootN");
+  const boot = document.getElementById("boot"), cv = document.getElementById("bootCv"), nEl = document.getElementById("bootN"), skipBtn = document.getElementById("bootSkip");
   const TITLE = ((window.PROFILE || {}).name || "Hello").toUpperCase();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const TEAL = "95,240,228";
-  let over = false;
+  let over = false;                            // the site is open and this scene rests
   window.__intro = true;                       // the page behind rests meanwhile (app.js, face3d.js)
-  function reveal() { window.__intro = false; boot.classList.add("open"); document.body.classList.add("ready"); document.body.classList.remove("locked"); }
-  function finish() { if (over) return; over = true; reveal(); boot.classList.add("done"); }
+  function finish() {
+    over = true; window.__intro = false;
+    boot.classList.add("open", "done"); document.body.classList.add("ready"); document.body.classList.remove("locked");
+  }
   if (window.PRELOADER === false || calm || !cv) return finish();
   document.body.classList.add("locked");
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";   // the scene opens onto the top of the page
 
   const g = cv.getContext("2d");
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -35,16 +40,25 @@
   }
 
   /* ---------- the robot ---------- */
-  const still = new Image(); still.src = "intro.jpg";
-  const film = document.createElement("video");
-  film.muted = film.playsInline = true; film.preload = "auto"; film.setAttribute("muted", ""); film.setAttribute("playsinline", "");
-  for (const [src, type] of [["intro.mp4", 'video/mp4; codecs="avc1.64001f"'], ["intro.webm", 'video/webm; codecs="vp9"']]) { const s = document.createElement("source"); s.src = src; s.type = type; film.append(s); }
-  film.lastChild.addEventListener("error", () => { held = 9; });   // no version of the film loads: use the still at once
-  let held = 0, started = false; film.addEventListener("playing", () => { started = true; });
-  const play = film.play(); if (play) play.catch(() => {});
+  const FPS = 24, COUNT = 115, pics = new Array(COUNT);
+  const order = []; for (const k of [8, 4, 2, 1]) for (let i = 0; i < COUNT; i += k) if (!order.includes(i)) order.push(i);   // rough first, so scrolling works early
+  let loaded = 0, failed = 0;
+  function load() {
+    const i = order.shift(); if (i === undefined) return;
+    const im = new Image(), next = () => load();
+    im.onload = () => { const ok = () => { pics[i] = im; loaded++; next(); }; im.decode ? im.decode().then(ok, ok) : ok(); };
+    im.onerror = () => { failed++; next(); };
+    im.src = `robot/${String(i).padStart(3, "0")}.webp`;
+  }
+  for (let n = 0; n < 6; n++) load();
+  function picAt(t) {                          // the picture for this moment, or the nearest one that is here
+    const i = Math.round(clamp(t * FPS, 0, COUNT - 1));
+    for (let d = 0; d < COUNT; d++) { if (pics[i - d]) return pics[i - d]; if (pics[i + d]) return pics[i + d]; }
+    return null;
+  }
 
   /* ---------- the glass ---------- */
-  const HITS = [1.45, 2.4, 3.4], END = 4.75;   // seconds: the three punches, and when the glass gives way
+  const HITS = [1.45, 2.4, 3.4], END = 4.6, TOTAL = END + 1.2;   // moments, in seconds: the three punches, the glass gives way, all pieces gone
   const SPOT = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];  // where the fist lands in the film, 0 to 1
   const spot = (i) => [(VX + SPOT[i][0] * VW - W / 2) / U, (VY + SPOT[i][1] * VH - H / 2) / U];
   const cracks = [];
@@ -69,7 +83,7 @@
   // the pieces the glass falls into: rings and spokes round the last hit
   let shards = null, snap = null;
   function shatter() {
-    snap = document.createElement("canvas"); snap.width = W; snap.height = H; snap.getContext("2d").drawImage(cv, 0, 0);
+    scene(END, true); snap = document.createElement("canvas"); snap.width = W; snap.height = H; snap.getContext("2d").drawImage(cv, 0, 0);
     const [sx, sy] = spot(2), ox = W / 2 + sx * U, oy = H / 2 + sy * U, far = Math.hypot(W, H), R = [0, 0.05, 0.13, 0.26, 0.46, 1.05], N = 13;
     const P = R.map((r, i) => Array.from({ length: N }, (_, j) => { const a = (j + (i % 2) * 0.5 + rr(-0.25, 0.25)) / N * 6.283, q = far * r * (i && i < 5 ? rr(0.85, 1.15) : 1); return [ox + Math.cos(a) * q, oy + Math.sin(a) * q]; }));
     shards = [];
@@ -90,16 +104,17 @@
     }
   }
 
-  function scene(t) {
-    const since = Math.min(...HITS.map((h) => (t >= h ? t - h : 9))), hard = t >= HITS[2] ? 1.8 : 1;
-    const jolt = Math.exp(-since * 9) * hard, show = ease(clamp(t / 0.7));
+  let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0;
+  function scene(t, plain) {
+    const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
-    const zoom = 1 + 0.03 * clamp(t / END) + jolt * 0.018;
-    g.setTransform(U * zoom, 0, 0, U * zoom, W / 2 + Math.sin(t * 71) * jolt * 6 * U, H / 2 + Math.cos(t * 83) * jolt * 5 * U);
-    g.globalAlpha = show;
-    const pic = started && film.readyState > 1 ? film : still.complete && still.naturalWidth ? still : null;
+    // it leans with the mouse and breathes, so it is alive even when the scroll rests
+    const alive = plain ? 0 : 1 - clamp((t - END + 0.4) / 0.4), zoom = 1.025 + 0.03 * clamp(t / END) + jolt * 0.018 + Math.sin(now * 1.7) * 0.0035 * alive;
+    g.setTransform(U * zoom, 0, 0, U * zoom, W / 2 + (Math.sin(now * 71) * jolt * 6 - px * 9 * alive) * U, H / 2 + (Math.cos(now * 83) * jolt * 5 - py * 5 * alive) * U);
+    g.globalAlpha = plain ? 1 : ease(clamp(shown / 0.9));
+    const pic = picAt(t);
     if (pic) g.drawImage(pic, (VX - W / 2) / U, (VY - H / 2) / U, VW / U, VH / U);
-    if (VH < H) for (const s of [-1, 1]) {      // a tall screen: the film's edges sink into black
+    if (VH < H) for (const s of [-1, 1]) {      // a tall screen: the picture's edges sink into black
       const e = s * VH / 2 / U, f = g.createLinearGradient(0, e, 0, e * 0.55); f.addColorStop(0, "#000"); f.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = f; g.fillRect(-W / U, Math.min(e * 1.02, e * 0.55), 2 * W / U, Math.abs(e) * 0.47);
     }
     g.globalAlpha = 1; drawCracks(t);
@@ -112,34 +127,72 @@
       g.translate(0, 168); g.scale(z, z); g.globalAlpha = tk; g.shadowColor = "rgba(0,0,0,.8)"; g.shadowBlur = 24 * U;
       const tg = g.createLinearGradient(0, -74, 0, 4); tg.addColorStop(0, "#fff"); tg.addColorStop(1, "#b9d4d4"); g.fillStyle = tg; g.fillText(TITLE, 0, 0); g.restore();
     }
-    if (since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
+    if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
   }
 
-  /* ---------- run ---------- */
-  const fit = () => { size(); seed = 7; cracks.length = 0; [0, 1, 2].forEach(crack); };
-  fit(); addEventListener("resize", () => { if (!shards && !over) fit(); });
-  if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").catch(() => {});
-  let t = 0, last = 0, broke = 0;
-  const breakNow = () => { if (!broke) { shatter(); broke = t || 0.001; film.pause(); reveal(); } };
-  const skip = (e) => { if (over) return; if (e.type === "keydown") { e.preventDefault(); e.stopImmediatePropagation(); } breakNow(); };
-  boot.addEventListener("pointerdown", skip); addEventListener("keydown", skip, true);
-  function frame(now) {
-    if (over) return;
-    const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
-    // the film is the clock, so cracks land with the fist; if it can't start or gets stuck, go on without it
-    if (broke || film.ended) t += dt;
-    else if (started && film.currentTime > t) { t = film.currentTime; held = 0; }
-    else if ((held += dt) > (started ? 1.5 : 4)) t += dt;
+  /* ---------- the scroll ---------- */
+  let t = 0, want = 0, last = 0, topSince = 0, quick = false, moved = 0, lastWheel = -9999, away = 1;
+  const fit = () => { size(); seed = 7; cracks.length = 0; [0, 1, 2].forEach(crack); shards = snap = null; };
+  fit(); addEventListener("resize", () => { fit(); if (!over) wake(); });
+  if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").then(() => { shards = null; }, () => {});
+  const go = (d) => { quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, TOTAL); };
+  const skip = () => { t = Math.max(t, END); want = TOTAL; quick = true; };
+
+  addEventListener("wheel", (e) => {
+    const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1);
+    const fresh = performance.now() - lastWheel > 350; lastWheel = performance.now();
+    if (!over) { e.preventDefault(); e.stopPropagation(); return e.ctrlKey ? undefined : go(clamp(d, -240, 240) * 0.0028); }
+    // on the open site, a new scroll up that starts at the top puts the glass back together
+    if (d < 0 && !e.ctrlKey && fresh && topSince && performance.now() - topSince > 350 && !document.querySelector(".hero.clone, .side.open")) { e.preventDefault(); back(); go(clamp(d, -240, 0) * 0.0028); }
+  }, { passive: false, capture: true });
+  const atTop = () => { topSince = scrollY < 1 ? topSince || performance.now() : 0; };
+  addEventListener("scroll", atTop, { passive: true });
+  function back() { over = false; t = want = TOTAL - 0.01; boot.classList.remove("done"); document.body.classList.add("locked"); wake(); }
+
+  // a finger drags the scene like a page, and it glides on a little after you let go
+  let ty = null, tv = 0, tt = 0;
+  boot.addEventListener("touchstart", (e) => { ty = e.touches[0].clientY; tv = 0; tt = performance.now(); }, { passive: true });
+  boot.addEventListener("touchmove", (e) => {
+    if (e.cancelable) e.preventDefault(); if (ty === null) return;
+    const y = e.touches[0].clientY, n = performance.now(), d = ty - y; tv = tv * 0.6 + (d / Math.max(8, n - tt)) * 0.4; ty = y; tt = n; go(d * 0.0036);
+  }, { passive: false });
+  boot.addEventListener("touchend", () => { if (ty !== null && performance.now() - tt < 80) go(clamp(tv, -3, 3) * 0.32); ty = null; });
+  addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
+
+  const KEYS = { ArrowDown: 0.3, PageDown: 0.9, " ": 0.9, ArrowUp: -0.3, PageUp: -0.9, Home: -TOTAL };
+  addEventListener("keydown", (e) => {
+    if (over || e.ctrlKey || e.metaKey || e.altKey || e.key === "Tab") return;
+    if (e.target === skipBtn && (e.key === "Enter" || e.key === " ")) return;
+    if (e.key in KEYS) go(KEYS[e.key]); else if (e.key === "Escape" || e.key === "End" || e.key === "Enter") skip(); else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  skipBtn.addEventListener("click", skip);
+
+  let raf = 0;
+  const wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
+  function frame(ms) {
+    raf = 0; if (over) return;
+    const dt = Math.min(0.05, (ms - (last || ms)) / 1000); last = ms; now += dt;
+    if (failed && failed + loaded >= COUNT && !loaded) return finish();     // no pictures at all: just open the site
+    if (loaded) shown += dt;
+    px += (mx - px) * Math.min(1, dt * 4); py += (my - py) * Math.min(1, dt * 4);
+    // the scene follows the scroll softly, never faster than a real punch
+    if (t > END && now - moved > 0.45 && !quick) { want = away > 0 ? TOTAL : END - 0.1; quick = true; }   // never leave the glass half fallen
+    const was = t, step = (want - t) * (1 - Math.exp(-dt * 9)), top = (quick ? 1.1 : 2.6) * dt;
+    if (loaded) t = Math.abs(want - t) < 0.002 ? want : t + clamp(step, -top, top);
+    HITS.forEach((h, i) => { if (was < h && t >= h) { hitAt = now; hard = i === 2 ? 1.8 : 1; } });
     try {
-      if (!broke) {
-        scene(t);
-        nEl.textContent = String(Math.round(clamp(t / HITS[2]) * 100)).padStart(2, "0");
-        if (t > HITS[2] + 0.5) window.__intro = false;                 // the page behind warms up for its entrance
-        if (t >= END) breakNow();
-      } else { drawShards(t - broke); if (t - broke > 1.25) return finish(); }
+      const open = t >= END;
+      window.__intro = t < END - 0.7;                                      // the page behind warms up for its entrance
+      if (open && !shards) shatter();
+      boot.classList.toggle("open", open); boot.classList.toggle("moved", t > 0.25);
+      if (open) document.body.classList.add("ready");
+      open ? drawShards(t - END) : scene(t);
+      nEl.textContent = String(Math.round(clamp(t / HITS[2]) * 100)).padStart(2, "0");
+      if (t >= TOTAL) { topSince = performance.now(); return finish(); }
     } catch (e) { console.error(e); return finish(); }
-    requestAnimationFrame(frame);
+    wake2();
   }
-  requestAnimationFrame(frame);
-  setTimeout(finish, 20000);                    // whatever happens, the site opens
+  const wake2 = () => { raf = requestAnimationFrame(frame); };
+  wake();
 })();

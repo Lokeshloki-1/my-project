@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mukesh portfolio</title>
-  <meta name="claude:search" content="A dark, space-themed developer portfolio page with stars, flowing light ribbons and a talking AI clone face. Visitors tap the face and talk or type, and the clone answers out loud in English. Scrolling down plays a space story where sparks join into a constellation of topics. Similar to a personal site, voice assistant or interactive resume." />
+  <meta name="claude:search" content="A dark, space-themed developer portfolio page with stars, flowing light ribbons and a talking AI clone face. Visitors tap the face and talk or type, and the clone answers out loud in English. It opens on a 3D robot behind glass: scrolling makes it punch until the glass breaks. Scrolling on plays a space story where sparks join into a constellation of topics. Similar to a personal site, voice assistant or interactive resume." />
   <meta name="description" content="Full-stack developer portfolio" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,9 +13,10 @@
 </head>
 <body>
   <!-- intro loader -->
-  <div id="boot" aria-hidden="true">
-    <canvas id="bootCv"></canvas>
-    <div class="boot__foot"><span class="boot__n"><b id="bootN">00</b> %</span><span>Tap to skip</span></div>
+  <div id="boot">
+    <canvas id="bootCv" aria-hidden="true"></canvas>
+    <p class="boot__hint">Scroll to break the glass</p>
+    <div class="boot__foot"><span class="boot__n" aria-hidden="true"><b id="bootN">00</b> %</span><button type="button" id="bootSkip">Skip</button></div>
   </div>
 
 

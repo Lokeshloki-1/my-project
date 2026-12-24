@@ -3,7 +3,7 @@
    Everything on the page and everything the AI clone knows comes
    from here. The AI only says about you what is written here.
 ------------------------------------------------------------------- */
-// the opening scene (the AI behind the glass): put false to open the site straight away
+// the opening scene (scroll and the robot breaks the glass): put false to open the site straight away
 if (window.PRELOADER === undefined) window.PRELOADER = true;
 
 window.PROFILE = {
