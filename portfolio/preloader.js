@@ -100,14 +100,13 @@
   const spot = (i) => [(SPOT[i][0] - 0.5) * 0.51 / R3.view.x * W / U, (SPOT[i][1] - 0.5) * 0.2867 / R3.view.y * H / U];
   // a punch on the glass: a ring of light and a few short cracks, gone in a moment
   const landed = [], splits = Array.from({ length: 8 }, (_, j) => ({ a: j / 8 * 6.283 + rr(-0.3, 0.3), len: rr(45, 105), bend: [rr(-0.35, 0.35), rr(-0.35, 0.35)] }));
-  function ripple(t) {
-    HITS.forEach((h, i) => {
-      if (t < h) { landed[i] = null; return; }
-      if (t - h > 0.9) return;
-      if (!landed[i]) { const p = R3.fist(); landed[i] = [(p.x - 0.5) * W / U, (p.y - 0.5) * H / U]; }
-      const [cx, cy] = landed[i], k = (t - h) / 0.45, big = i === 2 ? 1.4 : 1;
+  function ripple() {
+    landed.forEach((hit, i) => {
+      if (!hit) return; const age = now - hit.at; if (age > 0.9) return;
+      if (!hit.xy) { const p = R3.fist(); hit.xy = [(p.x - 0.5) * W / U, (p.y - 0.5) * H / U]; }
+      const [cx, cy] = hit.xy, k = age / 0.45, big = i === 2 ? 1.4 : 1;
       if (k < 1) { g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * big, 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.5 * (1 - k)})`; g.lineWidth = 2 + 10 * (1 - k); g.stroke(); }
-      g.strokeStyle = `rgba(225,255,252,${0.85 * (1 - ramp(t - h, 0.35, 0.9))})`; g.lineWidth = 1.6;
+      g.strokeStyle = `rgba(225,255,252,${0.85 * (1 - ramp(age, 0.35, 0.9))})`; g.lineWidth = 1.6;
       for (const s of splits) {
         let a = s.a, x = cx + Math.cos(a) * 14, y = cy + Math.sin(a) * 14; g.beginPath(); g.moveTo(x, y);
         for (const b of [0, ...s.bend]) { a += b; x += Math.cos(a) * s.len * big / 3; y += Math.sin(a) * s.len * big / 3; g.lineTo(x, y); }
@@ -140,13 +139,14 @@
   }
 
   const off = (h) => { const ax = h.x * innerWidth, ay = h.y * innerHeight, bx = h.tip.x * innerWidth - ax, by = h.tip.y * innerHeight - ay, k = clamp(((cx - ax) * bx + (cy - ay) * by) / (bx * bx + by * by || 1)); return Math.hypot(cx - ax - bx * k, cy - ay - by * k); };
+  let blow = null, due = [];                                        // the punch being thrown, and the ones waiting
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
-    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), handX: 0.5, handY: 0.04, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
+    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i }, handX: 0.5, handY: 0.04, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple();
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -202,7 +202,7 @@
     if (ready) shown += dt;
     // the mouse in the middle of a palm: that hand folds its fingers and the background turns orange
     let touched = null;
-    if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (off(h) < reach && !(h.side === "R" && t > 0.25 && t < 4.1) && !(h.side === "L" && R3.held())) touched = h.side; }     // not while it punches with it
+    if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (off(h) < reach && !(h.side === "R" && blow) && !(h.side === "L" && R3.held())) touched = h.side; }     // not while it punches with it
     for (const s of ["L", "R"]) curl[s] = clamp(curl[s] + (touched === s ? dt * 1.2 : -dt * 1.2));
     // the raised hand leans a little with the mouse; on the middle of its palm the first finger taps
     sx += ((near ? (cx / innerWidth - 0.5) * 0.35 : Math.sin(now * 0.7) * 0.05) - sx) * Math.min(1, dt * 5); sy += ((near ? (cy / innerHeight - 0.5) * 0.25 : Math.sin(now * 0.9) * 0.04) - sy) * Math.min(1, dt * 5);
@@ -219,7 +219,15 @@
     if (t > END && now - moved > 0.45 && !quick) { want = away > 0 ? TOTAL : END - 0.1; quick = true; }   // never leave the glass half fallen
     const was = t, step = (want - t) * (1 - Math.exp(-dt * 9)), top = (quick ? 1.1 : 2.6) * dt;
     if (ready) t = Math.abs(want - t) < 0.002 ? want : t + clamp(step, -top, top);
-    HITS.forEach((h, i) => { if (was < h && t >= h) { hitAt = now; hard = i === 2 ? 1.8 : 1; thud(i === 2 ? 1 : 0.7); } });
+    // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
+    HITS.forEach((h, i) => { const from = h - 0.55; if (was < from && t >= from && !due.includes(i)) due.push(i); if (t < from) { due = due.filter((q) => q !== i); if (!blow || blow.i !== i) landed[i] = null; } });
+    if (t > 4.3) due = [];
+    if (!blow && due.length) blow = { i: due.shift(), s: -0.45 };
+    if (blow) {
+      const s0 = blow.s; blow.s += Math.min(0.08, real / 1000);
+      if (s0 < 0 && blow.s >= 0) { blow.s = 0.001; hitAt = now; hard = blow.i === 2 ? 1.8 : 1; thud(blow.i === 2 ? 1 : 0.7); landed[blow.i] = { at: now }; }
+      else if (blow.s > 0.85) blow = null;
+    }
     try {
       const open = t >= END;
       window.__intro = t < END - 0.7;                                      // the page behind warms up for its entrance

@@ -320,15 +320,12 @@ window.ROBOT3D = (() => {
 
   /* ---------- the punching arm: the fist is held up high beside the head, forearm upright, and hammers into the glass ---------- */
   // places on a 16:9 screen, and how far from the camera: held up, drawn back, and where each punch lands
-  const HIGH = [0.33, 0.23, 7.4], BACK = [0.29, 0.17, 8.3], LAND = [[0.31, 0.46, 4.3], [0.35, 0.54, 4.2], [0.33, 0.5, 3.9]];
+  const HIGH = [0.33, 0.23, 7.4], BACK = [0.25, 0.3, 9], LAND = [[0.34, 0.5, 3.2], [0.39, 0.56, 3.1], [0.37, 0.52, 2.8]];
   let menace = 0;                                                 // the head goes down and the eyes glare while the fist is up
-  function punch(t) {
-    const w = ramp(t, 0.35, 0.95) * (1 - ramp(t, 3.7, 4.25)); menace = w; if (w <= 0) return;
-    let back = 0, strike = 0, land = LAND[0];
-    PUNCH.forEach((h, i) => {
-      const s = t - h; if (s > -0.6) land = LAND[i];
-      back += ramp(s, -0.55, -0.2) * (1 - ramp(s, -0.2, -0.02)); strike = Math.max(strike, s <= 0 ? ramp(s, -0.2, 0) : 1 - ramp(s, 0.1, 0.55));
-    });
+  const drive = (s) => (s <= 0 ? Math.pow(clamp((s + 0.13) / 0.13), 2) : 1);   // the fist speeds up all the way into the glass
+  function punch(P) {
+    const w = P ? ramp(P.s, -0.45, -0.22) * (1 - ramp(P.s, 0.36, 0.82)) : 0; menace = w; if (w <= 0) return;
+    const s = P.s, back = ramp(s, -0.34, -0.16) * (1 - ramp(s, -0.13, -0.02)), strike = drive(s) * (1 - ramp(s, 0.09, 0.42)), land = LAND[P.i];
     const flip = (a) => v3([-a[0], a[1], a[2]]), J0 = M.joints, Sr = flip(J0.shoulder), Er = flip(J0.elbow), Wr = flip(J0.wrist), Pr = flip(J0.palm);
     const fingers = M.fold.R.fingers, mid = v3(fingers[2][1][1]).sub(v3(fingers[2][0][1])).normalize(), palm = v3(fingers[2][0][2]).cross(mid).normalize();
     const bone = (n) => robot.pose8[M.bones.indexOf(n)], hand = bone("wrist.R");
@@ -356,18 +353,18 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the body in every punch: it draws back, throws itself in, and rocks to rest ---------- */
-  const PUNCH = [1.45, 2.4, 3.4], PIVOT = [0, 4.6, 0];
+  const PIVOT = [0, 4.6, 0], FORCE = [0.85, 1, 1.3];
   let torso;                                                      // how much of this each bone takes: the hand on the glass stays there
   const share = (n) => (!n.endsWith(".L") ? 1 : /^(wrist|finger|metacarpal)/.test(n) ? 0 : n.startsWith("lowerarm") ? 0.3 : n.startsWith("upperarm") ? 0.7 : 1);
-  function blow(t) {
+  function blow(P) {
     let back = 0, in_ = 0, whip = 0;
-    PUNCH.forEach((h, i) => {
-      const s = t - h, k = [0.85, 1, 1.3][i];
-      back += k * ramp(s, -0.55, -0.16) * (1 - ramp(s, -0.16, 0));
-      in_ += k * ramp(s, -0.16, 0) * (s <= 0 ? 1 : Math.exp(-s * 3.4) * Math.cos(s * 10) * (1 - ramp(s, 0.5, 0.85)));
-      if (s > 0 && s < 0.85) whip += k * Math.exp(-s * 5) * Math.sin(s * 15) * (1 - ramp(s, 0.5, 0.85));
-    });
-    return { turn: (in_ * 13 - back * 12) * RAD, bow: (in_ * 8 - back * 6) * RAD, roll: (in_ * 5 - back * 4) * RAD, fwd: in_ * 0.22 - back * 0.16, down: in_ * 0.14 - back * 0.05, whip: whip * 14 * RAD, hit: in_ };
+    if (P) {
+      const s = P.s, k = FORCE[P.i];
+      back = k * ramp(s, -0.45, -0.15) * (1 - ramp(s, -0.13, 0));
+      in_ = k * (s <= 0 ? drive(s) : Math.exp(-s * 3.4) * Math.cos(s * 10) * (1 - ramp(s, 0.5, 0.85)));
+      if (s > 0 && s < 0.85) whip = k * Math.exp(-s * 5) * Math.sin(s * 15) * (1 - ramp(s, 0.5, 0.85));
+    }
+    return { turn: (in_ * 29 - back * 24) * RAD, bow: (in_ * 15 - back * 7) * RAD, roll: (in_ * 10 - back * 8) * RAD, fwd: in_ * 0.6 - back * 0.32, down: in_ * 0.32 - back * 0.05, whip: whip * 14 * RAD, hit: in_ };
   }
   function work(b) {
     const q = new THREE.Quaternion().setFromAxisAngle(V1.set(0, 1, 0), b.turn).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), b.bow)).multiply(T1.setFromAxisAngle(V1.set(0, 0, 1), b.roll));
@@ -460,13 +457,23 @@ window.ROBOT3D = (() => {
   // where the punching fist is on the screen
   function fist() { const v = place(robot.pose8[M.bones.indexOf("wrist.R")], new THREE.Vector3(-M.joints.palm[0], M.joints.palm[1], M.joints.palm[2])).applyMatrix4(robot.matrixWorld).project(camera); return { x: v.x / 2 + 0.5, y: 0.5 - v.y / 2 }; }
 
+  // while the glass holds, he stands as on the first screen, both hands on it; the stored movement takes over after that
+  let still = [];
+  function pose8At(t, near) {
+    const k = ramp(t, 3.9, near);
+    if (k >= 1) return sample(robot, t * FPS, 0, M.frames - 1);
+    if (k <= 0) return sample(robot, 0, 0, M.frames - 1);
+    sample(robot, 0, 0, M.frames - 1); robot.pose8.forEach((o, i) => { const h = still[i] || (still[i] = { p: o.p.clone(), q: o.q.clone() }); h.p.copy(o.p); h.q.copy(o.q); h.s = o.s; });
+    sample(robot, t * FPS, 0, M.frames - 1); robot.pose8.forEach((o, i) => { const h = still[i]; o.p.lerpVectors(h.p, o.p, k); o.q.slerp(h.q, 1 - k); o.s = mix(h.s, o.s, k); });
+  }
+
   let ex = 0, ey = 0;
   function draw(o) {
     const { t, T, now, dt, lookX, lookY, since, hard } = o, jolt = Math.exp(-since * 9) * hard;
     frame(o.w, o.h); film(t, T, o.px, o.py, jolt, now); light(t, T, since, o.warm);
     // the stored movement, then breath, a hanging head, and the mouse
-    sample(robot, t * FPS, 0, M.frames - 1);
-    const b = blow(t); work(b); punch(t); fold("R", o.foldR, ramp(t, 0.3, 0.75) * (1 - ramp(t, 3.85, 4.25))); fold("L", o.foldL);
+    pose8At(t, T.near);
+    const b = blow(o.punch); work(b); punch(o.punch); fold("R", o.foldR, clamp(menace * 1.6)); fold("L", o.foldL);
     const hang = ramp(t, T.cut + 0.15, T.cut + 0.85) * (1 - ramp(t, T.wake, T.word + 0.1)), tired = Math.max(hang, clamp((t - 3.75) / 0.6) * (1 - ramp(t, T.near, 5.4))), free1 = 1 - 0.55 * tired;
     const yaw = lookX * 30 * free1 * RAD - b.turn * 0.5, lift = ramp(t, T.wake + 0.1, T.wake + 1.05), bow = (lookY * 15 * free1 * (1 - 0.6 * lift) * (1 - 0.8 * menace) - 13 * lift + hang * 36 + 10 * menace + Math.sin(now * 1.1) * 0.7) * RAD + b.whip * (1 - 0.6 * menace), tilt = -lookX * 3 * RAD + b.hit * 6 * RAD + (4 * lift - 4 * menace) * RAD;
     const q = (k) => T1.setFromAxisAngle(V1.set(0, 1, 0), yaw * k).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), bow * k)).multiply(T2.setFromAxisAngle(V1.set(0, 0, 1), tilt * k)).clone();
