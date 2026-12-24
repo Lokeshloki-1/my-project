@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nesavu Sarees</title>
+<meta name="claude:search" content="A saree shop website where cloth moves: a hanging silk that changes with the woman wearing it, six curtained arches, a line of fourteen women you scroll through with each piece of her look shown where she wears it, an endless saree, an arc of all sarees, a swinging rail, bridal lamps, a loom and a bag that orders on WhatsApp.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Handwoven-style silk and cotton sarees. Browse the rail, weave your own and order on WhatsApp.">
+<meta name="theme-color" content="#2a0409">
+<link rel="preload" href="fonts/anek-latin-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#collections">Skip to the shop</a>
+
+<div id="loader" aria-hidden="true">
+  <svg viewBox="0 0 320 130"><rect class="cloth" x="14" y="14" width="292" height="102" rx="16"/><rect class="stitch" x="24" y="24" width="272" height="82" rx="10"/></svg>
+  <b class="mark" data-shop>Nesavu</b>
+</div>
+
+<header id="nav">
+  <a class="mark" href="#top" data-shop data-magnetic>Nesavu</a>
+  <nav aria-label="Main">
+    <i class="pill"></i><a href="#collections">Colours</a><a href="#look">Try the look</a><a href="#endless">Endless</a><a href="#forever">All sarees</a><a href="#rail">Rail</a><a href="#bridal">Bridal</a><a href="#loom">Loom</a>
+  </nav>
+  <button id="bagBtn" data-magnetic>Bag <span id="bagCount">0</span></button>
+</header>
+
+<main id="top">
+  <section id="stage" aria-label="Choose a silk">
+    <div class="home">
+      <canvas id="silkHome" aria-hidden="true"></canvas>
+      <h1 class="say l">Worn<br>once.</h1>
+      <p class="say r">Kept<br>for life.</p>
+      <div class="girls"><img class="girl" alt="A woman wearing the chosen saree"></div>
+      <div class="pick">
+        <div class="swatches" role="group" aria-label="Choose the saree she wears"></div>
+        <p class="silkname" aria-live="polite"></p>
+        <div class="acts"><button class="solid" id="heroLook">Try the look</button><button class="solid gold" id="heroAdd">Add to bag</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="collections">
+    <h2>Six colours. <em>Open a curtain.</em></h2>
+    <div class="arches"></div>
+  </section>
+
+  <section id="look" aria-label="Try the look">
+    <div class="lookhead"><h2>Try the <em>look.</em></h2><p>Scroll to meet each woman. Touch a piece to see where she wears it.</p></div>
+    <div class="floor"><div class="line"></div><i class="spot" aria-hidden="true"></i></div>
+    <div class="pieces"></div>
+    <div class="lookbar">
+      <div class="turn"><button data-go="-1" aria-label="Previous woman">‹</button><p><b class="lname" aria-live="polite"></b><small class="lcount"></small></p><button data-go="1" aria-label="Next woman">›</button></div>
+      <p class="lprice"><b></b> <s></s><small>All five pieces, 10% less</small></p>
+      <button class="solid" id="addLook">Add full look to bag</button>
+    </div>
+  </section>
+
+  <section id="endless" aria-label="One endless saree">
+    <h2><small>The weaves</small>One endless <em>saree.</em></h2>
+    <canvas id="ribbon" aria-label="A long saree with photographs woven into it. Scroll or drag to pull it."></canvas>
+    <div class="now"><p class="kind"></p><h3></h3><p class="note"></p><p class="price"></p><button class="solid" id="endAdd">Add to bag +</button></div>
+    <div class="turns"><button data-go="-1" aria-label="Pull back">‹</button><output></output><button data-go="1" aria-label="Pull on">›</button></div>
+  </section>
+
+  <section id="forever">
+    <div class="fhead">
+      <h2><small>All sarees</small>Find your <em>forever saree.</em></h2>
+      <div class="arrows"><button data-go="-1" aria-label="Previous">‹</button><button data-go="1" aria-label="Next">›</button></div>
+    </div>
+    <div class="filters"><div class="chips colour" role="group" aria-label="Filter by colour"></div><label class="price-pick">Price <select id="cost"></select></label></div>
+    <div class="arc" tabindex="0" role="region" aria-label="All sarees. Use arrow keys to move."></div>
+  </section>
+
+  <section id="rail">
+    <div class="railhead">
+      <h2>Every saree, on the rail</h2>
+      <div class="arrows"><button data-go="-1" aria-label="Previous sarees" data-magnetic>‹</button><button data-go="1" aria-label="Next sarees" data-magnetic>›</button></div>
+    </div>
+    <div class="chips" role="group" aria-label="Filter by collection"></div>
+    <div class="rack" tabindex="0" role="region" aria-label="Sarees on the rail"><div class="rod"></div></div>
+  </section>
+
+  <section id="bridal" class="pale" aria-label="Bridal collection">
+    <div class="btext"><h2>The bridal <em>collection.</em></h2><p>Touch a lamp and its bride steps out.</p><p class="lit" aria-live="polite"></p></div>
+    <div class="shrine"><img class="garland" src="img/garland.webp" alt="" loading="lazy"><img class="bride" alt=""></div>
+    <div class="binfo"><h3></h3><p></p><button class="solid gold" id="bridalAdd">Add to bag</button></div>
+    <div class="lamps"></div>
+    <i class="night" aria-hidden="true"></i>
+  </section>
+
+  <section id="loom">
+    <div class="loomtext">
+      <h2>Weave your own</h2>
+      <p>Pick a body, a border and a pattern. Keep scrolling and the loom weaves it.</p>
+      <fieldset id="fBody"><legend>Body</legend></fieldset>
+      <fieldset id="fBorder"><legend>Border</legend></fieldset>
+      <fieldset id="fMotif"><legend>Pattern</legend></fieldset>
+      <div class="buy"><output id="loomPrice"></output><button class="solid" id="loomAdd" data-magnetic>Add to bag</button></div>
+    </div>
+    <div class="loombox" aria-hidden="true">
+      <div class="frame">
+        <i class="beam top"></i><i class="post l"></i><i class="post r"></i>
+        <div class="warp"></div>
+        <canvas id="silkLoom"></canvas>
+        <i class="reed"></i><i class="shuttle"></i>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <canvas id="silkFoot" aria-hidden="true"></canvas>
+    <div class="foottext">
+      <div><p class="big">Ask us anything about a saree before you buy it.</p><a class="solid gold" id="footWa" target="_blank" rel="noopener" data-magnetic>Message on WhatsApp</a></div>
+      <ul><li><a href="#collections">Collections</a></li><li><a href="#rail">All sarees</a></li><li><a href="#loom">Weave your own</a></li><li><a href="#top">Back to the start</a></li></ul>
+      <p class="tiny">Sample shop. Names and prices are placeholders.</p>
+    </div>
+  </footer>
+</main>
+
+<dialog id="detail" aria-labelledby="dName"><div class="dpic"><img alt=""><button class="worn" aria-pressed="false">See it worn</button></div>
+  <div class="dtext"><h2 id="dName"></h2><p class="dprice"></p><p class="dnote"></p>
+  <dl><dt>Collection</dt><dd class="dcoll"></dd></dl>
+  <button class="solid" id="dAdd">Add to bag</button></div>
+  <button class="x" aria-label="Close" data-close>×</button></dialog>
+
+<dialog id="bag" aria-labelledby="bagT"><h2 id="bagT">Your bag</h2><ul></ul>
+  <div class="total"><p><span>Total</span><b></b></p><a class="solid" target="_blank" rel="noopener">Order on WhatsApp</a>
+  <small>WhatsApp opens with your list ready. Nothing is sent until you press send.</small></div>
+  <button class="x" aria-label="Close" data-close>×</button></dialog>
+
+<div id="ticker" aria-hidden="true"><p></p></div>
+<div id="toast" role="status"></div>
+<div id="cursor" aria-hidden="true"><i></i></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <clipPath id="bow" clipPathUnits="objectBoundingBox"><path d="M0,.0 Q.5,.05 1,0 L1,1 Q.5,.95 0,1Z"/></clipPath>
+  <clipPath id="arch" clipPathUnits="objectBoundingBox"><path d="M0,1 V.3 C0,.24 .05,.215 .1,.21 C.08,.14 .2,.105 .3,.105 C.31,.06 .44,.05 .5,0 C.56,.05 .69,.06 .7,.105 C.8,.105 .92,.14 .9,.21 C.95,.215 1,.24 1,.3 V1Z"/></clipPath>
+  <filter id="rush" x="-10%" width="120%" y="0" height="100%"><feGaussianBlur stdDeviation="0 0"/></filter>
+</defs></svg>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
+<script src="vendor/SplitText.min.js"></script>
+<script src="vendor/Flip.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
