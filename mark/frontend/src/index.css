@@ -1,0 +1,85 @@
+@import 'tailwindcss';
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --font-sans: 'Sora Variable', 'Noto Sans Tamil Variable', system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #050706;
+  --glass: rgb(20 28 24 / 0.55);
+  --solid: #0e1512;
+  --text: #e9f5ee;
+  --muted: #8fa89a;
+  --line: rgb(120 255 180 / 0.14);
+  --accent: #39ff88;
+  --on-accent: #03210f;
+  --danger: #ff7a7a;
+  --warn: #ffc857;
+  --glow: rgb(57 255 136 / 0.16);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #eef5f0;
+  --glass: rgb(255 255 255 / 0.6);
+  --solid: #ffffff;
+  --text: #0c1a12;
+  --muted: #4d6557;
+  --line: rgb(8 60 30 / 0.16);
+  --accent: #067a3a;
+  --on-accent: #ffffff;
+  --danger: #b42323;
+  --warn: #8a5a00;
+  --glow: rgb(57 255 136 / 0.3);
+}
+
+@layer base {
+html { background: var(--bg); }
+body {
+  min-height: 100dvh;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  background:
+    radial-gradient(60rem 40rem at 75% -10%, var(--glow), transparent 65%),
+    radial-gradient(40rem 34rem at 0% 110%, var(--glow), transparent 65%) var(--bg);
+  background-attachment: fixed;
+}
+button, a, select, label, summary { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { background: var(--accent); color: var(--on-accent); }
+}
+
+@layer components {
+.glass { background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px) saturate(1.3); }
+.solid { background: var(--solid); }
+.input {
+  width: 100%; min-height: 2.75rem; padding: 0.55rem 0.85rem; color: var(--text); background: color-mix(in srgb, var(--solid) 75%, transparent);
+  border: 1px solid var(--line); border-radius: 0.8rem;
+}
+.input::placeholder { color: var(--muted); opacity: 0.85; }
+.prose-chat > * + * { margin-top: 0.6em; }
+.prose-chat ul { list-style: disc; padding-left: 1.2em; }
+.prose-chat ol { list-style: decimal; padding-left: 1.4em; }
+.prose-chat a { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
+.prose-chat pre { overflow-x: auto; padding: 0.7em; border: 1px solid var(--line); border-radius: 0.6rem; }
+}
+
+/* The custom cursor replaces the arrow only for a real mouse; text fields keep their normal cursor. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .custom-cursor, .custom-cursor :is(button, a, select, label, summary) { cursor: none; }
+  .custom-cursor :is(input:not([type='checkbox']), textarea) { cursor: text; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

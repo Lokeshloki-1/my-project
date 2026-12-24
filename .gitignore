@@ -18,3 +18,11 @@ frontend/.env*.local
 # Production secrets
 .env.prod
 backups/
+
+# Mark AI
+mark/backend/.env
+mark/agent/.venv/
+mark/frontend/dist/
+mark/frontend/.env*.local
+.pytest_cache/
+.ruff_cache/
