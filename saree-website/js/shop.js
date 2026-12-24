@@ -1,5 +1,5 @@
 // Bag, product window, WhatsApp order. No animation timelines here.
-import { SHOP, COLLECTIONS, SAREES, byId, rupees, PIECES, lookPrice } from './catalogue.js'
+import { SHOP, COLLECTIONS, SAREES, byId, rupees, PIECES, lookPrice, PALE } from './catalogue.js'
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)]
 export const pic = s => `img/cloth-${s.id}.webp`
 export const worn = s => s.photo // her, wearing it
@@ -16,6 +16,7 @@ try { bag = JSON.parse(localStorage.getItem(KEY)) || {} } catch {}
 const item = k => {
   if (byId[k]) return byId[k]
   const [kind, id, part] = k.split(':'), s = byId[id]
+  if (kind === 'pale' && s) return { name: PALE[id], price: s.price, img: `img/bride-${id}.webp` }
   if (kind === 'look' && s) return { name: `Full look: ${s.name}`, price: lookPrice(s), img: `img/cloth-${id}.webp` }
   if (kind === 'piece' && s) { const p = PIECES.find(x => x.k === part); return p && { name: `${p.name} (with ${s.name})`, price: p.price, img: `img/piece-${id}-${part}.webp` } }
   const [, b, r, m] = k.split('|')

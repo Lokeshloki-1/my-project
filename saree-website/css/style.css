@@ -142,7 +142,7 @@ h2 em,h3 em{font-style:normal;background:linear-gradient(90deg,#8e1b2c,#c8922e);
 .shrine{position:absolute;z-index:2;left:50%;top:92px;bottom:136px;aspect-ratio:400/520;transform:translateX(-50%)}
 .garland{position:absolute;left:50%;top:0;height:100%;width:auto;max-width:none;translate:-50% 0;filter:brightness(.4);transition:filter 1s}
 .has .garland{filter:none}
-.bride{position:absolute;left:8%;width:84%;bottom:0;height:82%;object-fit:contain;object-position:50% 100%;clip-path:circle(0 at 50% 100%);filter:sepia(.25) drop-shadow(0 0 30px #ff9c3a66)}
+.bride{position:absolute;left:8%;width:84%;bottom:0;height:82%;object-fit:contain;object-position:50% 100%;clip-path:circle(0 at 50% 100%);filter:drop-shadow(0 0 30px #ff9c3a66)}
 .has .bride{animation:spread 1.6s ease-out forwards}
 @keyframes spread{to{clip-path:circle(140% at 50% 100%)}}
 .binfo{position:absolute;z-index:3;right:var(--gut);top:38%;text-align:right;max-width:15em;visibility:hidden}

@@ -59,3 +59,7 @@ export const SAREES = [
 ]
 export const byId = Object.fromEntries(SAREES.map(s => [s.id, s]))
 export const rupees = n => '₹' + n.toLocaleString('en-IN')
+
+// The pale sarees of the bridal room, each made from one of the photographs above (img/bride-<id>.webp).
+export const PALE = { maroon: 'Rose pink brocade', magenta: 'Ivory and mustard', wine: 'Mint and gold butta', violet: 'Lavender zari',
+  bottle: 'Powder blue floral', emerald: 'Pista green and pink', navy: 'Peach and orange' }

@@ -1,5 +1,5 @@
 // The endless saree, the arc of all sarees and the bridal lamps.
-import { COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
+import { COLLECTIONS, SAREES, byId, rupees, PALE } from './catalogue.js'
 import { $, $$, worn, add, openDetail } from './shop.js'
 import { makeRibbon } from './ribbon.js'
 
@@ -132,7 +132,7 @@ export function initBridal(still) {
   // each lamp paints the room its own colour, pale and deep by turns: [stripe, groove, panel, pale?]
   const ROOMS = [['#f8e7b8', '#e6c985', '#fdf2d2', true], ['#0b3b2e', '#062419', '#125241'], ['#f8cdd8', '#e8a5b8', '#fde2e9', true], ['#14235c', '#0a1438', '#1e337c'],
     ['#ffd6b8', '#efb08a', '#ffe7d5', true], ['#3d1152', '#260935', '#541a70'], ['#c8e6f5', '#97c8e0', '#e0f2fb', true]]
-  lamps.innerHTML = BRIDES.map((s, i) => `<button class="lamp" data-i="${i}" aria-label="Light the lamp for ${s.name}" aria-pressed="false"><i></i>${lamp}</button>`).join('')
+  lamps.innerHTML = BRIDES.map((s, i) => `<button class="lamp" data-i="${i}" aria-label="Light the lamp for ${PALE[s.id]}" aria-pressed="false"><i></i>${lamp}</button>`).join('')
   let now = null
   const count = () => $('.lit').textContent = `${$$('.lamp.on').length} of ${BRIDES.length} lamps lit`
   function light(b) {
@@ -141,12 +141,12 @@ export function initBridal(still) {
     if (now === s) return
     const [w1, w2, w3, pale] = ROOMS[+b.dataset.i]
     Object.entries({ '--w1': w1, '--w2': w2, '--w3': w3 }).forEach(([k, v]) => sec.style.setProperty(k, v)); sec.classList.toggle('pale', !!pale)
-    now = s; img.src = worn(s); img.alt = `A bride wearing the ${s.name} saree`
+    now = s; img.src = `img/bride-${s.id}.webp`; img.alt = `A bride wearing the ${PALE[s.id]} saree`
     sec.classList.remove('has'); sec.offsetWidth; sec.classList.add('has')
-    $('.binfo h3').textContent = s.name; $('.binfo p').textContent = rupees(s.price)
+    $('.binfo h3').textContent = PALE[s.id]; $('.binfo p').textContent = rupees(s.price)
   }
   lamps.onclick = e => { const b = e.target.closest('.lamp'); if (b) light(b) }
-  $('#bridalAdd').onclick = () => add(now.id)
+  $('#bridalAdd').onclick = () => add(`pale:${now.id}`)
   // the flame in the visitor's hand
   if (!still) sec.addEventListener('pointermove', e => { const r = sec.getBoundingClientRect(); sec.style.setProperty('--mx', e.clientX - r.x + 'px'); sec.style.setProperty('--my', e.clientY - r.y + 'px') })
   count()
