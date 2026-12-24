@@ -1,16 +1,16 @@
-/* Gesture control: the camera sees your hands, and he follows them. It runs on this device: no picture is kept or sent.
-   The hand reader in hands/ is MediaPipe Tasks Vision 0.10.21 with its gesture model, by Google (Apache License 2.0, see hands/LICENSE).
+/* Gesture control: the camera sees your hands and your body, and he follows them. It runs on this device: no picture is kept or sent.
+   The hand reader in hands/ is MediaPipe Tasks Vision 0.10.21 with its gesture model and its small pose model, by Google (Apache License 2.0, see hands/LICENSE).
 
    While he hangs behind the glass:  your hand moves his; a fast sideways swipe cuts the wires; a fist is a punch
-   Once he stands:                   an open palm lifts his hand on the same side, and he lowers it when yours goes away;
-                                     close either hand and open it: his hand on that side shoots; two fingers (V): the mask;
-                                     both palms: move them apart or together to zoom */
+   Once he stands:                   he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
+                                     close either hand and open it: his hand on that side shoots; two fingers (V): the mask.
+                                     If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
   const boot = document.getElementById("boot"), DO = window.ROBOT_HANDS; if (!boot || !DO) return;      // DO: what the hands can do, from preloader.js
   const make = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
   const box = make("div", "hands"), video = make("video", "hands__v"), note = make("p", "hands__s"), btn = make("button", "hands__b", "Gesture control");
   btn.type = "button"; btn.setAttribute("aria-pressed", "false"); note.setAttribute("role", "status"); video.muted = video.playsInline = true; box.append(video, note, btn); boot.append(box);
-  let reader = null, stream = null, on = false, run = 0;
+  let reader = null, poser = null, stream = null, on = false, run = 0;
   const say = (s) => { if (note.textContent !== s) note.textContent = s; };
 
   function stop(why = "") {
@@ -29,8 +29,10 @@
       await video.play();
       if (!reader) {
         const V = await import(new URL("hands/vision.js", document.baseURI)), at = (n) => new URL("hands/" + n, document.baseURI).href;
-        const open = (delegate) => V.GestureRecognizer.createFromOptions({ wasmLoaderPath: at("vision_wasm_internal.js"), wasmBinaryPath: at("vision_wasm_internal.wasm") }, { baseOptions: { modelAssetPath: at("model.bin"), delegate }, runningMode: "VIDEO", numHands: 2 });
-        reader = await open("GPU").catch(() => open("CPU"));
+        const files = { wasmLoaderPath: at("vision_wasm_internal.js"), wasmBinaryPath: at("vision_wasm_internal.wasm") };
+        const open = (delegate) => V.GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: at("model.bin"), delegate }, runningMode: "VIDEO", numHands: 2 });
+        const body = (delegate) => V.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: at("pose.bin"), delegate }, runningMode: "VIDEO", numPoses: 1 });
+        const hands = await open("GPU").catch(() => open("CPU")); poser = await body("GPU").catch(() => body("CPU")).catch((e) => { console.warn(e); return null; }); reader = hands;      // without the body reader the hands still work
       }
     } catch (e) { console.warn(e); return my === run && stop("Gesture control could not load. Try again"); }
     if (my === run) { say("Show me your hand"); look(my); }
@@ -38,25 +40,55 @@
   btn.addEventListener("click", () => (on ? stop() : start()));
   document.addEventListener("visibilitychange", () => { if (document.hidden && on) stop("The camera is off"); });
 
-  let lastTime = -1;
+  let lastTime = -1, turn = 0, body = null, bodyAt = 0, seenHands = [];
   function look(my) {
     if (my !== run) return; const t = performance.now();
     if (video.readyState > 1 && video.currentTime !== lastTime) {
-      lastTime = video.currentTime;
+      lastTime = video.currentTime; turn ^= 1;
       try {
-        const r = reader.recognizeForVideo(video, t);
-        read(r.landmarks.map((p, i) => ({ x: 1 - (p[0].x + p[5].x + p[17].x) / 3, y: (p[0].y + p[5].y + p[17].y) / 3, sign: r.gestures[i][0] && r.gestures[i][0].score > 0.45 ? r.gestures[i][0].categoryName : "None" })), t / 1000);      // x as in a mirror
+        if (turn && poser && DO.standing()) { const r = poser.detectForVideo(video, t); body = r.landmarks[0] ? { at: r.landmarks[0], room: r.worldLandmarks[0] } : null; if (r.close) r.close(); }      // one look for the body, the next for the hands
+        else { const r = reader.recognizeForVideo(video, t);
+          seenHands = r.landmarks.map((p, i) => ({ x: 1 - (p[0].x + p[5].x + p[17].x) / 3, y: (p[0].y + p[5].y + p[17].y) / 3, wrist: p[0], room: r.worldLandmarks[i], sign: r.gestures[i][0] && r.gestures[i][0].score > 0.45 ? r.gestures[i][0].categoryName : "None" })); }      // x as in a mirror
+        read(seenHands, t / 1000, body);
       } catch (e) { console.warn(e); return stop("Gesture control stopped. Try again"); }
     }
-    setTimeout(() => requestAnimationFrame(() => look(my)), Math.max(15, 70 - (performance.now() - t)));      // about twelve looks a second, so the robot stays smooth
+    setTimeout(() => requestAnimationFrame(() => look(my)), Math.max(12, (poser ? 45 : 70) - (performance.now() - t)));      // a short rest between looks, so the robot stays smooth
+  }
+
+  /* ---------- your body, as directions for his: x to the right of the screen, y up, z toward you, as in a mirror ---------- */
+  const RADS = Math.PI / 180, limit = (v, a, b) => Math.max(a, Math.min(b, v));
+  const minus = (a, b) => [-(a.x - b.x), -(a.y - b.y), -(a.z - b.z)], size = (v) => Math.hypot(...v) || 1e-6, unit = (v) => { const l = size(v); return v.map((c) => c / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+  const bend = (a, b) => Math.acos(limit(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)) / RADS;
+  function handOf(p, s) {
+    const a = minus(p[5], p[0]), b = minus(p[17], p[0]), dir = unit(minus(p[9], p[0])), face = unit(cross(b, a).map((v) => v * s)), curl = [];
+    for (let f = 0; f < 5; f++) { const j = f * 4 + 1, seg = [unit(minus(p[j], p[0])), unit(minus(p[j + 1], p[j])), unit(minus(p[j + 2], p[j + 1])), unit(minus(p[j + 3], p[j + 2]))], v = [0, 1, 2].map((n) => bend(seg[n], seg[n + 1])); curl.push(f ? [limit(v[0] - 12, 0, 90), limit(v[1] - 4, 0, 105), limit(v[2] - 4, 0, 78)] : [limit(v[0] - 25, 0, 20), limit(v[1] - 8, 0, 50), limit(v[2] - 6, 0, 60)]); }
+    return { dir, face, curl };
+  }
+  function bodyOf(b, hands) {
+    const p = b.room, q = b.at, ok = (...n) => n.every((i) => (q[i].visibility ?? 1) > 0.55 && q[i].y > -0.12 && q[i].y < 1.08), out = {};
+    if (!ok(11, 12) || Math.abs(q[11].x - q[12].x) + Math.abs(q[11].y - q[12].y) < 0.05) return null;
+    const hips = ok(23, 24), across = minus(p[12], p[11]), up = minus(middle(p[11], p[12]), middle(p[23], p[24]));      // across: from the left of the screen to the right
+    out.turn = limit(Math.atan2(-across[2], Math.abs(across[0]) + 0.02), -0.9, 0.9) * 0.85;
+    out.lean = hips ? limit(-Math.atan2(up[0], up[1]), -0.6, 0.6) : limit(Math.atan2(across[1], Math.abs(across[0]) + 0.02), -0.5, 0.5) * 0.7; out.bow = hips ? limit(Math.atan2(up[2], up[1]) - 0.08, -0.3, 0.9) * 0.8 : 0;
+    const ears = minus(p[8], p[7]), nose = minus(p[0], middle(p[7], p[8])); out.yaw = limit(Math.atan2(nose[0], nose[2]), -1.1, 1.1); out.nod = limit(-Math.atan2(nose[1], Math.hypot(nose[0], nose[2])) - 0.12, -0.6, 0.7); out.tilt = limit(Math.atan2(ears[1], Math.hypot(ears[0], ears[2])), -0.6, 0.6);
+    const mid = 1 - (q[11].x + q[12].x) / 2; out.legs = hips && ok(25, 26, 27, 28); out.x = out.legs ? limit((mid - 0.5) * 10, -4.5, 4.5) : limit((mid - 0.5) * 2, -0.6, 0.6);
+    for (const [name, s, sh, el, wr, hip, knee, foot] of [["L", 1, 12, 14, 16, 24, 26, 28], ["R", -1, 11, 13, 15, 23, 25, 27]]) {
+      const g = out[name] = {}; if (ok(el)) { g.up = unit(minus(p[el], p[sh])); g.fore = ok(wr) ? unit(minus(p[wr], p[el])) : g.up; }
+      if (out.legs) { g.thigh = unit(minus(p[knee], p[hip])); const shin = minus(p[foot], p[knee]); shin[2] *= 0.6; g.shin = unit(shin); }
+      let best = null, near = 0.16; if (ok(wr)) for (const h of hands) { if (!h.wrist || !h.room) continue; const d = Math.hypot(h.wrist.x - q[wr].x, h.wrist.y - q[wr].y); if (d < near) { near = d; best = h; } }      // the hand at the end of this arm
+      if (best && g.up) { best.side = s > 0 ? "right" : "left"; Object.assign(g, handOf(best.room, s)); }
+    }
+    return out;
   }
 
   /* ---------- what the hands mean ---------- */
   let side = {}, wide = 0, quietMask = 0, seen = null, vSince = 0, fistBefore = false, swiped = 0;
-  function forget() { side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
-  function read(hands, now) {
-    if (!hands.length) say("Show me your hand");
-    if (!DO.standing()) {                                          // behind the glass
+  let copied = 0;                                                  // when your body was last seen
+  function forget() { DO.copy(null); body = null; seenHands = []; copied = 0; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
+  function read(hands, now, body) {
+    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands) : null; if (you) { if (!copied) say("He copies you · Fist, then open: shoot · Two fingers: mask"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
+    if (!hands.length && !copied) say("Show me your hand");
+    if (!stands) {                                          // behind the glass
       side = {}; const h = hands.find((q) => q.sign !== "Closed_Fist") || hands[0]; if (!h) { seen = null; fistBefore = false; return; }
       DO.point(h.x, h.y);
       if (seen && now - seen.t < 0.4) { const dx = h.x - seen.x, v = Math.abs(dx) / (now - seen.t); if (v > 0.9 && Math.abs(dx) > Math.abs(h.y - seen.y) && now > swiped) { DO.swipe(seen.x, h.x, h.y); say("Swipe"); } }
@@ -64,19 +96,20 @@
       const fist = hands.some((q) => q.sign === "Closed_Fist"); if (fist && !fistBefore) { DO.punch(); say("Punch"); } else if (!fist && now - seen.t < 0.1 && !/Swipe/.test(note.textContent)) say("Swipe to cut the wires · Fist to punch"); fistBefore = fist; return;
     }
     seen = null; const two = hands.length === 2, got = { left: null, right: null };
-    if (two) { const [a, b] = hands[0].x < hands[1].x ? hands : [hands[1], hands[0]]; got.left = a; got.right = b; } else if (hands[0]) got[hands[0].x < 0.5 ? "left" : "right"] = hands[0];
+    if (copied) { for (const h of hands) if (h.side) got[h.side] = h; }
+    else if (two) { const [a, b] = hands[0].x < hands[1].x ? hands : [hands[1], hands[0]]; got.left = a; got.right = b; } else if (hands[0]) got[hands[0].x < 0.5 ? "left" : "right"] = hands[0];
     for (const s of ["left", "right"]) {
       const h = got[s], k = side[s] = side[s] || { open: 0, gone: 0, fist: 0, up: false };
       if (h && h.sign === "Open_Palm") {
-        k.open = k.open || now; k.gone = 0; if (!k.up && now - k.open > 0.15) { k.up = true; DO.lift(s, true); say("Hand up"); }
-        if (k.fist && now - k.fist > 0.12 && now - k.last < 0.9) { if (DO.shoot(s)) say("Shoot"); }
+        k.open = k.open || now; k.gone = 0; if (!copied && !k.up && now - k.open > 0.15) { k.up = true; DO.lift(s, true); say("Hand up"); }
+        if (k.fist && now - k.fist > 0.12 && now - k.last < 0.9) { if (DO.shoot(s, !!copied)) say("Shoot"); }
         k.fist = 0;
       } else k.open = 0;
       if (h && h.sign === "Closed_Fist") { k.fist = k.fist || now; k.last = now; k.gone = 0; } else if (k.fist && now - k.last > 0.9) k.fist = 0;
       if (h) k.gone = 0; else if (k.up) { k.gone = k.gone || now; if (now - k.gone > 1) { k.up = false; DO.lift(s, false); } }
     }
     if (hands.some((h) => h.sign === "Victory")) { vSince = vSince || now; if (now - vSince > 0.35 && now > quietMask) { quietMask = now + 2.6; DO.mask(); say("Mask"); } } else vSince = 0;
-    if (two && hands.every((h) => h.sign === "Open_Palm")) { const w = Math.abs(hands[0].x - hands[1].x); if (wide && Math.abs(w - wide) > 0.004) DO.zoom(Math.max(-0.25, Math.min(0.25, (wide - w) * 2.4))); wide = w; } else wide = 0;
+    if (!copied && two && hands.every((h) => h.sign === "Open_Palm")) { const w = Math.abs(hands[0].x - hands[1].x); if (wide && Math.abs(w - wide) > 0.004) DO.zoom(Math.max(-0.25, Math.min(0.25, (wide - w) * 2.4))); wide = w; } else wide = 0;
   }
   window.ROBOT_SEES = read;                                        // (for the tests)
 })();

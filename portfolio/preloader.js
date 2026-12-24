@@ -238,9 +238,10 @@
     } else {
       const fade = Math.exp(-f * 5.5); glow(x, y, one * (1.6 + 3.6 * fade), Math.min(1, fade * 1.5));
       const ring = clamp(f / 0.45); if (ring < 1) { g.beginPath(); g.arc(x, y, one * (0.4 + 4.6 * ease(ring)), 0, 6.283); g.strokeStyle = `rgba(225,240,255,${0.35 * (1 - ring) ** 2})`; g.lineWidth = one * 0.55 * (1 - ring); g.stroke(); }
-      const head = f / 0.24, go = (v) => Math.pow(clamp(v), 0.75);      // the bolt itself, past your shoulder
-      if (head < 1.45) for (let i = 0; i < 22; i++) { const v = head - i * 0.02; if (v <= 0 || v >= 1) continue; const [bx, by, u] = spot2(go(v)); glow(bx, by, u * mix(0.62, 0.2, i / 22), (1 - i / 22) * 0.9); }
-      const flash = Math.exp(-Math.pow((f - 0.24) / 0.09, 2)) * 0.2 + 0.14 * Math.exp(-f * 16); if (flash > 0.01) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(255,240,228,${flash})`; g.fillRect(0, 0, W, H); g.setTransform(U, 0, 0, U, W / 2, H / 2); }
+      const FLY = 0.42, head = f / FLY, go = (v) => clamp(v);      // the bolt itself: into the middle of the screen, growing as it comes near
+      if (head < 1.5) for (let i = 0; i < 26; i++) { const v = head - i * 0.018; if (v <= 0 || v >= 1) continue; const [bx, by, u] = spot2(go(v)); glow(bx, by, u * mix(0.55, 0.2, i / 26), (1 - i / 26) * 0.9); }
+      const flash = Math.exp(-Math.pow((f - FLY) / 0.09, 2)) * 0.2 + 0.14 * Math.exp(-f * 16); if (f > FLY) { const gone = f - FLY, [mx2, my2] = spot2(1); glow(mx2, my2, h * (0.34 + gone * 1.6), Math.exp(-gone * 8)); }      // it bursts there
+      if (flash > 0.01) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(255,240,228,${flash})`; g.fillRect(0, 0, W, H); g.setTransform(U, 0, 0, U, W / 2, H / 2); }
     }
     g.globalCompositeOperation = "source-over";
     if (f > 0.1) for (let i = 0; i < 7; i++) { const k = f - 0.1 - i * 0.07; if (k < 0) continue; const r = one * (0.25 + k * 0.8), px = x + Math.sin(i * 2.1 + k * 2) * one * 0.25, py = y - k * one * 1.3, a = 0.13 * (1 - clamp(k / 1.5)), c = g.createRadialGradient(px, py, 0, px, py, r); c.addColorStop(0, `rgba(190,205,225,${a})`); c.addColorStop(1, "rgba(190,205,225,0)"); g.fillStyle = c; g.fillRect(px - r, py - r, r * 2, r * 2); }      // a little smoke
@@ -367,7 +368,7 @@
     point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
     swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
-    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, shoot(side) { const f = R3.fire(side); if (f) tink(); return f; }, mask, zoom: (d) => R3.zoom(d),
+    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, mask, zoom: (d) => R3.zoom(d),
   };
   let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
