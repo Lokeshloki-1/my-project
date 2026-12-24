@@ -443,6 +443,15 @@ window.ROBOT3D = (() => {
       curlFinger(finger, [0, 1, 2].map((j) => shut * (i ? [70, 80, 50] : [25, 35, 40])[j] + stir * (i ? [5, 7, 5] : [2, 4, 4])[j] + tap * [48, 42, 25][j]));
     });
   }
+  // both hands drift a little after the mouse: the hand moves whole, the forearm less and less toward the elbow
+  const DRIFT = [[/^(wrist|metacarpal|finger)/, 1], [/^lowerarm02/, 0.75], [/^lowerarm01/, 0.4], [/^upperarm/, 0.1]];
+  function follow(o) {
+    const back = T1.copy(robot.quaternion).invert(), move = new THREE.Vector3(o.lookX * 0.15, -o.lookY * 0.1, 0).applyQuaternion(camera.quaternion).applyQuaternion(back);
+    M.bones.forEach((n, i) => {
+      const side = n.slice(-2); if (side !== ".L" && side !== ".R") return;
+      const part = DRIFT.find((d) => d[0].test(n)); if (part) robot.pose8[i].p.addScaledVector(move, part[1] * (side === ".R" ? 1 - menace : 1));
+    });
+  }
   // the raised hand on the screen (palm and middle finger tip), or null when it is down
   function held() { return armUp < 0.6 ? null : palms()[1]; }
   // where each palm is on the screen now: 0 to 1
@@ -481,7 +490,7 @@ window.ROBOT3D = (() => {
     neck.forEach((n, i) => turnAbout([n], base, q(0.1 * (i + 1)))); turnAbout(top, base, q(0.3)); turnAbout(top, place(head, V2.copy(J.head)).clone(), q(0.7));
     ex += (lookX - ex) * Math.min(1, dt * 14); ey += (lookY - ey) * Math.min(1, dt * 14);                      // the eyes are quicker than the head
     for (const e of ["eyeL", "eyeR"]) turnAbout([parts[e]], place(parts[e], V2.copy(J[e])).clone(), T1.setFromAxisAngle(V1.set(0, 1, 0), clamp(o.toX - ex * 0.6, -0.5, 0.5) * 0.36).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), clamp(o.toY - ey * 0.6, -0.5, 0.5) * 0.2 - 0.17 * menace)).clone());
-    raise(t, T, now, o); settle(robot); scene.environment = o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006;
+    raise(t, T, now, o); follow(o); settle(robot); scene.environment = o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006;
     const off = ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
     neckMove(); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
