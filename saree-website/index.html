@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Nesavu Sarees</title>
-<meta name="claude:search" content="A cinematic saree shop website. A curved monitor stands in a red studio; scrolling flies the camera into its screen, sarees come out in 3D and become the shop. Visitors open silk curtains, slide sarees along a rail, weave their own on a loom, fill a bag and send the order on WhatsApp. An animated 3D scroll e-commerce page for silk sarees.">
+<meta name="claude:search" content="A cinematic saree shop website. A curved monitor stands in a red studio; scrolling flies the camera into its screen, sarees come out in 3D and become the shop. Touching a colour dresses the drawn woman on the screen in that saree. Visitors open silk curtains to see her in each weave, slide sarees along a rail, weave their own on a loom, fill a bag and send the order on WhatsApp. An animated 3D scroll e-commerce page for silk sarees.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Handwoven-style silk and cotton sarees. Browse the rail, weave your own and order on WhatsApp.">
 <meta name="theme-color" content="#2a0409">
@@ -36,6 +36,7 @@
 
     <div class="intro">
       <h1>Come closer to the silk.</h1>
+      <p class="hint">Touch a colour. She wears that saree.</p>
       <div class="swatches" role="group" aria-label="Change the silk on the screen"></div>
       <p class="silkname" aria-live="polite"></p>
     </div>
@@ -47,14 +48,16 @@
           <i class="shadow"></i><i class="foot"></i><i class="neck"></i>
           <i class="bar"></i>
           <i class="case"></i>
-          <div class="screen" inert aria-hidden="true">
+          <div class="screen">
             <div class="pg home">
               <canvas id="silkHome"></canvas>
-              <div class="m-nav"><b data-shop>Nesavu</b><span>Collections</span><span>Sarees</span><span>Loom</span><u>Bag</u></div>
-              <p class="m-say"></p>
+              <div class="m-nav" aria-hidden="true"><b data-shop>Nesavu</b><span>Collections</span><span>Sarees</span><span>Loom</span><u>Bag</u></div>
+              <p class="m-say l">Worn<br>once.</p><p class="m-say r">Kept<br>for life.</p>
+              <div class="girls"><img class="girl a" alt=""><img class="girl b" alt=""></div>
               <p class="m-price"></p>
+              <div class="m-sw" role="group" aria-label="Choose the saree she wears"></div>
             </div>
-            <div class="pg coll"><div class="m-head">Woven for every day,<br>and for the big ones.</div><div class="m-rail"></div></div>
+            <div class="pg coll" aria-hidden="true"><div class="m-head">Six weaves. Open a curtain.</div><div class="m-rail"></div></div>
             <div class="pg fresh"></div>
             <i class="glare"></i>
           </div>
@@ -112,7 +115,7 @@
   </footer>
 </main>
 
-<dialog id="detail" aria-labelledby="dName"><div class="dpic"><img alt=""></div>
+<dialog id="detail" aria-labelledby="dName"><div class="dpic"><img alt=""><button class="worn" aria-pressed="false">See it worn</button></div>
   <div class="dtext"><h2 id="dName"></h2><p class="dprice"></p><p class="dnote"></p>
   <dl><dt>Collection</dt><dd class="dcoll"></dd></dl>
   <button class="solid" id="dAdd">Add to bag</button></div>

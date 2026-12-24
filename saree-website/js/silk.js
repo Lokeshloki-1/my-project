@@ -130,7 +130,9 @@ void main(){
   if(uMode<.5)col*=.8+.2*smoothstep(1.15,.2,uv.y);
   gl_FragColor=vec4(clamp(col,0.,1.)*alpha,alpha);}
 `
-const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+// the weaving part alone, reused by tools/model.js
+export const WEAVE = FRAG.slice(0, FRAG.indexOf('vec4 pick('))
+export const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
 
 export class Silk {
   constructor(canvas, { mode = 0, fold = 13, seed = 0, maxWidth = 1100, keep = false } = {}) {

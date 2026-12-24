@@ -2,6 +2,7 @@
 import { SHOP, COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)]
 export const pic = s => s.photo || `img/drape-${s.id}.webp`
+export const worn = s => s.worn || `img/worn-${s.id}.webp` // her, wearing it
 export const wa = text => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`
 
 export const BODIES = { 'Lac red': '#8a0b22', 'Peacock teal': '#04626d', 'Jamun': '#4b1463', 'Turmeric': '#d98a0b', 'Leaf green': '#1c6b3c', 'Onion pink': '#c8748a' }
@@ -38,9 +39,11 @@ function drawBag() {
 }
 
 let shown
+function look(on) { const b = $('.worn'), img = $('.dpic img'); img.src = on ? worn(shown) : pic(shown); img.alt = on ? `A woman wearing the ${shown.name} saree` : `${shown.name} saree cloth`
+  $('.dpic').classList.toggle('on', on); gsap.killTweensOf(img); gsap.set(img, { scale: 1, transformOrigin: '50% 50%' }); b.setAttribute('aria-pressed', on); b.textContent = on ? 'See the cloth' : 'See it worn' }
 export function openDetail(id, from, still) {
-  const s = shown = byId[id], d = $('#detail'), img = $('.dpic img')
-  img.src = pic(s); img.alt = `${s.name} saree cloth`
+  const s = shown = byId[id], d = $('#detail')
+  look(false)
   $('.dpic').style.setProperty('--c', s.card)
   $('#dName').textContent = s.name; $('.dprice').textContent = rupees(s.price); $('.dnote').textContent = s.note
   $('.dcoll').textContent = COLLECTIONS.find(c => c.id === s.in).name
@@ -62,11 +65,12 @@ export function initShop(still) {
     if (!still) gsap.fromTo('#bag', { xPercent: 100, rotationY: -25, transformPerspective: 1200, transformOrigin: '100% 50%' }, { xPercent: 0, rotationY: 0, duration: .7, ease: 'expo.out', clearProps: 'transform' })
   }
   $('#bag ul').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; bag[b.dataset.k] += +b.dataset.d; if (bag[b.dataset.k] < 1) delete bag[b.dataset.k]; drawBag() }
+  $('.worn').onclick = e => { look(e.target.getAttribute('aria-pressed') !== 'true'); if (!still) gsap.fromTo('.dpic img', { rotationY: 70, transformPerspective: 1200 }, { rotationY: 0, duration: .8, ease: 'expo.out' }) }
   $('#dAdd').onclick = () => { add(shown.id); $('#detail').close() }
   for (const d of $$('dialog')) d.onclick = e => { if (e.target === d || e.target.closest('[data-close]')) d.close() }
   // look closer: the cloth grows under the pointer
   const p = $('.dpic')
-  p.onpointermove = e => { if (e.pointerType !== 'mouse' || still) return; const r = p.getBoundingClientRect()
+  p.onpointermove = e => { if (e.pointerType !== 'mouse' || still || p.classList.contains('on')) return; const r = p.getBoundingClientRect()
     gsap.to('.dpic img', { scale: 1.9, transformOrigin: `${(e.clientX - r.x) / r.width * 100}% ${(e.clientY - r.y) / r.height * 100}%`, duration: .6, overwrite: true }) }
   p.onpointerleave = () => gsap.to('.dpic img', { scale: 1, duration: .6, overwrite: true })
   drawBag()

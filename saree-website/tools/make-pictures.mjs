@@ -28,6 +28,8 @@ const out = await p.evaluate(async only => {
       res[`${kind}-${x.id}`] = o.toDataURL('image/webp', q).split(',')[1]
     })
   }
+  const { Model } = await import('/tools/model.js'), m = new Model()
+  for (const x of SAREES) if (!only || x.id === only) { m.draw(x.weave); res[`worn-${x.id}`] = m.image() }
   return res
 }, only)
 for (const [n, d] of Object.entries(out)) await writeFile(`img/${n}.webp`, Buffer.from(d, 'base64'))
