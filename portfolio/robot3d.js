@@ -45,8 +45,10 @@ window.ROBOT3D = (() => {
   /* ---------- the armour: silver plates on his bones. One arm and one leg are stored; the other side is the mirror ---------- */
   let skin;                                                       // how bright the silver is, plate by plate
   async function picture() {                                      // (the small 3D library here has no loader of its own)
-    const img = new Image(); img.src = window.ROBOT_SKIN; await img.decode(); window.ROBOT_SKIN = null;
-    const Texture = THREE.Texture || new THREE.WebGLRenderTarget(1, 1).texture.constructor; skin = new Texture(img); skin.flipY = true; skin.generateMipmaps = true; skin.minFilter = 1008; skin.anisotropy = 4; skin.needsUpdate = true;
+    // unpacked by hand, so it also opens where a page may not load pictures from inside its own code; without it he is plain silver
+    let img = null; try { const b = Uint8Array.from(atob(window.ROBOT_SKIN.split(",")[1]), (c) => c.charCodeAt(0)); img = await createImageBitmap(new Blob([b], { type: "image/jpeg" }), { imageOrientation: "flipY" }); } catch (e) { /* plain silver */ }
+    if (!img) { img = document.createElement("canvas"); img.width = img.height = 4; const c = img.getContext("2d"); c.fillStyle = "#b8b8b8"; c.fillRect(0, 0, 4, 4); }
+    window.ROBOT_SKIN = null; const Texture = THREE.Texture || new THREE.WebGLRenderTarget(1, 1).texture.constructor; skin = new Texture(img); skin.flipY = false; skin.generateMipmaps = true; skin.minFilter = 1008; skin.anisotropy = 4; skin.needsUpdate = true;
   }
   function silver() {
     const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.25, metalness: 1, side: 2 });
