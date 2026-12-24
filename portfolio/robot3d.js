@@ -50,18 +50,21 @@ window.ROBOT3D = (() => {
     if (!img) { img = document.createElement("canvas"); img.width = img.height = 4; const c = img.getContext("2d"); c.fillStyle = "#b8b8b8"; c.fillRect(0, 0, 4, 4); }
     window.ROBOT_SKIN = null; const Texture = THREE.Texture || new THREE.WebGLRenderTarget(1, 1).texture.constructor; skin = new Texture(img); skin.flipY = false; skin.generateMipmaps = true; skin.minFilter = 1008; skin.anisotropy = 4; skin.needsUpdate = true;
   }
-  function silver() {
+  function silver(helm = 0) {                                     // helm 1: the helmet, 2: the lights behind its eyes
     const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.25, metalness: 1, side: 2 });
+    m.customProgramCacheKey = () => "silver" + helm;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, mat, { skin: { value: skin } });
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 at2; varying vec2 vAt; varying vec3 vRest; varying float vHigh;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvAt = at2; vRest = position; vHigh = (modelMatrix * vec4(transformed, 1.)).y;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform float uPower, uRaise, uDown; varying vec2 vAt; varying vec3 vRest; varying float vHigh;")
-        .replace("#include <color_fragment>", "float look = texture2D(skin, vAt).r; diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));")
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform float uHelm, uEye, uPower, uRaise, uDown; varying vec2 vAt; varying vec3 vRest; varying float vHigh;")
+        .replace("#include <color_fragment>", (helm ? "if (vRest.y > uHelm) discard;\n" : "") + "float look = texture2D(skin, vAt).r; diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = .34 - .1 * look;")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .92;")
         .replace("#include <opaque_fragment>", `float r = length(vec3(abs(vRest.x), vRest.yz) - PALM); outgoingLight += uPalm * (smoothstep(.2, .13, r) * .7 + smoothstep(.035, .02, abs(r - .225)) * 1.6) * uPower;      // the lamp in each palm
        
+        ${helm ? "outgoingLight += vec3(.15, 1.6, 3.2) * smoothstep(.12, .0, uHelm - vRest.y);" : ""}      // the bright edge as it closes
+        ${helm === 2 ? "{ float x = abs(vRest.x), on = smoothstep(.13, .17, x) * smoothstep(.56, .52, x); outgoingLight = mix(outgoingLight * .3, vec3(.5, 2.2, 4.2) * (.1 + uEye * .45), on); }" : ""}
         outgoingLight *= max(max(smoothstep(3., 5.6, vHigh), uRaise * smoothstep(2.3, 2.7, vRest.x)), uDown);                       // below the chest he sinks into the dark
         #include <opaque_fragment>`.replace("PALM", `vec3(${M.joints.palm.map((v) => v.toFixed(4)).join(", ")})`));
     };
@@ -81,10 +84,11 @@ window.ROBOT3D = (() => {
     const put = (k, a, size, unit) => g.setAttribute(k, new THREE.BufferAttribute(a, size, unit));
     put("position", pos, 3); put("normal", nor, 4, true); put("at2", uv, 2); if (skinned) { put("skinIndex", idx, 4); put("skinWeight", wgt, 4, true); } g.setIndex(new THREE.BufferAttribute(ix, 1)); return g;
   }
-  let suitMat, suit;
+  let suitMat, suit, helmet;
   function suitBuild() {
     suitMat = silver(); suit = new THREE.SkinnedMesh(suitPart(["skin", "arm"], ["arm"], true), suitMat); suit.castShadow = suit.receiveShadow = true; suit.frustumCulled = false;
     robot.add(suit); suit.bind(robot.skeleton, new THREE.Matrix4());
+    helmet = ["helm", "eyes"].map((n, i) => { const m = new THREE.SkinnedMesh(suitPart([n], null, true), silver(i + 1)); m.castShadow = m.receiveShadow = true; m.frustumCulled = m.visible = false; robot.add(m); m.bind(robot.skeleton, new THREE.Matrix4()); return m; });
   }
   // the shoulder guards and the elbow joints go halfway with the arm
   function halfway() {
@@ -124,7 +128,7 @@ window.ROBOT3D = (() => {
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 a1; attribute vec4 a2; varying vec4 v1; varying vec4 v2; varying vec3 vRest; varying float vHigh;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nv1 = a1; v2 = a2; vRest = position; vHigh = (modelMatrix * vec4(transformed, 1.)).y;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-        varying vec4 v1; varying vec4 v2; varying vec3 vRest; varying float vHigh;
+        uniform float uHelm; varying vec4 v1; varying vec4 v2; varying vec3 vRest; varying float vHigh;
         uniform vec3 uGlow; uniform float uEye, uTime, uPower, uRaise, uDown;
         float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -175,6 +179,7 @@ window.ROBOT3D = (() => {
         }
 `)
         .replace("#include <color_fragment>", `
+        if (vRest.y < uHelm) discard;                                                  // the helmet has closed up to here
         int kind = int(floor(v2.w * 8. + .5)); float shell = smoothstep(.55, .72, v1.x), worn = n3(vRest * 2.2) * .5 + n3(vRest * 5.1) * .3 + n3(vRest * 11.) * .2;
         diffuseColor.rgb = mix(mix(vec3(.018, .022, .024), vec3(.36, .37, .37), shell), vec3(.006, .008, .009), v1.y);
         float ro = .12 + shell * .13 + worn * .12, me = .9 - shell * .25;
@@ -265,7 +270,7 @@ window.ROBOT3D = (() => {
   function mend() {
     for (const c of TORN) if (c.hand >= 0) { c.hand = -1; c.k = -1; split(c, c.usual); }
     for (const h of HOLD) if (h.k >= 0) { scene.remove(h.up); robot.remove(h.low); h.up.geometry.dispose(); h.low.geometry.dispose(); h.k = -1; h.y = 99; scene.add(h.m); }
-    zoomTo = zoomed = 1; back.position.set(0, 6.6, -9); back.rotation.y = 0; shaft.visible = false; fallT = -1; if (floor) floor.visible = false; if (legs) legs.group.visible = false;
+    zoomTo = zoomed = 1; back.position.set(0, 6.6, -9); shaft.visible = false; fallT = -1; if (floor) floor.visible = false; if (smoke) for (const m of smoke) m.visible = false; if (legs) legs.group.visible = false;
   }
 
   /* ---------- the fall: with both thick wires gone his weight takes him down; he hits, bounces, and slumps ---------- */
@@ -293,8 +298,8 @@ window.ROBOT3D = (() => {
     const u = fallT - HIT, k = fall.key = getUp(Math.max(0, u)), into = u < 0 ? ramp(fallT, HIT * 0.78, HIT) : 1, jar = u > 0 ? Math.exp(-u * 7) * Math.sin(u * 16) : 0;
     fall.u = u; fall.drop = u < 0 ? 0.5 * GRAV * fallT * fallT : BASE - (FLOOR + k[1] - 0.45 * jar);      // the knees and the arm take the blow
     fall.slump = 0; fall.lag = 0; fall.limp = ramp(fallT, 0, 0.55);
-    fall.pitch = 0.07 * ramp(u, 10.6, 12.5) + k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
-    fall.rise = ramp(u, 2.0, 3.5); fall.lift = ramp(u, 1.6, 3.0); fall.last = ramp(u, 10.6, 12.5); fall.aim = ramp(u, 4.5, 5.5) * (1 - ramp(u, 10.6, 11.6)); fall.round = ramp(u, 4.5, 5.9); fall.turn = ramp(u, 5.6, 10.4);
+    fall.pitch = 0.07 * ramp(u, 8.4, 10.3) + k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
+    fall.rise = ramp(u, 2.0, 3.5); fall.lift = ramp(u, 1.6, 3.0); fall.last = ramp(u, 8.4, 10.3); fall.aim = ramp(u, 4.5, 5.5) * (1 - ramp(u, 8.4, 9.4)); fall.round = ramp(u, 4.5, 5.9);
          // last: the closing picture, head down and one hand raised in blue light
     fall.dead = u < 0 ? 0 : ramp(u, 0, 0.15) * (1 - ramp(u, 0.8, 1.2)) * 0.8;
   }
@@ -303,8 +308,8 @@ window.ROBOT3D = (() => {
   const UP = [
     // time, hips: height, forward | lean, -, head | front foot x y z | back foot x y z | its toes down | front hand: on the knee, hanging | back hand hanging | fist on the floor: x, z | knees outward: front, back | roll, twist
     [0.00, 4.33, 0.0, 1.20, 0, -14, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 3.1, 3.4, 0.55, 0.25, 0.38, 0.30],
-    [0.50, 4.32, 0.0, 1.20, 0, -50, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 3.1, 3.4, 0.55, 0.25, 0.38, 0.30],
-    [1.90, 4.32, 0.0, 1.20, 0, -50, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 3.1, 3.4, 0.55, 0.25, 0.38, 0.30],
+    [0.50, 4.32, 0.0, 1.20, 0, -57, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 3.1, 3.4, 0.55, 0.25, 0.38, 0.30],
+    [1.90, 4.32, 0.0, 1.20, 0, -57, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 3.1, 3.4, 0.55, 0.25, 0.38, 0.30],
     [2.50, 5.45, 1.6, 0.76, 0, -30, 3.0, 0.8, 4.9, 1.4, 1.5, -3.0, 1.0, 0.8, 0.1, 0.55, 3.0, 3.9, 0.45, 0.25, 0.10, 0.10],
     [3.00, 7.50, 3.2, 0.32, 0, -14, 2.7, 0.8, 4.9, 1.5, 1.5, 0.9, 0.7, 0.3, 0.7, 1, 3.0, 4.3, 0.30, 0.20, 0.02, 0.03],
     [3.35, 8.20, 4.0, 0.08, 0, -6, 2.4, 0.85, 4.8, 1.55, 0.82, 4.2, 0.05, 0, 1, 1, 3.0, 4.3, 0.24, 0.18, 0, 0],
@@ -387,23 +392,47 @@ window.ROBOT3D = (() => {
     }
   }
   // the floor he lands on: dark and a little glossy, a pool of light, his shadow, and darkness all round
+  // the smoke thrown up as he lands: a wall of it behind him, a little low in front
+  let smoke = null;
+  function smokeBuild() {
+    const make = (w, h, x, y, z, k, seed) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { age: { value: -1 }, amt: { value: 0 }, k: { value: k }, seed: { value: seed }, half_: { value: new THREE.Vector2(w / 2, h / 2) } },
+      vertexShader: "varying vec2 p; void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: `varying vec2 p; uniform float age, amt, k, seed; uniform vec2 half_;
+        float h(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5); } float n(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
+        float cloud(vec2 q) { return n(q) * .5 + n(q * 2.1 + 3.) * .27 + n(q * 4.3 + 8.) * .15 + n(q * 8.9) * .08; }
+        void main() { float grow = 1. - exp(-age * 2.4); vec2 w = vec2(p.x * (1.25 - .3 * grow), p.y - age * 1.1 - 2.5 * grow) * .27 + seed;
+          vec2 curl = vec2(cloud(w + vec2(0., age * .12)), cloud(w + vec2(5.2, -age * .1))); float s = cloud(w + curl * 1.7), lit = s - cloud(w + curl * 1.7 + vec2(.12, .2));
+          float up = p.y + half_.y, top = half_.y * 2. * (.25 + .75 * grow), shape = smoothstep(half_.x, half_.x * .35, abs(p.x) + half_.x * .3 * (1. - grow)) * smoothstep(top, top * .35, up) * smoothstep(0., .6, up);
+          float a = smoothstep(.3, .78, s + .16 * shape) * shape * amt * k; float glow = exp(-dot(p * vec2(.13, .2), p * vec2(.13, .2)));
+          gl_FragColor = vec4(vec3(.2, .23, .3) * (.35 + 1.1 * s + 1.6 * lit) * (.55 + 1.1 * glow), a); }` })); m.position.set(x, y, z); m.visible = false; scene.add(m); return m; };
+    smoke = [make(46, 21, 0, FLOOR + 10.4, -5, 0.95, 0), make(34, 15, 1, FLOOR + 7.4, -2.6, 0.6, 17), make(30, 4.2, 0, FLOOR + 2, 7.2, 0.13, 41)];
+  }
   function floorBuild() {
     const m = new THREE.ShaderMaterial({ transparent: true, uniforms: { near: { value: 0 }, ahead: { value: 0 }, blow: { value: -1 }, at: { value: 0 }, tint: { value: new THREE.Vector3(0.012, 0.05, 0.13) } },
       vertexShader: "varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
       fragmentShader: `varying vec3 w; uniform float near, ahead, blow, at; uniform vec3 tint;
         float h(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5); }
         float n(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
-        void main() { float d = length(w.xz * vec2(1., 1.25)); float pool = exp(-d * d / 34.); vec2 under = w.xz - vec2(0., ahead);
+        vec2 cells(vec2 q) { vec2 i = floor(q), f = fract(q); float a = 9., b = 9., id = 0.;                 // how near the edge between two plates, and which plate
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = g + vec2(h(i + g), h(i + g + 31.7)) - f; float e = length(o); if (e < a) { b = a; a = e; id = h(i + g + 5.3); } else if (e < b) b = e; }
+          return vec2(b - a, id); }
+        void main() { float near2 = smoothstep(0., .12, blow); float d = length(w.xz * vec2(1., 1.25)); float pool = exp(-d * d / 34.); vec2 under = w.xz - vec2(0., ahead);
           float grain = .75 + .3 * n(w.xz * 1.7) + .2 * n(w.xz * 6.);
           float shade = 1. - near * .85 * exp(-pow(length(under * vec2(.42, .7)), 4.) * .5);
           vec3 c = tint * pool * grain * shade * 1.5 + .0015;
-          if (blow > 0.) { float r = length(w.xz - vec2(0., 3.)), front = blow * 17.; c += vec3(.06, .55, .6) * exp(-pow((r - front) * 1.1, 2.)) * exp(-blow * 4.) * (.5 + grain);      // the blow runs out over the floor
-            vec2 q = w.xz - vec2(at, 3.4); float cr = length(q), an = atan(q.y, q.x) / 6.2832 * 9., wob = (n(q * 1.6) - .5) * .9 + (n(q * 5.) - .5) * .25, id = floor(an + wob + 9.);
-            float line = abs(fract(an + wob + 9.) - .5) * cr * .7, reach = (2.2 + 3.4 * h(vec2(mod(id, 9.), 3.))) * smoothstep(0., .12, blow), k = smoothstep(.055, .015, line) * smoothstep(reach, reach * .5, cr);
-            float web = smoothstep(.05, .01, abs(cr + wob * .8 - 1.5)) * smoothstep(0., .1, blow) * step(.45, h(vec2(mod(id, 9.), 7.)));
-            c = mix(c, vec3(.0), max(k, web) * .8) + vec3(.08, .8, .85) * max(k, web) * (.1 + 1.3 * exp(-blow * 1.5)); }
-          gl_FragColor = vec4(c, 1. - smoothstep(9., 17., d)); }` });
-    const o = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), m); o.rotation.x = -Math.PI / 2; o.position.y = FLOOR; o.visible = false; scene.add(o); return o;
+          if (blow > 0.) { float r = length(w.xz - vec2(0., 3.)), front = blow * 17.; c += vec3(.06, .55, .6) * exp(-pow((r - front) * 1.1, 2.)) * exp(-blow * 5.) * .6 * (.5 + grain);      // the blow runs out over the floor
+            // the ground breaks under his fist: stone plates with dark gaps, widest where he struck
+            vec2 q = w.xz - vec2(at, 3.4), s = w.xz + (vec2(n(w.xz * .9), n(w.xz * .9 + 7.)) - .5) * 1.5 + (vec2(n(w.xz * 4.), n(w.xz * 4. + 3.)) - .5) * .22;
+            float cr = length(q * vec2(.85, 1.)), reach = 13. * (1. - exp(-blow * 4.5)), wide = .05 + .2 * exp(-cr * .42);
+            vec2 big = cells(s * .42), small = cells(s * 1.15 + 9.), an = vec2(atan(q.y, q.x) / 6.2832 * 11., 0.); float ray = an.x + (n(q * 1.3) - .5) * 1.3; float star = abs(fract(ray + 11.) - .5) * cr * .55;
+            float gap = max(smoothstep(wide, wide * .35, big.x), smoothstep(wide * .75, wide * .2, small.x) * smoothstep(6.5, 2., cr)); gap = max(gap, smoothstep(.07, .02, star) * smoothstep(4.6, 1.5, cr));
+            float rim = max(smoothstep(wide * 2.6, wide, big.x), smoothstep(.16, .06, star) * smoothstep(4.6, 1.5, cr)); float open = smoothstep(reach, reach - 2.5, cr), dent = exp(-cr * cr * .5);
+            float light = exp(-d * d / 62.) * near2;
+            c += vec3(.15, .16, .2) * light * grain * (.55 + .45 * n(w.xz * 13.)) * (.72 + .5 * big.y) * mix(1., shade, .8) * (1. - .45 * dent * open);
+            c += vec3(.09, .1, .13) * rim * open * light * (1. - gap);
+            c = mix(c, vec3(.0006, .001, .002), gap * open) + vec3(.05, .55, .75) * gap * open * exp(-cr * .5) * (.02 + .55 * exp(-blow * 2.6)); }
+          gl_FragColor = vec4(c, 1. - smoothstep(10., 18., d)); }` });
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(44, 36), m); o.rotation.x = -Math.PI / 2; o.position.y = FLOOR; o.visible = false; scene.add(o); return o;
   }
   function hold(y) {                                              // the lower ends go where the shoulders go
     for (const h of HOLD) { if (h.k >= 0 || Math.abs(h.y - y) < 0.002) continue; h.y = y; const n = h.p.length / 3; bend(h.m, h.p.map((v, i) => (i % 3 === 1 ? v + y * ((i - 1) / 3 / (n - 1)) : v))); }
@@ -488,7 +517,7 @@ window.ROBOT3D = (() => {
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); V3 = va(); ONE = va();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 60);
-    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 } };
+    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uHelm: { value: 0 } };
     robot = new THREE.SkinnedMesh(geometry(M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot); suitBuild();
     // lights: a soft box in front, one behind each shoulder, a big weak one below
     THREE.RectAreaLightUniformsLib.init();
@@ -533,7 +562,7 @@ window.ROBOT3D = (() => {
     const ix = (n) => M.bones.indexOf(n); parts = { neck: [robot.pose8[ix("neck01")], robot.pose8[ix("neck02")], robot.pose8[ix("neck03")]].filter(Boolean), head: robot.pose8[ix("head")], eyeL: robot.pose8[ix("eyeL")], eyeR: robot.pose8[ix("eyeR")], chest: robot.pose8[["spine01", "spine02", "spine03"].map(ix).find((i) => i >= 0)] };
     torso = M.bones.map((n) => share(n));
     envs = { orange: studio([1, 0.86, 0.68], [1, 0.36, 0.05], [0.25, 0.07, 0.01]), teal: studio([0.9, 0.95, 0.95], [0.1, 0.75, 0.72], [0.02, 0.2, 0.2]), silver: studio([1, 1, 1], [0.72, 0.86, 0.92], [0.06, 0.09, 0.12]), blue: studio([0.6, 0.72, 0.95], [0.14, 0.34, 0.9], [0.3, 0.12, 0.05]) };
-    neckBuild(); reactor = reactorBuild(); floor = floorBuild(); legsBuild(); composer();
+    neckBuild(); reactor = reactorBuild(); floor = floorBuild(); smokeBuild(); legsBuild(); composer();
   }
   let J, parts;
 
@@ -593,16 +622,16 @@ window.ROBOT3D = (() => {
     if (fallT >= 0) {                                             // step back and look down, to see him land
       const f = ramp(fallT, 0, 0.9), hit = fallT > HIT ? Math.exp(-(fallT - HIT) * 8) : 0, u = fallT - HIT, r = fall.lift || 0, y = -DEEP * Math.pow(clamp(fall.drop / DEEP), 1.15), s = fall.side;
       const high = u >= 0 ? 0 : 1 - ease(clamp((fall.drop - DEEP * 0.88) / (DROP - DEEP * 0.88))), air = 5.1 * high;      // on him while he drops, on the floor as he hits it
-      const close = ramp(u, 0.3, 1.5) * (1 - r), far = VIEW.tall ? 1.55 : 1;                // in to his face as he looks up, out again as he rises
-      V1.set(px * 0.6 - s * 2.2 * (1 - r), y - 5.4 + 5 * r + 0.5 * close + air - py * 0.3, (21.5 + 15.5 * r - 4 * close + 14 * high) * far);
-      V2.set(-s * 0.7 * close, mix(-4.9, -0.95, r) + 0.3 * close + air + y, 0);
-      const e = fall.last || 0, low = -fall.drop, o = fall.round || 0, th = -2 * Math.PI * (fall.turn || 0), z0 = fall.ahead || 0;
-      if (o) { const d = VIEW.tall ? 24 : 15.5; V3.set(0, low + 6.6, z0 + 0.8); V2.lerp(V3, o); V1.lerp(V3.add(ONE.set(Math.sin(th) * d + px * 0.4, 0.3 - py * 0.2, Math.cos(th) * d)), o); }      // once around him, chest to head
+      const low_ = ramp(u, -0.25, 0.25) * (1 - r), close = ramp(u, 0.3, 1.5) * (1 - r), far = VIEW.tall ? 1.55 : 1;                // in to his face as he looks up, out again as he rises
+      V1.set(px * 0.6 - s * 2.2 * (1 - r), y - 5.4 + 5 * r + 0.5 * close + 2.6 * low_ + air - py * 0.3, (21.5 + 15.5 * r - 1.2 * close + 2.2 * low_ + 14 * high) * far);
+      V2.set(-s * 0.7 * close, mix(-4.9, -0.95, r) + 0.75 * close - 0.5 * low_ + air + y, 0);
+      const e = fall.last || 0, low = -fall.drop, o = fall.round || 0, z0 = fall.ahead || 0;
+      if (o) { const d = VIEW.tall ? 24 : 15.5; V3.set(0, low + 6.6, z0 + 0.8); V2.lerp(V3, o); V1.lerp(V3.add(ONE.set(px * 0.4, 0.3 - py * 0.2, d)), o); }      // close in front of him, chest to head
       if (e) { V1.lerp(V3.set(px * 0.42, low + 8.15 - py * 0.2, (fall.ahead || 0) + (VIEW.tall ? 11.5 : 8.7)), e); V2.lerp(V3.set(px * 0.1, low + 8.05, fall.ahead || 0), e); }
       // your own zoom: toward his chest and head
       zoomed += ((u > 0 ? zoomTo : 1) - zoomed) * Math.min(1, dt * 7); const near = clamp((1 - zoomed) / 0.68); const shown = clamp(zoomed, mix(0.32, 0.6, e), mix(1.5, 4.6, e)), off = -6.6 * e * clamp((shown - 1) / 2.6); V2.y += near * 6.1 * r * (1 - e) * (1 - o) - near * 0.4 * e + off; V1.y += near * 5.2 * r * (1 - e) * (1 - o) - near * 0.4 * e + off; V1.sub(V2).multiplyScalar(shown).add(V2);
       camera.position.lerp(V1, f); camera.position.x += Math.sin(now * 67) * hit * 0.2; camera.position.y += Math.cos(now * 79) * hit * 0.32;
-      camera.lookAt(mix(v[4], V2.x, f), mix(v[5], V2.y, f), V2.z * f); back.position.set(-9 * Math.sin(th), mix(6.6 + y, 6.6 + low, Math.max(o, e)), -9 * Math.cos(th) + z0 * Math.max(o, e)); back.rotation.y = th;      // the glow stays behind him
+      camera.lookAt(mix(v[4], V2.x, f), mix(v[5], V2.y, f), V2.z * f); back.position.set(0, mix(6.6 + y, 6.6 + low, Math.max(o, e)), -9 + z0 * Math.max(o, e));
     }
     camera.updateMatrixWorld();
   }
@@ -799,6 +828,7 @@ window.ROBOT3D = (() => {
     ex += (lookX - ex) * Math.min(1, dt * 14); ey += (lookY - ey) * Math.min(1, dt * 14);                      // the eyes are quicker than the head
     for (const e of ["eyeL", "eyeR"]) turnAbout([parts[e]], place(parts[e], V2.copy(J[e])).clone(), T1.setFromAxisAngle(V1.set(0, 1, 0), clamp(o.toX - ex * 0.4, -0.8, 0.8) * 0.62).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), clamp(o.toY - ey * 0.4, -0.8, 0.8) * 0.34 - 0.17 * menace)).clone());
     raise(t, T, now, o); follow(o); settle(robot); scene.environment = fallT > HIT * 0.6 ? (fall.last > 0.5 ? envs.blue : envs.silver) : o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); if (fall.last) scene.environmentIntensity *= Math.abs(1 - 2 * fall.last) * mix(1, 0.75, fall.last); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006; robot.rotation.z = 0; robot.position.x = robot.position.z = 0; bodyFall(); legsMove(); if (fall.limp > 0) { limpArms(now); settle(robot); }
+    { const u = fallT - HIT, amt = fallT >= 0 ? ramp(u, 0, 0.45) * (1 - 0.8 * ramp(u, 2.6, 4.4)) * (1 - ramp(u, 4.4, 5.6)) : 0; for (const m of smoke) { m.visible = amt > 0.004; m.material.uniforms.age.value = Math.max(0, u); m.material.uniforms.amt.value = amt; } }
     floor.visible = fallT >= 0; mat.uDown.value = fall.limp; floor.material.uniforms.near.value = fallT >= 0 ? Math.max(ramp(fall.drop, 1.5, DROP), 0.9 * ramp(fallT, HIT, HIT + 0.1)) : 0; floor.material.uniforms.ahead.value = 1.2 + (fall.ahead || 0) * 0.4; floor.material.uniforms.at.value = -fall.side * 3; floor.material.uniforms.blow.value = fallT >= 0 ? fallT - HIT : -1;
     if (fallT >= 0) for (const l of [lights.left, lights.right, lights.fill]) { l.color.lerp(V1White, 0.75 * fall.limp * (1 - (fall.last || 0))); l.intensity *= (1 + 0.9 * fall.limp * (1 - (fall.last || 0))) * (1 - 0.5 * (fall.aim || 0)); }      // clean light, so the silver reads as silver
     shaft.visible = fallT >= 0; shaft.material.uniforms.on.value = 0.75 * fall.limp * (1 - (fall.round || 0)) * (1 - 0.8 * ramp(fallT, HIT, HIT + 0.8)); shaft.material.uniforms.fast.value = fall.u < 0 ? clamp(fallT / HIT) : 0;
@@ -807,6 +837,7 @@ window.ROBOT3D = (() => {
     const off = Math.max(ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)), fall.dead * (fall.dead < 1 ? 0.75 + 0.25 * Math.sign(Math.sin(now * 37)) : 1), fall.last || 0); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
     neckMove(); reactorMove(now, off, since); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
+    const shut = fallT >= 0 ? ramp(fallT - HIT, 0.7, 1.7) : 0; mat.uHelm.value = shut ? mix(6.3, 10, shut) : 0; for (const m of helmet) m.visible = shut > 0;      // after the landing the helmet closes, from the neck up
     mat.uTime.value = now; mat.uPalm.value.set(mix(0.05, 1.5, o.warm), mix(0.85, 0.42, o.warm), mix(0.78, 0.03, o.warm)); if (fall.aim) { const g = fall.aim * (0.92 + 0.08 * Math.sin(now * 9)); mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); }     // the palm lamps turn orange with the light
     R.setRenderTarget(post.main); R.render(scene, camera);
     const { bright, blur, back, last } = post, focus = camera.position.distanceTo(V1.set(0, 7.9 - (fallT >= 0 ? fall.drop : 0), 1 + (fallT >= 0 && fall.ahead || 0)));
@@ -833,5 +864,5 @@ window.ROBOT3D = (() => {
     R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap; R.setPixelRatio(1);
     M = await unpack(); await picture(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); return true;
   }
-  return { start, draw, at, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 12.4, zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.32, 4.6); }, floorY: FLOOR, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 10.2, zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.32, 4.6); }, floorY: FLOOR, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
