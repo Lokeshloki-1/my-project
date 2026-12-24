@@ -1,12 +1,12 @@
 /* The chat box burns when the light from both his hands is held on it: the spot grows hot, catches fire, and the fire eats its way through the box from there.
-   Nothing typed or said is lost: some seconds after the light has gone the box builds itself again.
-   ROBOT_BURN(boot, sound) gives step(dt, now, points): where the light falls now, in pixels of the window; called for every picture by preloader.js */
+   Then it is gone, until you snap your fingers (robot-hands.js): the box builds itself again, with everything that was typed or said.
+   ROBOT_BURN(boot, sound) gives step(dt, now, points): where the light falls now, in pixels of the window; called for every picture by preloader.js. back(): the snap */
 window.ROBOT_BURN = (boot, sound) => {
-  const HEAT = 0.5, LAST = 4.6, AWAY = 3, BUILD = 0.9;           // seconds: until it catches, until all has burned, until it comes back, and how long that takes
+  const HEAT = 0.5, LAST = 4.6, BUILD = 0.9;           // seconds: until it catches, until all has burned, and how long it takes to come back
   const rr = (a, b) => a + Math.random() * (b - a), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k;
   const cv = document.createElement("canvas"), g = cv.getContext("2d"); cv.className = "burn"; cv.setAttribute("aria-hidden", "true"); cv.hidden = true; boot.append(cv);
   const PAD = [70, 190, 70, 44];                                 // room round the box for the flames: left, above, right, below
-  let state = "whole", heat = 0, spot = null, r = 0, far = 1, turn = [0, 0, 0], since = 0, bits = [], last = "", box = null, spare = 0;
+  let state = "whole", heat = 0, spot = null, r = 0, far = 1, turn = [0, 0, 0], since = 0, bits = [], last = "", box = null, spare = 0, asked = false;
   const dot = (stops) => { const c = document.createElement("canvas"); c.width = c.height = 64; const d = c.getContext("2d"), f = d.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(([k, s]) => f.addColorStop(k, s)); d.fillStyle = f; d.fillRect(0, 0, 64, 64); return c; };
   let art = null; const paint = () => (art = art || {
     hot: dot([[0, "rgba(255,246,205,.95)"], [0.3, "rgba(255,196,84,.6)"], [0.65, "rgba(255,120,24,.2)"], [1, "rgba(255,80,0,0)"]]), warm: dot([[0, "rgba(255,166,58,.85)"], [0.4, "rgba(255,98,18,.42)"], [1, "rgba(200,30,0,0)"]]), red: dot([[0, "rgba(232,74,16,.6)"], [0.5, "rgba(170,30,6,.24)"], [1, "rgba(120,10,0,0)"]]),
@@ -39,7 +39,7 @@ window.ROBOT_BURN = (boot, sound) => {
       const live = rim.filter(([x, y]) => inside(x, y)); spare += dt * Math.min(230, 40 + live.length * 6);
       for (; live.length && spare > 1; spare--) { const [x, y] = live[Math.floor(Math.random() * live.length)], big = Math.random(); bits.push(big < 0.78 ? { k: 0, x: x + rr(-5, 5), y: y + rr(-3, 5), vx: rr(-10, 10), vy: rr(-120, -45), at: 0, life: rr(0.28, 0.75), s: rr(9, 23) } : big < 0.88 ? { k: 1, x, y: y - 10, vx: rr(-10, 14), vy: rr(-75, -40), at: 0, life: rr(1.2, 2.4), s: rr(16, 30) } : { k: 2, x, y, vx: rr(-45, 45), vy: rr(-190, -60), at: 0, life: rr(0.7, 1.8), s: rr(0.8, 2) }); }
       if (since > 0.5 && !live.length && r > far * 0.5) { state = "gone"; since = 0; box.style.visibility = "hidden"; sound.end(); }
-    } else if (state === "gone") { since = at ? 0 : since + dt; if (since > AWAY) { state = "builds"; since = 0; box.style.visibility = ""; sound.back(); } }
+    } else if (state === "gone") { since += dt; if (asked) { asked = false; state = "builds"; since = 0; box.style.visibility = ""; sound.back(); } }
     else if (state === "builds") { since += dt; const k = clamp(since / BUILD); clip(`inset(-20px ${((1 - k) * 100).toFixed(1)}% -20px -20px)`); if (k >= 1) { state = "whole"; heat = 0; spot = null; r = 0; clip(""); box.style.pointerEvents = ""; } }
     draw(dt, now, b, list, rim, at);
   }
@@ -65,5 +65,5 @@ window.ROBOT_BURN = (boot, sound) => {
     if (state === "builds") { const x = b.left + b.width * clamp(since / BUILD); g.save(); only(); g.globalCompositeOperation = "lighter"; const c = g.createLinearGradient(x - 60, 0, x + 6, 0); c.addColorStop(0, "rgba(90,230,235,0)"); c.addColorStop(0.9, "rgba(140,245,250,.6)"); c.addColorStop(1, "rgba(255,255,255,.95)"); g.globalAlpha = 1; g.fillStyle = c; g.fillRect(x - 60, b.top, 66, b.height); g.restore(); }
     g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
   }
-  return { step, state: () => state };
+  return { step, state: () => state, back() { if (state !== "gone") return false; return (asked = true); } };
 };

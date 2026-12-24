@@ -277,7 +277,7 @@
       crack() { if (plays()) hiss(ac.currentTime, "bandpass", rr(2200, 6000), rr(0.05, 0.16), rr(0.008, 0.025)); },
       catch() { if (!plays()) return; const n = ac.currentTime; hiss(n, "lowpass", 700, 0.5, 0.7); hiss(n, "bandpass", 1500, 0.2, 0.35); tone(n, 110, 50, 0.3, 0.4); },
       burn(dt) { if (!plays()) return; const n = ac.currentTime; if ((roarAt -= dt) < 0) { roarAt = 0.16; hiss(n, "lowpass", rr(380, 620), 0.17, 0.5); } if (Math.random() < dt * 26) hiss(n, "bandpass", rr(1500, 6500), rr(0.06, 0.26), rr(0.006, 0.03)); },
-      end() { if (plays()) hiss(ac.currentTime, "bandpass", 3400, 0.12, 0.9); }, back() { if (plays()) { const n = ac.currentTime; tone(n, 330, 990, 0.06, 0.8); tone(n + 0.75, 1760, 1740, 0.08, 0.3); } },
+      end() { if (plays()) hiss(ac.currentTime, "bandpass", 3400, 0.12, 0.9); }, back() { if (plays()) { const n = ac.currentTime; hiss(n, "bandpass", 2600, 0.8, 0.035); tone(n, 1500, 500, 0.3, 0.05); tone(n + 0.05, 330, 990, 0.06, 0.8); tone(n + 0.75, 1760, 1740, 0.08, 0.3); } },
     });
     const q = R3.streaming && R3.streaming(), points = [];
     if (q && q.k > 0.5 && q.s > 0.6) for (const v of [1, 0.9, 0.8, 0.7, 0.6]) for (const f of q.at) { const p = f(1 - Math.sqrt(1 - v)); points.push({ x: p.x * innerWidth, y: p.y * innerHeight }); }      // the end of each beam first, then the part before it
@@ -452,6 +452,8 @@
     swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
     lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, stream(on, to) { const f = R3.stream(on, to); if (!on) { streamed = false; hum(false); } return f; }, mask, paint, hover: (keep) => (keep ? R3.sky().t >= 0 && R3.hover() : R3.sky().t < 0 && R3.hover()), zoom: (d) => R3.zoom(d),
+    grab(on, up) { const was = R3.placed().held, f = R3.grab(on, up); if (on && f && up && !was) { tink(); servo(); } return f; }, carry: (x, y, k) => R3.carry(x, y, k), placed: () => R3.placed(),
+    burned: () => !!burner && burner.state() === "gone", unburn: () => !!burner && burner.back(),
   };
   let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
