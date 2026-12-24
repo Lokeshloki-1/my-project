@@ -173,7 +173,7 @@ window.ROBOT3D = (() => {
   function tear(t, dt) {
     cutting = t < 7.3 ? 0 : Math.max(cutting + dt, (t - 8.9) * 6); cutCount = 0;
     for (const c of TORN) {
-      const k = t < 7.3 ? -1 : cutting - c.order * 0.7; c.k = k; if (k > 0) cutCount++; if (k <= 0 && c.done === 0) continue; if (k > 3 && c.done === 3) continue; c.done = k <= 0 ? 0 : k > 3 ? 3 : 1;
+      const k = t < 7.3 ? -1 : cutting - 0.3 - c.order * 0.6; c.k = k; if (k > 0) cutCount++; if (k <= 0 && c.done === 0) continue; if (k > 3 && c.done === 3) continue; c.done = k <= 0 ? 0 : k > 3 ? 3 : 1;
       const p = c.pts, cut = c.cut, swing = k > 0 ? 0.5 * c.side * (Math.exp(-k * 1.1) * Math.sin(k * 6) + 0.25 * (1 - Math.exp(-k * 3))) : 0, fall = k > 0 ? -2.7 * c.side * (1 - Math.exp(-2.6 * k * k)) : 0;
       const part = (from, to, ox, oy, ang) => { const o = []; for (let i = from; i <= to; i++) { const dx = p[i * 3] - ox, dy = p[i * 3 + 1] - oy, a = ang * clamp(Math.hypot(dx, dy) / 3), cs = Math.cos(a), sn = Math.sin(a); o.push(ox + dx * cs - dy * sn, oy + dx * sn + dy * cs, p[i * 3 + 2]); } return o; }, n = p.length / 3;
       const gone = ramp(k, 0.35, 1.4), shift = (o, y) => (y ? o.map((v, i) => (i % 3 === 1 ? v + y : v)) : o);
@@ -242,12 +242,13 @@ window.ROBOT3D = (() => {
     // cables
     cables = { mat: new THREE.MeshStandardMaterial({ color: 0x030405, roughness: 0.55, metalness: 0.25 }) };
     TORN.length = 0;
-    for (const x of [-1, 1]) {
-      const p = [], N = 24, A = [4.6 * x, 13.6, -3.2], B = [2.3 * x, 3.2, -2.4];
-      for (let i = 0; i <= N; i++) { const k = i / N, bow = Math.sin(k * Math.PI); p.push(mix(A[0], B[0], k) + 0.45 * x * bow, mix(A[1], B[1], k), mix(A[2], B[2], k) - 0.3 * bow); }
-      const c = { pts: p, cut: 0, side: x < 0 ? 1 : -1, order: x < 0 ? 0 : 1, done: 0 }; while (p[c.cut * 3 + 1] > 9.1) c.cut++;
-      c.up = tube(p.slice(0, c.cut * 3 + 3), 0.14); c.low = tube(p.slice(c.cut * 3), 0.14); c.end = p.slice(c.cut * 3, c.cut * 3 + 3); TORN.push(c); scene.add(c.up, c.low);
-    }
+    // four thin wires, to be cut in turn: left, right, left, right. Top end, lower end, height of the cut
+    [[-5.2, -2.9, 9.2], [5.2, 2.9, 9.0], [-3.2, -1.6, 9.5], [3.2, 1.6, 9.3]].forEach(([top, foot, high], order) => {
+      const p = [], N = 24, x = Math.sign(top);
+      for (let i = 0; i <= N; i++) { const k = i / N, bow = Math.sin(k * Math.PI); p.push(mix(top, foot, k) + 0.4 * x * bow, mix(13.6, 3.2, k), mix(-3.2, -2.4, k) - 0.3 * bow); }
+      const c = { pts: p, cut: 0, side: x < 0 ? 1 : -1, order, done: 0 }; while (p[c.cut * 3 + 1] > high) c.cut++;
+      c.up = tube(p.slice(0, c.cut * 3 + 3), 0.065); c.low = tube(p.slice(c.cut * 3), 0.065); c.end = p.slice(c.cut * 3, c.cut * 3 + 3); TORN.push(c); scene.add(c.up, c.low);
+    });
     // two thick wires that are never cut: they run into the shoulders and hold him up
     HOLD.length = 0;
     for (const x of [-1, 1]) {

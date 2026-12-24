@@ -86,7 +86,13 @@
     for (let i = 0; i < (last ? 6 : 2); i++) { const f0 = rr(2800, 5600); tone(n + 0.02 + rr(0, long), f0, f0 * 0.93, 0.05 * power, rr(0.1, 0.3)); }
   }
   function tink() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; hiss(n, "bandpass", 3800, 0.22, 0.018); tone(n, 2350, 2300, 0.2, 0.16); tone(n, 5200, 5100, 0.07, 0.09); tone(n, 320, 180, 0.12, 0.05); }
-  function snapWire() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; hiss(n, "bandpass", rr(1600, 2800), 0.55, 0.08); tone(n, rr(500, 800), 90, 0.22, 0.12); hiss(n + 0.03, "highpass", 5000, 0.2, 0.05); }
+  // a tight wire parting: a sharp click, the snap, the loose ends ringing, and the current spitting
+  function snapWire() {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime, f0 = rr(380, 520);
+    hiss(n, "highpass", 4500, 0.8, 0.018); hiss(n, "bandpass", rr(1500, 2400), 0.6, 0.06); tone(n, 180, 60, 0.35, 0.08);
+    tone(n + 0.008, f0, f0 * 0.28, 0.22, 0.4); tone(n + 0.008, f0 * 2.76, f0 * 0.9, 0.08, 0.22);
+    for (let i = 0; i < 10; i++) hiss(n + 0.03 + Math.pow(Math.random(), 1.5) * 0.4, "highpass", rr(5000, 9000), rr(0.06, 0.22), rr(0.006, 0.02));
+  }
   let snapped = 0;
 
   function word(text, t, on, off, at, size, left) {               // a big word lands, and goes
