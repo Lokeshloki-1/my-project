@@ -39,7 +39,7 @@ window.ROBOT_TALK = (() => {
       let left = parts.length, began = false, done = false; const end = () => { if (done) return; done = true; clearTimeout(guard); if (my === turn) sound.on = false; res(began); }, guard = setTimeout(end, text.length * 95 + 4000);
       setTimeout(() => { if (!began) { if (my === turn) speechSynthesis.cancel(); end(); } }, 2500);
       for (const part of parts) {
-        const u = new SpeechSynthesisUtterance(part); u.lang = tamil ? "ta-IN" : voice ? voice.lang : "en-US"; if (voice) u.voice = voice; u.pitch = lively ? 0.95 : L.pitch; u.rate = lively ? 1.15 : L.rate;
+        const u = new SpeechSynthesisUtterance(part); u.lang = tamil ? "ta-IN" : voice ? voice.lang : "en-US"; if (voice) u.voice = voice; u.pitch = lively ? 0.9 : L.pitch; u.rate = lively ? 1.1 : L.rate;
         u.onstart = () => { began = true; if (my === turn) sound.on = true; }; u.onboundary = () => { sound.pulse = performance.now(); };
         u.onend = () => { if (my === turn) sound.on = false; if (--left === 0) end(); }; u.onerror = end; speechSynthesis.speak(u);
       }
@@ -68,9 +68,7 @@ window.ROBOT_TALK = (() => {
     return my !== turn;
   }
   // how open his mouth is now, 0 to 1
-  let openTo = 0, openFrom = 0;
   function level() {
-    const at = performance.now(); if (at < openTo) return 0.55 + 0.4 * Math.sin(Math.min(1, (at - openFrom) / 160) * 1.57) * (0.8 + 0.2 * Math.sin(at / 45));      // a cry
     if (!sound.on) return 0; if (sound.level >= 0) return sound.level;
     const t = performance.now() / 1000, word = Math.exp(-(performance.now() - sound.pulse) / 140); return Math.max(word * 0.9, (0.15 + 0.7 * Math.abs(Math.sin(t * 11))) * (0.55 + 0.45 * Math.sin(t * 3.1)));
   }
@@ -119,11 +117,11 @@ window.ROBOT_TALK = (() => {
   input.addEventListener("input", (e) => { if (e.isTrusted && talkingOn) talk(false); });
   form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
 
-  const busy = () => talkingOn || hearing || sound.on || /^(Thinking|Speaking|Listening)/.test(stateEl.textContent) || !!input.value;
+  const taken = () => talkingOn || hearing || !!input.value || /^(Thinking|Listening)/.test(stateEl.textContent) || (sound.on && /^Speaking/.test(stateEl.textContent));
   return {
-    level, busy, taken: () => talkingOn || hearing || (sound.on && /^Speaking/.test(stateEl.textContent)), open(sec) { openFrom = performance.now(); openTo = openFrom + sec * 1000; },
+    level,
     // a few words of his own while he flies; never over an answer or while you speak
-    react(text) { if (up && !busy()) speak(text, true).catch(() => {}); },
+    react(text) { if (up && !taken()) speak(text, true).catch(() => {}); },
     // he has got up: he says hello and the bar comes
     stand() { if (up) return; up = true; boot.classList.add("talks"); say(`Hi! What would you like to talk about?`); },
     rest() { up = false; run++; hush(); talk(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },

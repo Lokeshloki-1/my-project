@@ -134,8 +134,8 @@
   // thin smoke left behind by the flames as he turns over
   function drawTrail(dt) {
     if (R3.fallen() < 0) { trail = []; return; } trailAt += dt; if (trailAt > 0.03) { trailAt = 0; const s = R3.sky(); if (s.power > 0.03) { if (s.h < 3.4) for (const p of R3.feet()) for (const d of [-1, 1]) trail.push({ x: p.at[0], y: R3.floorY + 0.35, z: p.at[2] + 0.6, at: now, r: rr(9, 17) * s.power, d: d * rr(2, 5.5), up: rr(0.2, 1.1) }); }      // he hovers: the dust runs out over the floor
-      else for (const e of R3.jets()) if (R3.turning() > 0.2) trail.push({ x: e.x, y: e.y, z: e.z, at: now, r: rr(9, 14), d: 0, up: 0, hot: 1 }, { x: e.x, y: e.y, z: e.z, at: now, r: rr(14, 26), d: rr(-0.7, 0.7) }); else trail.push({ x: e.x, y: e.y, z: e.z, at: now, r: rr(14, 26), d: rr(-0.7, 0.7) }); } trail = trail.filter((p) => now - p.at < 1.3);
-    for (const q of trail) { const k = (now - q.at) / (q.hot ? 0.38 : 1.3); if (k > 1) continue; const p = R3.at(q.x + q.d * k, q.y + (q.up === undefined ? -1.2 : q.up) * k, q.z), x = (p[0] - 0.5) * W / U, y = (p[1] - 0.5) * H / U, r = q.r * (0.7 + 2 * k), c = g.createRadialGradient(x, y, 0, x, y, r); if (q.hot) { c.addColorStop(0, `rgba(205,232,255,${0.34 * (1 - k)})`); c.addColorStop(0.4, `rgba(110,175,255,${0.24 * (1 - k)})`); c.addColorStop(1, "rgba(70,130,255,0)"); } else { c.addColorStop(0, `rgba(165,185,205,${0.11 * (1 - k)})`); c.addColorStop(1, "rgba(165,185,205,0)"); } g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); }
+      else for (const e of R3.jets()) if (R3.turning() > 0.2) trail.push({ x: e.x, y: e.y, z: e.z, at: now, r: rr(6, 9), d: 0, up: 0, hot: 1 }, { x: e.x, y: e.y, z: e.z, at: now, r: rr(14, 26), d: rr(-0.7, 0.7) }); else trail.push({ x: e.x, y: e.y, z: e.z, at: now, r: rr(14, 26), d: rr(-0.7, 0.7) }); } trail = trail.filter((p) => now - p.at < 1.3);
+    for (const q of trail) { const k = (now - q.at) / (q.hot ? 0.38 : 1.3); if (k > 1) continue; const p = R3.at(q.x + q.d * k, q.y + (q.up === undefined ? -1.2 : q.up) * k, q.z), x = (p[0] - 0.5) * W / U, y = (p[1] - 0.5) * H / U, r = q.r * (0.7 + 2 * k), c = g.createRadialGradient(x, y, 0, x, y, r); if (q.hot) { c.addColorStop(0, `rgba(255,225,130,${0.26 * (1 - k)})`); c.addColorStop(0.4, `rgba(255,165,45,${0.16 * (1 - k)})`); c.addColorStop(1, "rgba(255,120,20,0)"); } else { c.addColorStop(0, `rgba(165,185,205,${0.11 * (1 - k)})`); c.addColorStop(1, "rgba(165,185,205,0)"); } g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); }
   }
   // the motors as he gets up
   function servo() {
@@ -145,7 +145,7 @@
   }
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
-  function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 1.9); hiss(n + 0.7, "lowpass", 1100, 0.6, 0.7); hiss(n + 0.75, "bandpass", 2400, 0.16, 0.55); hiss(n, "bandpass", 1900, 0.2, 1.7); tone(n, 70, 120, 0.3, 1.8); } }
+  function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 1.9); hiss(n + 0.68, "lowpass", 1000, 0.6, 0.4); hiss(n + 0.68, "bandpass", 2100, 0.14, 0.25); hiss(n, "bandpass", 1900, 0.2, 1.7); tone(n, 70, 120, 0.3, 1.8); } }
   function lift() { R3.mend(); if (talker) talker.rest(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
@@ -368,42 +368,17 @@
   }
   const onFeet = () => { const a = R3.feet(), h = R3.heart(); return !!h && a.some((p) => Math.hypot(cx - p.x * innerWidth, cy - p.y * innerHeight) < Math.max(30, h.r * innerHeight * 2.2)); };
   // the jets as long as he is up, and his feet on the floor again
-  /* ---------- his cries: a made-up robot voice, not a recording: a buzzing tone through three filters that shape the vowels ---------- */
-  const VOWEL = { a: [760, 1220, 2550], o: [470, 860, 2400], u: [330, 760, 2250], e: [520, 1750, 2550] };
-  // each: length, pitch along the way, vowels along the way, loudness
-  const CRY = {
-    woo: [[0.42, [190, 330], "uu", 0.8], [0.62, [250, 390, 300], "uou", 1]],            // woo-hoo!
-    whoa: [[0.55, [210, 330, 200], "uoa", 1]],
-    gasp: [[0.2, [300, 420], "ea", 0.9], [0.34, [360, 260], "oo", 0.9]],                  // ah-oh!
-    no: [[0.2, [330, 290], "oo", 1], [0.2, [340, 290], "oo", 1], [0.42, [380, 250], "oo", 1]],
-    fall: [[1.15, [330, 440, 400, 230], "aaao", 1.1]],                                    // aaaah!
-    phew: [[0.55, [190, 120], "uo", 1, 1]] };
-  function cry(name) {
-    if (!ac || ac.state !== "running" || (talker && talker.taken())) return; let at = ac.currentTime + 0.02; const out = ac.createGain(), echo = ac.createDelay(0.05), ring = ac.createGain(); out.gain.value = 1; echo.delayTime.value = 0.007; ring.gain.value = 0.35; out.connect(ac.destination); out.connect(echo); echo.connect(ring); ring.connect(ac.destination);
-    for (const [long, pitch, vowels, loud, air] of CRY[name]) {
-      const v = ac.createGain(), buzz = ac.createOscillator(), low = ac.createOscillator(), shake = ac.createOscillator(), deep = ac.createGain(), breath = ac.createBufferSource(), bg = ac.createGain(), og = ac.createGain(), end = at + long;
-      buzz.type = "sawtooth"; low.type = "square"; low.detune.value = -7; shake.frequency.value = name === "fall" ? 9 : 6; deep.gain.value = name === "fall" ? 14 : 5; shake.connect(deep); deep.connect(buzz.frequency); deep.connect(low.frequency);
-      for (const o of [buzz, low]) { o.frequency.setValueAtTime(pitch[0], at); pitch.slice(1).forEach((p, i) => o.frequency.linearRampToValueAtTime(p, at + long * (i + 1) / (pitch.length - 1))); o.connect(og); }
-      og.gain.value = air ? 0.12 : 0.5; breath.buffer = noise; breath.loop = true; bg.gain.value = air ? 1.2 : 0.12; breath.connect(bg);
-      [1, 0.55, 0.28].forEach((g0, k) => { const b = ac.createBiquadFilter(), bv = ac.createGain(); b.type = "bandpass"; b.Q.value = [6, 9, 11][k]; [...vowels].forEach((w, i) => { const F = VOWEL[w][k]; if (i) b.frequency.linearRampToValueAtTime(F, at + long * i / (vowels.length - 1)); else b.frequency.setValueAtTime(F, at); }); bv.gain.value = g0 * 1.6; og.connect(b); bg.connect(b); b.connect(bv); bv.connect(v); });
-      v.gain.setValueAtTime(0.0001, at); v.gain.linearRampToValueAtTime(loud, at + Math.min(0.06, long * 0.25)); v.gain.setValueAtTime(loud, at + long * 0.62); v.gain.linearRampToValueAtTime(0.0001, end); v.connect(out);
-      for (const o of [buzz, low, shake, breath]) { o.start(at); o.stop(end + 0.03); } at = end + 0.05;
-    }
-    if (talker) talker.open(at - ac.currentTime); (window.CRIED = window.CRIED || []).push([name, +now.toFixed(2)]);
-  }
-  // what he feels on his first flight: joy, a fright at each failure, a scream as he slips, relief
-  let mood = { t: -1, said: 0, frights: 0, cuts: 0, stand: -1 };
+  // what he feels on his first flight, said in his own speaking voice: joy, a fright, alarm as he slips, relief
+  let mood = { t: -1, said: 0, frights: 0, cuts: 0 };
   function moodStep() {
-    const s = R3.sky(), m = mood;
+    const s = R3.sky(), m = mood, say = (t) => { if (talker) talker.react(t); };
     if (s.t >= 0 && m.t < 0) { m.said = 0; m.frights = 0; m.cuts = s.cuts; }
     if (s.t >= 0) {
-      if (!m.said && s.t > 0.25) { m.said = 1; if (talker) talker.react("Okay... here we go!"); }
-      if (m.said === 1 && s.t > 3.1 && s.down < 0) { m.said = 2; cry("woo"); }
-      if (s.cuts !== m.cuts) { m.cuts = s.cuts; cry(s.h < 1.6 ? "fall" : ["whoa", "gasp", "no"][m.frights++ % 3]); }
-      if (s.stand > 1.75 && m.stand <= 1.75) cry("phew");
+      if (!m.said && s.t > 2.6 && s.down < 0) { m.said = 1; say("Wow! I'm flying!"); }
+      if (s.cuts !== m.cuts) { m.cuts = s.cuts; if (s.h < 1.6) say("Oh no!"); else if (m.frights++ === 0) say("Whoa! What's happening?"); }
     }
-    if (s.t < 0 && m.t >= 0 && talker) talker.react("Phew! That was close.");
-    m.t = s.t; m.stand = s.stand;
+    if (s.t < 0 && m.t >= 0) say("Phew. That was close.");
+    m.t = s.t;
   }
   let burn = null, touched = 0, scuffs = 0, cuts = 0, pops = 0;
   function burnStep() {
