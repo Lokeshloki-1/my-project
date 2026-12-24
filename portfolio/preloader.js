@@ -200,7 +200,7 @@
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
-    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i }, handX: 0.5, handY: 0.22, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, voice: talker ? talker.level() : 0, show: plain ? 1 : ease(clamp(shown / 0.9)) });
+    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i }, mouse: near && !plain ? { x: cx / innerWidth, y: cy / innerHeight } : null, handX: 0.5, handY: 0.22, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, voice: talker ? talker.level() : 0, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
@@ -271,9 +271,10 @@
     if (over || !ready || e.target === skipBtn || onBar(e) || dragged > 14) return; cx = e.clientX; cy = e.clientY;
     if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); const to = R3.change(); turn(to); if (talker && to !== null) talker.change(to === 1); } return; }      // standing: the light in his chest changes him
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
-    if (hands.some((h) => off(h) < reach)) { lit = !lit; hear(); tink(); }
+    if (hands.some((h) => off(h) < reach)) { lit = !lit; gripAt = now; hear(); tink(); }
   });
 
+  let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
   const wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
   function frame(ms) {
@@ -282,11 +283,12 @@
     if (ready) shown += dt;
     // the mouse in the middle of a palm: that hand folds its fingers and the background turns orange
     let touched = null;
-    if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (off(h) < reach && !(h.side === "R" && blow) && !(h.side === "L" && R3.held())) touched = h.side; }     // not while it punches with it
+    if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (h.side === "R" && off(h) < reach && !blow) touched = "R"; if (now - gripAt < 0.8 && !R3.held()) touched = touched || "L"; }     // the hand that follows the mouse closes on a click
     for (const s of ["L", "R"]) curl[s] = clamp(curl[s] + (touched === s ? dt * 1.2 : -dt * 1.2));
     // the raised hand leans a little with the mouse; on the middle of its palm the first finger taps
     sx += ((near ? (cx / innerWidth - 0.5) * 0.35 : Math.sin(now * 0.7) * 0.05) - sx) * Math.min(1, dt * 5); sy += ((near ? (cy / innerHeight - 0.5) * 0.25 : Math.sin(now * 0.9) * 0.04) - sy) * Math.min(1, dt * 5);
-    const palm = ready ? R3.held() : null, was_on = on; on = !!(palm && near && off(palm) < Math.min(innerWidth, innerHeight) * 0.13);
+    const palm = ready ? R3.held() : null, was_on = on; if (Math.hypot(cx - restX, cy - restY) > 6) { restX = cx; restY = cy; restAt = now; }
+    on = !!(palm && near && now - restAt > 0.35 && now - restAt < 3.2 && off(palm) < Math.min(innerWidth, innerHeight) * 0.13);
     if (on && !was_on) tapAt = now;
     tapping += ((on ? Math.pow(Math.abs(Math.sin((now - tapAt) * 2.2)), 0.6) : 0) - tapping) * Math.min(1, dt * 7);
     if (t > 4.3 && t < T.wake) lit = false;                              // no hand to click there

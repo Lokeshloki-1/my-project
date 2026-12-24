@@ -879,11 +879,23 @@ window.ROBOT3D = (() => {
       curlFinger(finger, [0, 1, 2].map((j) => shut * (i ? [70, 80, 50] : [25, 35, 40])[j] + stir * (i ? [5, 7, 5] : [2, 4, 4])[j] + tap * [18, 15, 9][j]));
     });
   }
-  // both hands drift a little after the mouse: the hand moves whole, the forearm less and less toward the elbow
+  // the hands go after the mouse: the hand moves whole, the forearm less and less toward the elbow
   function follow(o) {
     const back = T1.copy(robot.quaternion).invert(), move = new THREE.Vector3(o.lookX * 0.45, -o.lookY * 0.3, 0).applyQuaternion(camera.quaternion).applyQuaternion(back);
-    for (const side of ["R", "L"]) reach(side, move.clone().multiplyScalar(side === "R" ? 1 - menace : 1 - 0.7 * armUp));
+    // the hand on the right of the screen goes to the mouse itself, until he falls
+    const go = fallT < 0 && o.mouse ? 1 : 0; chase += (go - chase) * (1 - Math.exp(-o.dt * (go ? 4 : 6))); if (chase < 0.002) chase = 0;
+    for (const side of ["R", "L"]) reach(side, move.clone().multiplyScalar(side === "R" ? 1 - menace : (1 - 0.7 * armUp) * (1 - chase)));
+    if (!chase) { trail.set(0, 0, 0); return; }
+    if (go) {
+      robot.updateMatrixWorld(true); const c = place(robot.pose8[M.bones.indexOf("wrist.L")], v3(M.fold.L.palm)).applyMatrix4(robot.matrixWorld).applyMatrix4(camera.matrixWorldInverse), deep = -c.z;
+      const s = c.clone().applyMatrix4(camera.projectionMatrix), x0 = s.x / 2 + 0.5, y0 = 0.5 - s.y / 2, y = clamp(o.mouse.y, 0.16, 0.86);
+      // left of this line it only leans over a little, so his face stays free; lower down there is more room
+      const line = 0.68, x = o.mouse.x > line ? Math.min(o.mouse.x, 0.95) : line - (line - o.mouse.x) * mix(0.08, mix(0.4, 0.08, armUp), ramp(y, 0.5, 0.8));
+      const k = 2 * deep; trail.lerp(V2.set((x - x0) * k / camera.projectionMatrix.elements[0], -(y - y0) * k / camera.projectionMatrix.elements[5], 0), 1 - Math.exp(-o.dt * 9));
+    }
+    const to = trail.clone().multiplyScalar(chase).applyQuaternion(camera.quaternion).applyQuaternion(back); reach("L", to.multiplyScalar(1 / robot.scale.x));
   }
+  let chase = 0; const trail = new THREE.Vector3();                 // how much that hand is with the mouse, and how far it has gone
   const mirror = (side, a) => v3([side === "L" ? a[0] : -a[0], a[1], a[2]]);
   // move the hand as it is, fingers and all, and let the arm go after it
   function reach(side, move) {
