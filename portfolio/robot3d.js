@@ -2,7 +2,8 @@
    THE ROBOT, live in 3D (three.js).
    robot-model.js holds its shape, 71 bones and the punches; here it gets its
    materials, lights, fog, cables and camera. preloader.js says which moment
-   to show; the head, the eyes and the free hand follow the mouse by themselves.
+   to show; the head and the eyes follow the mouse. The whole body works with
+   every punch. warm (0 to 1) turns every light and glow from teal to orange.
      ROBOT3D.start(canvas)  a promise: true when the robot is ready
      ROBOT3D.draw({ t, dt, now, look, hand, ... })  one picture
 ========================================================= */
@@ -10,7 +11,7 @@ window.ROBOT3D = (() => {
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k, ease = (k) => k * k * (3 - 2 * k);
   const ramp = (t, a, b) => ease(clamp((t - a) / (b - a)));
   const RAD = Math.PI / 180, FPS = 24;
-  let R, scene, camera, cv, M, robot, free, mat, fog, lights, cables, post, quality = 1, slow = 0, seen = 0;
+  let R, scene, camera, cv, M, robot, mat, fog, lights, cables, post, quality = 1, slow = 0, seen = 0;
 
   /* ---------- the packed model ---------- */
   async function unpack() {
@@ -58,7 +59,7 @@ window.ROBOT3D = (() => {
         .replace("#include <project_vertex>", "#include <project_vertex>\nv1 = a1; v2 = a2; vRest = position; vHigh = (modelMatrix * vec4(transformed, 1.)).y;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
         varying vec4 v1; varying vec4 v2; varying vec3 vRest; varying float vHigh;
-        uniform vec3 uGlow; uniform vec4 uMouse; uniform float uEye, uTime, uScreen, uHand, uPower;
+        uniform vec3 uGlow, uIris; uniform float uEye, uTime, uPower;
         float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
         // fine machining, drawn on the shape itself, so it stays sharp however near the camera comes
@@ -84,7 +85,7 @@ window.ROBOT3D = (() => {
           }
           groove = cut(d, .007); screw = s;
         }
-        vec3 hue(float h) { return clamp(abs(fract(h + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.); }`)
+`)
         .replace("#include <color_fragment>", `
         int kind = int(floor(v2.w * 8. + .5)); float shell = smoothstep(.55, .72, v1.x), worn = n3(vRest * 2.2) * .5 + n3(vRest * 5.1) * .3 + n3(vRest * 11.) * .2;
         diffuseColor.rgb = mix(mix(vec3(.018, .022, .024), vec3(.36, .37, .37), shell), vec3(.006, .008, .009), v1.y);
@@ -99,7 +100,7 @@ window.ROBOT3D = (() => {
           lit += uGlow * 2.6 * cut(length(vec2(vRest.x, vRest.y - 5.72)), .075) * step(0., vRest.z) * shell * uPower;       // the core
         }
         if (kind == 1) { diffuseColor.rgb = vec3(0.); lit = uGlow * 4. * uPower; me = 0.; }
-        if (kind == 2) { diffuseColor.rgb = vec3(0.); lit = vec3(.35, 1., .95) * uEye; me = 0.; }
+        if (kind == 2) { diffuseColor.rgb = vec3(0.); lit = uIris * uEye; me = 0.; }
         if (kind == 3) { diffuseColor.rgb = vec3(.004, .005, .006); ro = .03; me = 0.; }
         if (kind == 4) { diffuseColor.rgb = vec3(.05, .07, .075); ro = .25; me = 1.; }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(ro, .03, 1.);")
@@ -108,9 +109,7 @@ window.ROBOT3D = (() => {
         .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= kind == 3 ? 1. : .12 + .88 * shell;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = me;")
         .replace("#include <opaque_fragment>", `
         float shade = mix(1., v2.y * v2.y, .85); outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular) * shade + lit;
-        outgoingLight *= mix(smoothstep(3.3, 6.3, vHigh), 1., uHand);                       // the chest sinks into the dark
-        float near = uMouse.w * v2.z * (1. - smoothstep(uScreen * .06, uScreen * .27, distance(gl_FragCoord.xy, uMouse.xy)));      // a hand takes colour under the mouse
-        if (near > .002) { vec2 d = (gl_FragCoord.xy - uMouse.xy) / uScreen; vec3 c = hue(d.x * 1.5 + d.y * 1.1 + uTime * .09) + .06; float l = dot(outgoingLight, vec3(.3, .5, .2)); outgoingLight = mix(outgoingLight, c * (l * 1.9 + .035), near * .92); }
+        outgoingLight *= smoothstep(3.3, 6.3, vHigh);                       // the chest sinks into the dark
         #include <opaque_fragment>`);
     };
     return m;
@@ -186,9 +185,8 @@ window.ROBOT3D = (() => {
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); ONE = va();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 60);
-    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uEye: { value: 3 }, uTime: { value: 0 }, uMouse: { value: new THREE.Vector4() }, uScreen: { value: 1 }, uHand: { value: 0 }, uPower: { value: 1 } };
+    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uEye: { value: 3 }, uTime: { value: 0 }, uIris: { value: new THREE.Vector3(0.35, 1, 0.95) }, uPower: { value: 1 } };
     robot = new THREE.SkinnedMesh(geometry(M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot);
-    free = new THREE.SkinnedMesh(geometry(M.hand), material({ ...mat, uHand: { value: 1 } })); skeleton(free); free.holder = new THREE.Group(); free.holder.add(free); scene.add(free.holder);
     // lights: a soft box in front, one behind each shoulder, a big weak one below
     THREE.RectAreaLightUniformsLib.init();
     const box = (x, y, z, tx, ty, tz, size) => { const l = new THREE.RectAreaLight(0xffffff, 1, size, size); l.position.set(x, y, z); l.lookAt(tx, ty, tz); scene.add(l); return l; };
@@ -212,8 +210,9 @@ window.ROBOT3D = (() => {
       c.pts = p; c.cut = 0; while (p[c.cut * 3 + 1] > 9.1) c.cut++; c.side = p[0] < 0 ? 1 : -1; c.up = tube(p.slice(0, c.cut * 3 + 3), r); c.low = tube(p.slice(c.cut * 3), r); c.end = p.slice(c.cut * 3, c.cut * 3 + 3); c.done = 0; scene.add(c.up, c.low);
     });
     J = {}; for (const k in M.joints) J[k] = new THREE.Vector3(...M.joints[k]);
-    const ix = (n) => M.bones.indexOf(n); parts = { neck: [robot.pose8[ix("neck01")], robot.pose8[ix("neck02")], robot.pose8[ix("neck03")]].filter(Boolean), head: robot.pose8[ix("head")], eyeL: robot.pose8[ix("eyeL")], eyeR: robot.pose8[ix("eyeR")], chest: robot.pose8[["spine01", "spine02", "spine03"].map(ix).find((i) => i >= 0)], palm: free.pose8[ix("metacarpal3.L")] };
-    envs = { teal: studio([0.9, 0.95, 0.95], [0.1, 0.75, 0.72], [0.02, 0.2, 0.2]), blue: studio([0.6, 0.72, 0.95], [0.14, 0.34, 0.9], [0.3, 0.12, 0.05]) };
+    const ix = (n) => M.bones.indexOf(n); parts = { neck: [robot.pose8[ix("neck01")], robot.pose8[ix("neck02")], robot.pose8[ix("neck03")]].filter(Boolean), head: robot.pose8[ix("head")], eyeL: robot.pose8[ix("eyeL")], eyeR: robot.pose8[ix("eyeR")], chest: robot.pose8[["spine01", "spine02", "spine03"].map(ix).find((i) => i >= 0)] };
+    torso = M.bones.map((n) => share(n));
+    envs = { orange: studio([1, 0.86, 0.68], [1, 0.36, 0.05], [0.25, 0.07, 0.01]), teal: studio([0.9, 0.95, 0.95], [0.1, 0.75, 0.72], [0.02, 0.2, 0.2]), blue: studio([0.6, 0.72, 0.95], [0.14, 0.34, 0.9], [0.3, 0.12, 0.05]) };
     neckBuild(); composer();
   }
   let J, parts;
@@ -226,7 +225,7 @@ window.ROBOT3D = (() => {
     const sm = (f, u) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: "varying vec2 uv0;\n" + f, uniforms: u, depthTest: false, depthWrite: false });
     const U = (v) => ({ value: v }), exposure = U(1.27);
     post = { cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad: new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), sc: new THREE.Scene(), size: "",
-      bright: sm("uniform sampler2D a;\n" + film + "void main() { vec3 h = clamp(film(texture2D(a, uv0).rgb) - .62, 0., 1.) * 1.6; h.r *= .35; gl_FragColor = vec4(h, 1.); }", { a: U(null), toneMappingExposure: exposure }),
+      bright: sm("uniform sampler2D a; uniform float warm;\n" + film + "void main() { vec3 h = clamp(film(texture2D(a, uv0).rgb) - .62, 0., 1.) * 1.6; h.r *= mix(.35, 1., warm); h.b *= 1. - .7 * warm; gl_FragColor = vec4(h, 1.); }", { a: U(null), warm: U(0), toneMappingExposure: exposure }),
       blur: sm("uniform sampler2D a; uniform vec2 d; void main() { vec4 c = texture2D(a, uv0) * .227; c += (texture2D(a, uv0 + d * 1.385) + texture2D(a, uv0 - d * 1.385)) * .3162; c += (texture2D(a, uv0 + d * 3.231) + texture2D(a, uv0 - d * 3.231)) * .0703; gl_FragColor = c; }", { a: U(null), d: U(new THREE.Vector2()) }),
       back: sm("uniform sampler2D a, depth; uniform float focus, near, far; void main() { float z = near * far / (far - texture2D(depth, uv0).x * (far - near)); float w = smoothstep(focus + 1.3, focus + 3., z) + .0001; gl_FragColor = vec4(texture2D(a, uv0).rgb * w, w); }", { a: U(null), depth: U(null), focus: U(9), near: U(0.5), far: U(60) }),
       last: sm("uniform sampler2D a, soft, depth, b0, b1, b2; uniform float focus, near, far;\nuniform float time, corner, black, warm, show, asp;\n" + film + `void main() {
@@ -253,12 +252,16 @@ window.ROBOT3D = (() => {
   const LOOK = { far: [35.8, COL(1, .95, .9), 35.7, COL(.12, .9, .88), 2.4, COL(.3, .85, .95), 0, COL(.015, .42, .43), .42, 0], close: [9, COL(1, .95, .9), 24, COL(.12, .9, .88), 2.6, COL(.3, .85, .95), 24, COL(.015, .42, .43), .22, .10],
     dark: [6, COL(.72, .84, 1), 46, COL(.16, .42, 1), 2.6, COL(.3, .55, 1), 0, COL(.03, .17, .5), .5, .85], blue: [11, COL(.72, .84, 1), 46, COL(.16, .42, 1), 3.4, COL(.3, .55, 1), 9, COL(.03, .17, .5), .5, .28] };
   const blend = (a, b, k) => (k <= 0 ? a : k >= 1 ? b : a.map((v, i) => (typeof v === "number" ? mix(v, b[i], k) : v.map((x, j) => mix(x, b[i][j], k)))));
-  function light(t, T, since) {
+  const TINT = { glow: [[0.05, 0.85, 0.78], [1, 0.36, 0.035]], iris: [[0.35, 1, 0.95], [1, 0.72, 0.32]] };
+  // the same light in orange: as bright, another colour
+  const orange = (c, w) => { const l = c[0] * 0.3 + c[1] * 0.5 + c[2] * 0.2; return c.map((v, i) => mix(v, l * [1.85, 0.78, 0.2][i], w)); };
+  function light(t, T, since, w) {
     let L = blend(LOOK.far, LOOK.close, ramp(t, T.near, 5.7)); L = blend(L, LOOK.dark, ramp(t, T.cut, T.cut + 0.3)); L = blend(L, LOOK.blue, ramp(t, T.blue, T.wake));
-    const set = (l, i, c) => { l.intensity = i; if (c) l.color.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace); }, sh = R.shadowMap.enabled ? 0.55 : 0;
+    const set = (l, i, c) => { l.intensity = i; if (c) l.color.setRGB(...orange(c, w), THREE.LinearSRGBColorSpace); }, sh = R.shadowMap.enabled ? 0.55 : 0;
     set(lights.key, L[0] * (1 - sh), L[1]); set(lights.spot, L[0] * 6.76 * sh, L[1]); set(lights.right, L[2], L[3]); set(lights.left, L[2], L[3]); set(lights.fill, L[4], L[5]); lights.warm.color.setRGB(1, 0.42, 0.14, THREE.LinearSRGBColorSpace); lights.warm.intensity = L[6] + 26 * ramp(t, T.warm, T.warm + 0.5);
     lights.fist.intensity = 9 * Math.exp(-since * 8);
-    fog.uniforms.col.value.fromArray(L[7]); fog.uniforms.amt.value = L[8] * 1.35; fog.uniforms.flare.value = L[9];
+    fog.uniforms.col.value.fromArray(orange(Array.from(L[7]), w)); lights.fist.color.setRGB(...orange([0.05, 1, 0.85], w), THREE.LinearSRGBColorSpace);
+    mat.uGlow.value.fromArray(TINT.glow[0].map((v, i) => mix(v, TINT.glow[1][i], w))); mat.uIris.value.fromArray(TINT.iris[0].map((v, i) => mix(v, TINT.iris[1][i], w))); post.bright.uniforms.warm.value = w; fog.uniforms.amt.value = L[8] * 1.35; fog.uniforms.flare.value = L[9];
   }
   const VIEW = {};                                                // tangents of half the picture's height and width
   function frame(w, h) { const a = w / h; if (a >= 16 / 9) { VIEW.x = 0.51; VIEW.y = 0.51 / a; } else if (a >= 1) { VIEW.y = 0.2867; VIEW.x = 0.2867 * a; } else { VIEW.x = 0.41; VIEW.y = 0.41 / a; } VIEW.tall = a < 1; }
@@ -269,32 +272,45 @@ window.ROBOT3D = (() => {
     camera.fov = 2 * Math.atan(VIEW.y) / RAD; camera.aspect = VIEW.x / VIEW.y; camera.updateProjectionMatrix(); camera.lookAt(v[4] + px * 0.1, v[5], 0); camera.updateMatrixWorld();
   }
 
+  /* ---------- the body in every punch: it draws back, throws itself in, and rocks to rest ---------- */
+  const PUNCH = [1.45, 2.4, 3.4], PIVOT = [0, 4.6, 0];
+  let torso;                                                      // how much of this each bone takes: the hand on the glass stays there
+  const share = (n) => (!n.endsWith(".L") ? 1 : /^(wrist|finger|metacarpal)/.test(n) ? 0 : n.startsWith("lowerarm") ? 0.3 : n.startsWith("upperarm") ? 0.7 : 1);
+  function blow(t) {
+    let back = 0, in_ = 0, whip = 0;
+    PUNCH.forEach((h, i) => {
+      const s = t - h, k = [0.85, 1, 1.3][i];
+      back += k * ramp(s, -0.55, -0.16) * (1 - ramp(s, -0.16, 0));
+      in_ += k * ramp(s, -0.16, 0) * (s <= 0 ? 1 : Math.exp(-s * 3.4) * Math.cos(s * 10) * (1 - ramp(s, 0.5, 0.85)));
+      if (s > 0 && s < 0.85) whip += k * Math.exp(-s * 5) * Math.sin(s * 15) * (1 - ramp(s, 0.5, 0.85));
+    });
+    return { turn: (in_ * 13 - back * 12) * RAD, bow: (in_ * 8 - back * 6) * RAD, roll: (in_ * 5 - back * 4) * RAD, fwd: in_ * 0.22 - back * 0.16, down: in_ * 0.14 - back * 0.05, whip: whip * 14 * RAD, hit: in_ };
+  }
+  function work(b) {
+    const q = new THREE.Quaternion().setFromAxisAngle(V1.set(0, 1, 0), b.turn).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), b.bow)).multiply(T1.setFromAxisAngle(V1.set(0, 0, 1), b.roll));
+    const pivot = new THREE.Vector3(...PIVOT), part = new THREE.Quaternion(), none = new THREE.Quaternion();
+    robot.pose8.forEach((o, i) => { const k = torso[i]; if (!k) return; part.copy(none).slerp(q, k); o.p.sub(pivot).applyQuaternion(part).add(pivot); o.q.premultiply(part); o.p.z += b.fwd * k; o.p.y -= b.down * k; });
+  }
+
   let ex = 0, ey = 0;
   function draw(o) {
     const { t, T, now, dt, lookX, lookY, since, hard } = o, jolt = Math.exp(-since * 9) * hard;
-    frame(o.w, o.h); film(t, T, o.px, o.py, jolt, now); light(t, T, since);
+    frame(o.w, o.h); film(t, T, o.px, o.py, jolt, now); light(t, T, since, o.warm);
     // the stored movement, then breath, a hanging head, and the mouse
     sample(robot, t * FPS, 0, M.frames - 1);
+    const b = blow(t); work(b);
     const hang = ramp(t, T.cut + 0.15, T.cut + 0.85) * (1 - ramp(t, T.wake, T.word + 0.1)), tired = Math.max(hang, clamp((t - 3.75) / 0.6) * (1 - ramp(t, T.near, 5.4))), free1 = 1 - 0.55 * tired;
-    const yaw = lookX * 30 * free1 * RAD, bow = (lookY * 15 * free1 + hang * 36 + Math.sin(now * 1.1) * 0.7) * RAD, tilt = -lookX * 3 * RAD;
+    const yaw = lookX * 30 * free1 * RAD - b.turn * 0.5, bow = (lookY * 15 * free1 + hang * 36 + Math.sin(now * 1.1) * 0.7) * RAD + b.whip, tilt = -lookX * 3 * RAD + b.hit * 6 * RAD;
     const q = (k) => T1.setFromAxisAngle(V1.set(0, 1, 0), yaw * k).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), bow * k)).multiply(T2.setFromAxisAngle(V1.set(0, 0, 1), tilt * k)).clone();
     const { neck, head, eyeL, eyeR } = parts, top = [head, eyeL, eyeR], base = place(neck[0], V2.copy(J.neck)).clone();
     neck.forEach((n, i) => turnAbout([n], base, q(0.1 * (i + 1)))); turnAbout(top, base, q(0.3)); turnAbout(top, place(head, V2.copy(J.head)).clone(), q(0.7));
     ex += (lookX - ex) * Math.min(1, dt * 14); ey += (lookY - ey) * Math.min(1, dt * 14);                      // the eyes are quicker than the head
     for (const e of ["eyeL", "eyeR"]) turnAbout([parts[e]], place(parts[e], V2.copy(J[e])).clone(), T1.setFromAxisAngle(V1.set(0, 1, 0), clamp(o.toX - ex * 0.6, -0.5, 0.5) * 0.36).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), clamp(o.toY - ey * 0.6, -0.5, 0.5) * 0.2)).clone());
-    settle(robot); scene.environment = t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006;
+    settle(robot); scene.environment = o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006;
     const off = ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
     neckMove(); tear(t);
-    // the free hand
-    const first = t < 8.2, up = first ? ramp(t, 5.6, 6.2) * (1 - ramp(t, 7.0, 7.45)) : ramp(t, T.wake + 0.05, T.word + 0.05); free.holder.visible = up > 0;
-    if (up > 0) {
-      const fist = first ? ramp(t, 6.8, 7.2) : 1 - ramp(t, T.wake + 0.3, T.word + 0.1), d = 4, s = Math.min(1, VIEW.x / 0.36) * VIEW.y / 0.2867 * 0.56 * (VIEW.tall ? 0.42 : 1);
-      sample(free, M.frames + fist * 6, M.frames, M.frames + 6); settle(free); const c = place(parts.palm, V2.copy(J.palm)).clone();
-      free.position.copy(c).negate(); free.holder.scale.setScalar(s); free.holder.position.set(o.handX * VIEW.x * d, (-o.handY - (1 - up) * 1.8) * VIEW.y * d, -d).applyMatrix4(camera.matrixWorld);
-      free.holder.quaternion.copy(camera.quaternion).multiply(T1.setFromAxisAngle(V1.set(0, 0, 1), -o.handX * 0.22)).multiply(T1.setFromAxisAngle(V1.set(0, 1, 0), o.handX * 0.35 + o.swayX)).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), o.handY * 0.25 + o.swayY));
-    }
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
-    mat.uTime.value = now; mat.uScreen.value = Math.min(H, W); mat.uMouse.value.set(o.mx * W, (1 - o.my) * H, 0, o.glow);
+    mat.uTime.value = now;
     R.setRenderTarget(post.main); R.render(scene, camera);
     const { bright, blur, back, last } = post, focus = camera.position.distanceTo(V1.set(0, 7.9, 1));
     back.uniforms.a.value = post.main.texture; back.uniforms.depth.value = post.main.depthTexture; back.uniforms.focus.value = focus; pass(back, post.dof);

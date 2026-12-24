@@ -42,6 +42,11 @@ button { font: inherit; color: inherit; }
 .boot__n b { font-weight: 400; }
 #bootSkip { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 14px 16px; margin: -14px -16px; }
 #bootSkip:hover { color: #fff; }
+#bootTint { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 14px 10px; font: 400 11px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: #fff; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25); border-radius: 40px; cursor: pointer; }
+#bootTint i { width: 26px; height: 26px; border-radius: 50%; background: #ff7a18; box-shadow: 0 0 16px #ff7a18; }
+#bootTint[aria-pressed="true"] { border-color: #ff9a45; background: rgba(120,50,0,.55); }
+#boot.open #bootTint { display: none; }
 .boot__hint { position: absolute; left: 0; right: 0; bottom: 64px; margin: 0; text-align: center; pointer-events: none;
   font: 400 13px var(--mono); letter-spacing: 0.08em; color: #dffaf7; transition: opacity 0.4s; animation: bootHint 1.8s ease-in-out infinite; }
 #boot.moved .boot__hint { opacity: 0; animation: none; }
