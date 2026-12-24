@@ -12,7 +12,7 @@ window.ROBOT3D = (() => {
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k, ease = (k) => k * k * (3 - 2 * k);
   const ramp = (t, a, b) => ease(clamp((t - a) / (b - a)));
   const RAD = Math.PI / 180, FPS = 24;
-  let R, scene, camera, cv, M, robot, mat, fog, lights, cables, post, quality = 1, slow = 0, seen = 0;
+  let R, scene, camera, cv, M, robot, free, mat, fog, lights, cables, post, quality = 1, slow = 0, seen = 0;
 
   /* ---------- the packed model ---------- */
   async function unpack() {
@@ -60,7 +60,7 @@ window.ROBOT3D = (() => {
         .replace("#include <project_vertex>", "#include <project_vertex>\nv1 = a1; v2 = a2; vRest = position; vHigh = (modelMatrix * vec4(transformed, 1.)).y;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
         varying vec4 v1; varying vec4 v2; varying vec3 vRest; varying float vHigh;
-        uniform vec3 uGlow; uniform float uEye, uTime, uPower;
+        uniform vec3 uGlow; uniform float uEye, uTime, uPower, uHand;
         float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
         // fine machining, drawn on the shape itself, so it stays sharp however near the camera comes
@@ -139,7 +139,7 @@ window.ROBOT3D = (() => {
         .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= kind == 3 ? 1. : .12 + .88 * shell;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = me;")
         .replace("#include <opaque_fragment>", `
         float shade = mix(1., v2.y * v2.y, .85); outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular) * shade + lit;
-        outgoingLight *= smoothstep(3.3, 6.3, vHigh);                       // the chest sinks into the dark
+        outgoingLight *= mix(smoothstep(3.3, 6.3, vHigh), 1., uHand);                       // the chest sinks into the dark
         #include <opaque_fragment>`);
     };
     return m;
@@ -220,8 +220,10 @@ window.ROBOT3D = (() => {
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); ONE = va();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 60);
-    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 } };
+    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uHand: { value: 0 } };
     robot = new THREE.SkinnedMesh(geometry(M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot);
+    // the right hand that is raised beside the face at the end
+    free = new THREE.SkinnedMesh(geometry(M.hand), material({ ...mat, uHand: { value: 1 } })); skeleton(free); free.holder = new THREE.Group(); free.holder.add(free); free.holder.visible = false; scene.add(free.holder);
     // lights: a soft box in front, one behind each shoulder, a big weak one below
     THREE.RectAreaLightUniformsLib.init();
     const box = (x, y, z, tx, ty, tz, size) => { const l = new THREE.RectAreaLight(0xffffff, 1, size, size); l.position.set(x, y, z); l.lookAt(tx, ty, tz); scene.add(l); return l; };
@@ -249,12 +251,13 @@ window.ROBOT3D = (() => {
     // two thick wires that are never cut: they run into the shoulders and hold him up
     HOLD.length = 0;
     for (const x of [-1, 1]) {
-      const A = [3.7 * x, 13.2, -2.2], B = [1.2 * x, 6.5, -0.45], p = [], N = 24;
+      const A = [3.7 * x, 13.2, -2.2], B = [0.85 * x, 5.2, -0.55], p = [], N = 24;
       for (let i = 0; i <= N; i++) { const k = i / N; for (let a = 0; a < 3; a++) p.push(mix(A[a], B[a], k) + (a === 0 ? 0.3 * x * Math.sin(k * Math.PI) : 0)); }
       const m = tube(p, 0.16); HOLD.push({ m, p, y: 0 }); scene.add(m);
     }
     J = {}; for (const k in M.joints) J[k] = new THREE.Vector3(...M.joints[k]);
     const ix = (n) => M.bones.indexOf(n); parts = { neck: [robot.pose8[ix("neck01")], robot.pose8[ix("neck02")], robot.pose8[ix("neck03")]].filter(Boolean), head: robot.pose8[ix("head")], eyeL: robot.pose8[ix("eyeL")], eyeR: robot.pose8[ix("eyeR")], chest: robot.pose8[["spine01", "spine02", "spine03"].map(ix).find((i) => i >= 0)] };
+    parts.palm = free.pose8[ix("metacarpal3.L")];
     torso = M.bones.map((n) => share(n));
     envs = { orange: studio([1, 0.86, 0.68], [1, 0.36, 0.05], [0.25, 0.07, 0.01]), teal: studio([0.9, 0.95, 0.95], [0.1, 0.75, 0.72], [0.02, 0.2, 0.2]), blue: studio([0.6, 0.72, 0.95], [0.14, 0.34, 0.9], [0.3, 0.12, 0.05]) };
     neckBuild(); composer();
@@ -365,6 +368,20 @@ window.ROBOT3D = (() => {
       });
     }
   }
+  // the first finger of the raised hand: each joint turns toward the palm, the ones after ride along (k 0 to 1)
+  function tap(k) {
+    if (!(k > 0.002)) return;
+    const q = new THREE.Quaternion(), t = new THREE.Vector3();
+    M.fold.L.fingers[1].forEach(([name, head, axis], j) => {
+      const r = new THREE.Quaternion().setFromAxisAngle(V1.fromArray(axis), [48, 42, 25][j] * k * RAD), c = new THREE.Vector3(...head);
+      t.add(c.clone().sub(c.clone().applyQuaternion(r)).applyQuaternion(q)); q.multiply(r);
+      const o = free.pose8[M.bones.indexOf(name)]; if (!o) return;
+      o.p.add(V2.copy(t).multiplyScalar(o.s).applyQuaternion(o.q)); o.q.multiply(q);
+    });
+  }
+  let freeUp = 0;
+  // the raised hand's palm on the screen, or null when it is down
+  function held() { if (freeUp < 0.6) return null; const v = place(parts.palm, V2.copy(J.palm)).applyMatrix4(free.matrixWorld).project(camera); return { x: v.x / 2 + 0.5, y: 0.5 - v.y / 2 }; }
   // where each palm is on the screen now: 0 to 1
   function palms() {
     return ["R", "L"].map((s) => { const o = robot.pose8[M.bones.indexOf(M.fold[s].fingers[1][0][0])], v = place(o, new THREE.Vector3(...M.fold[s].palm)).applyMatrix4(robot.matrixWorld).project(camera); return { side: s, x: v.x / 2 + 0.5, y: 0.5 - v.y / 2 }; });
@@ -387,6 +404,15 @@ window.ROBOT3D = (() => {
     settle(robot); scene.environment = o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006;
     const off = ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
     neckMove(); tear(t); hold(robot.position.y);
+    // the right hand comes up from below; the first finger (next to the thumb) bends to tap the glass
+    const up = ramp(t, T.wake + 0.05, T.wake + 0.6); free.holder.visible = up > 0; freeUp = up;
+    if (up > 0) {
+      const d = 4, s = Math.min(1, VIEW.x / 0.36) * VIEW.y / 0.2867 * 0.62 * (VIEW.tall ? 0.45 : 1);
+      sample(free, M.frames, M.frames, M.frames + 6); tap(o.tap); settle(free); const c = place(parts.palm, V2.copy(J.palm)).clone();
+      free.position.copy(c).negate(); free.holder.scale.setScalar(s); free.holder.position.set(o.handX * VIEW.x * d, (-o.handY - (1 - up) * 1.8) * VIEW.y * d, -d).applyMatrix4(camera.matrixWorld);
+      free.holder.quaternion.copy(camera.quaternion).multiply(T1.setFromAxisAngle(V1.set(0, 0, 1), -0.08)).multiply(T1.setFromAxisAngle(V1.set(0, 1, 0), 0.12 + o.swayX)).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), o.swayY));
+      free.holder.updateMatrixWorld(true);
+    }
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
     mat.uTime.value = now;
     R.setRenderTarget(post.main); R.render(scene, camera);
@@ -414,5 +440,5 @@ window.ROBOT3D = (() => {
     R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap; R.setPixelRatio(1);
     M = await unpack(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); return true;
   }
-  return { start, draw, at, palms, view: VIEW, frame, ends: () => TORN.slice(0, 3).map((c) => at(...c.end)), info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, palms, held, view: VIEW, frame, ends: () => TORN.slice(0, 3).map((c) => at(...c.end)), info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
