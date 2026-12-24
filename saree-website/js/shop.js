@@ -1,8 +1,8 @@
 // Bag, product window, WhatsApp order. No animation timelines here.
 import { SHOP, COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)]
-export const pic = s => s.photo || `img/drape-${s.id}.webp`
-export const worn = s => s.worn || `img/worn-${s.id}.webp` // her, wearing it
+export const pic = s => `img/cloth-${s.id}.webp`
+export const worn = s => s.photo // her, wearing it
 export const wa = text => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`
 
 export const BODIES = { 'Lac red': '#8a0b22', 'Peacock teal': '#04626d', 'Jamun': '#4b1463', 'Turmeric': '#d98a0b', 'Leaf green': '#1c6b3c', 'Onion pink': '#c8748a' }

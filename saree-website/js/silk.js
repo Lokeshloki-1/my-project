@@ -1,5 +1,5 @@
 // Silk: one fragment shader that draws woven, folded saree cloth.
-// Used live (monitor, loom, footer) and by tools/plates.html to make the product pictures.
+// Used live (loom, footer) and by tools/make-pictures.mjs to draw the curtains.
 const FRAG = `
 precision highp float;
 uniform vec2 uRes; uniform float uTime,uMode,uWipe,uSeed,uHasText,uFold;
@@ -132,7 +132,7 @@ void main(){
   if(uMode<.5)col*=.8+.2*smoothstep(1.15,.2,uv.y);
   gl_FragColor=vec4(clamp(col,0.,1.)*alpha,alpha);}
 `
-// the weaving part alone, reused by tools/model.js
+// the weaving part alone
 export const WEAVE = FRAG.slice(0, FRAG.indexOf('vec4 pick('))
 export const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
 
