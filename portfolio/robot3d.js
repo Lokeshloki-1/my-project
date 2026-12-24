@@ -336,8 +336,10 @@ window.ROBOT3D = (() => {
   /* ---------- both palms to the floor: he lifts off as on a first try: a hop, a drop, then high up;
      up there the jets begin to choke, one at a time; each one jolts him and he catches himself.
      he comes down shaking and swaying, comes down on both feet, they slip away under him, he nearly falls, catches himself and stands ---------- */
-  // the jets are steady on the way up; coming down they choke four times in all: from, to, which one (0 and 1 his hands, 2 and 3 his feet; left, right)
-  const FAULTS = [[0.1, 0.42, 3], [0.85, 1.15, 2], [1.55, 1.8, 0], [2.15, 2.4, 3]];
+  // the jets are steady on the way up; coming down they choke four times in all. The first three: from, to, which one (0 and 1 his hands, 2 and 3 his feet; left, right)
+  const FAULTS = [[0.1, 0.42, 3], [0.85, 1.15, 2], [1.55, 1.8, 0]];
+  // the fourth: just above the floor both feet miss; as they touch they fire once more, sideways, and that is what throws them from under him
+  const KICKS = [[0.04, 0.26], [0.36, 0.48], [0.1, 0.32], [0.42, 0.52]];      // when they fire: twice the foot that slides farther, twice the other
   const STAND = 2.5;                                               // how long he slips and gets his balance back
   const TOP = 9;                                                   // how high he gets
   const sky = { t: -1, h: 0, v: 0, dip: 0, dv: 0, power: 0, sway: 0, roll: 0, x: 0, down: -1, asked: -9, falls: 0, on: 0, rv: 0, xv: 0, late: 0, j: [1, 1, 1, 1], dead: [false, false, false, false], pops: 0, cuts: 0, bad: 0, stand: -1, slip: 0, wide: 0 };
@@ -352,17 +354,19 @@ window.ROBOT3D = (() => {
     if (flying) {
       const t = (sky.t += dt), up = t - 0.75; if (sky.stand >= 0) { sky.stand += dt; if (sky.stand > STAND) { sky.t = -1; sky.stand = -1; } }
       else if (sky.down < 0 && ((up > 5.4 && t - sky.held > 0.7) || up > 9.4)) sky.down = t;
-      const land = sky.down < 0 ? -1 : t - sky.down, cut = land < 0 || sky.stand >= 0 || sky.t < 0 ? null : FAULTS.find((c) => land >= c[0] && land < c[1]), out = cut ? cut[2] : -1, foot = out > 1;
-      if (sky.stand >= 0 || sky.t < 0) push = 0;
+      const land = sky.down < 0 ? -1 : t - sky.down, cut = land < 0 || sky.stand >= 0 || sky.t < 0 ? null : FAULTS.find((c) => land >= c[0] && land < c[1]), out = cut ? cut[2] : -1, foot = out > 1, miss = land > 0.8 && sky.stand < 0 && sky.t >= 0 && sky.h < 1.9, ends = sky.stand >= 0 || sky.t < 0;
+      if (ends) push = sky.stand >= 0 && sky.stand < 0.6 ? 0.95 : 0;
       else if (up < 0) push = 0.25 + 0.25 * ramp(t, 0.1, 0.7) + 0.2 * Math.sin(t * 47) * (t < 0.5 ? 1 : 0);      // the jets cough and catch
       else {
         if (land < 0) {
           want = 2.4 * ramp(up, 0, 0.6) - 0.7 * Math.exp(-(((up - 1.35) / 0.42) ** 2)) + (TOP - 2.4) * ramp(up, 1.6, 4.1) + 0.35 * Math.sin(up * 1.9); sky.v += ((want - sky.h) * 16 - sky.v * 5) * dt; push = clamp(0.72 + sky.v * 0.12 + 0.08 * Math.sin(t * 31) * Math.sin(t * 7));
-        } else { const to = sky.h < 1.8 ? -1.15 : -2.1 - 0.5 * Math.sin(land * 5.2); sky.v += (cut ? (foot ? -11 : -6) : clamp((to - sky.v) * 5, -7, 16)) * dt; sky.v = Math.max(sky.v, -4.8); push = 0.85; }
+        } else { const to = sky.h < 3 ? -1.3 : -2.1 - 0.5 * Math.sin(land * 5.2); sky.v += (miss ? -7 : cut ? (foot ? -11 : -6) : clamp((to - sky.v) * 5, -7, 16)) * dt; sky.v = Math.max(sky.v, -4.8); push = 0.85; }
         sky.h += sky.v * dt; if (sky.h <= 0) { sky.h = 0; if (up > 0.5) { sky.dv = 4 + 1.3 * Math.abs(sky.v); sky.v = 0; sky.stand = 0; sky.falls++; } }      // down: his knees take it
       }
       // each jet by itself: gone at once, back with a stutter and a flare
-      sky.j.forEach((had, i) => { const gone = i === out, to = gone ? 0.04 * (Math.sin(t * 90 + i) > 0.6 ? 6 : 1) : sky.dead[i] ? 1.25 : 1 - (land >= 0 ? 0.09 * (1 + Math.sin(t * 53 + i * 2.1)) : 0); if (gone && !sky.dead[i]) sky.cuts++; else if (!gone && sky.dead[i]) sky.pops++; sky.dead[i] = gone; sky.j[i] = had + (to - had) * (1 - Math.exp(-dt * (gone ? 38 : 22))); });
+      sky.j.forEach((had, i) => { const hand = i < 2, k = (i === 2 ? 1 : -1) === fall.side ? 0 : 2, fires = !hand && sky.stand >= 0 && KICKS.slice(k, k + 2).some((c) => sky.stand >= c[0] && sky.stand < c[1]), over = hand && (ends || (land > 0.8 && sky.h < 3.4)), gone = i === out || (!hand && (miss || (ends && !fires)));
+        if (over) { sky.j[i] = had * Math.exp(-dt * 7); sky.dead[i] = false; return; }      // his hands go out quietly before the floor
+        const to = gone ? 0.04 * (Math.sin(t * 90 + i) > 0.6 ? 6 : 1) : sky.dead[i] ? 1.25 : 1 - (land >= 0 ? 0.09 * (1 + Math.sin(t * 53 + i * 2.1)) : 0); if (gone && !sky.dead[i]) sky.cuts++; else if (!gone && sky.dead[i]) sky.pops++; sky.dead[i] = gone; sky.j[i] = had + (to - had) * (1 - Math.exp(-dt * (gone ? 38 : 22))); });
       sky.bad = out < 0 ? 0 : (out % 2 ? -1 : 1) * (foot ? 1 : 0.6);      // the side that dips
     } else { sky.j.fill(1); sky.dead.fill(false); sky.bad = 0; }
     sky.power += (push - sky.power) * (1 - Math.exp(-dt * (flying ? 14 : 7))); const air = clamp(sky.h / 0.8);
@@ -1062,17 +1066,17 @@ window.ROBOT3D = (() => {
       fragmentShader: "varying vec2 p; uniform float on, time; void main() { float y = clamp(p.y, 0., 1.), wide = mix(.2, .8, sqrt(y)), x = abs(p.x) / wide, len = 1. - y, f = .85 + .15 * sin(time * 95. + p.y * 26.); float core = exp(-x * x * 14.) * exp(-p.y * 4.2), body = exp(-x * x * 5.) * exp(-p.y * 2.6) * len, haze = exp(-x * x * 2.) * len * len * .16; float edge = (1. - smoothstep(.75, 1., abs(p.x))) * smoothstep(0., .02, p.y); vec3 c = (vec3(3.4, 3.6, 3.8) * core * smoothstep(0., .5, len) + vec3(.5, 1.1, 2.1) * body + vec3(.3, .5, .8) * haze) * on * f * edge; if (c.b < .09) discard; gl_FragColor = vec4(c, 1.); }" }));
       m.frustumCulled = m.matrixAutoUpdate = m.visible = false; m.userData.end = v3([0, 0, 0]); scene.add(m); return m; });
     const w = fallT >= 0 ? fall.jets : 0; flames.forEach((m, i) => {
-      const w = (fallT >= 0 ? fall.jets : 0) * (sky.t >= 0 ? sky.j[i] : 1); m.visible = w > 0.02; if (!m.visible) return; m.material.depthWrite = sky.power > 0.03;      // close to you they are in focus
+      const w = (fallT >= 0 ? fall.jets : 0) * (sky.t >= 0 ? sky.j[i] : 1); const kick = i > 1 && sky.t >= 0 && sky.stand >= 0; m.visible = w > 0.02; if (!m.visible) return; m.material.depthWrite = sky.power > 0.03;      // close to you they are in focus
       const hand = i < 2, side = i % 2 ? "R" : "L", from = va(), dir = va();
       if (hand) { const o = robot.pose8[M.bones.indexOf("wrist." + side)], F = M.fold[side], F2 = F.fingers[2], along = v3(F2[1][1]).sub(v3(F2[0][1])).normalize(), P = v3(F2[0][2]).cross(along).normalize(); from.copy(place(o, v3(F.palm))).applyMatrix4(robot.matrixWorld); dir.copy(P).applyQuaternion(o.q).transformDirection(robot.matrixWorld); }
-      else { const g = legs[side]; from.set(0, -M.legs.ankle * 0.8, 0.3).applyQuaternion(g.foot.quaternion).add(g.foot.position); dir.set(0, -1, 0).applyQuaternion(g.foot.quaternion); }
-      const full = (hand ? 4.2 : 5.6) * (0.55 + 0.45 * w), room = dir.y < -0.05 && fallT > HIT ? (from.y - FLOOR - 0.06) / -dir.y : 99, long = Math.min(full, room), wide = (hand ? 1.7 : 2.1) * (1 + 0.35 * (1 - long / full)); if (long < 0.3) { m.visible = false; return; }      // nothing burns below the floor
+      else { const g = legs[side]; from.set(0, -M.legs.ankle * 0.8, 0.3).applyQuaternion(g.foot.quaternion).add(g.foot.position); dir.set(0, -1, 0).applyQuaternion(g.foot.quaternion); if (kick) { from.y = FLOOR + 0.85; from.z += 0.9; dir.set(-fall.side, 0.05, 0.1).normalize(); } }
+      const full = (hand ? 4.2 : 5.6) * (0.55 + 0.45 * w), room = dir.y < -0.05 && fallT > HIT ? (from.y - FLOOR - 0.06) / -dir.y : 99, long = Math.min(full, room), wide = (hand ? 1.7 : 2.1) * (kick ? 1.15 : 1 + 0.35 * (1 - long / full)); if (long < 0.3) { m.visible = false; return; }      // nothing burns below the floor
       const y = dir.clone().negate(), z = camera.position.clone().sub(from); z.addScaledVector(y, -z.dot(y)).normalize(); const x = y.clone().cross(z);
-      m.userData.end.copy(from).addScaledVector(dir, long * 0.75); m.matrix.makeBasis(x.multiplyScalar(wide), y.multiplyScalar(long), z).setPosition(from.addScaledVector(dir, long / 2)); m.matrixWorldNeedsUpdate = true; m.material.uniforms.on.value = w; m.material.uniforms.time.value = now;
+      m.userData.end.copy(from).addScaledVector(dir, long * 0.75); m.matrix.makeBasis(x.multiplyScalar(wide), y.multiplyScalar(long), z).setPosition(from.addScaledVector(dir, long / 2)); m.matrixWorldNeedsUpdate = true; m.material.uniforms.on.value = w * (kick ? 1.9 : 1); m.material.uniforms.time.value = now;
     });
     if (sky.power > 0.03 && lights.fist) { const l = lights.fist; l.userData.tint = l.userData.tint || l.color.clone(); l.color.setRGB(0.5, 0.72, 1); l.position.set(robot.position.x, FLOOR + 1.6, 6.5); l.intensity = 14 * sky.power * (sky.t >= 0 ? (sky.j[2] + sky.j[3]) / 2 : 1) * (0.85 + 0.15 * Math.sin(now * 60)) / (1 + 0.25 * sky.h); }      // their light on the floor
     else if (lights.fist.userData.tint) lights.fist.color.copy(lights.fist.userData.tint);
-    if (w) mat.uPalm.value.lerp(V1.set(3.5, 5, 8), w);
+    { const p = w * (sky.t >= 0 ? Math.max(sky.j[0], sky.j[1]) : 1); if (p) mat.uPalm.value.lerp(V1.set(3.5, 5, 8), Math.min(1, p)); }
   }
   function muzzleMove() {
     const l = lights.fist; if (!l.userData.home) l.userData.home = l.position.clone(); if (fallT < 0) { l.position.x = l.userData.home.x; l.position.z = l.userData.home.z; }
