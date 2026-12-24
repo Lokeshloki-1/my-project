@@ -71,7 +71,8 @@
   let ac = null, noise = null;
   function hear() {                                               // a browser lets a page make sound only after a tap, click or key
     const A = window.AudioContext || window.webkitAudioContext; if (!A || over) return;
-    if (!ac) { ac = new A(); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    if (!ac) { ac = new A(); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      if (window.ROBOT_SHOT) { const b = Uint8Array.from(atob(window.ROBOT_SHOT), (c) => c.charCodeAt(0)); window.ROBOT_SHOT = null; ac.decodeAudioData(b.buffer).then((a) => { shotSound = a; }).catch(() => {}); } }
     if (ac.state === "suspended") ac.resume();
   }
   ["pointerdown", "pointerup", "touchend", "keydown", "click"].forEach((n) => addEventListener(n, hear, { passive: true, capture: true }));
@@ -207,7 +208,7 @@
   let shotAt = -1;
   function drawShot() {
     const q = R3.shooting && R3.shooting(); if (!q) { shotAt = -1; return; }
-    if (shotAt < 0 || q.s < shotAt) load(); if (shotAt < q.fire && q.s >= q.fire) blast(); shotAt = q.s;
+    if (shotAt < 0 || q.s < shotAt) load(q.fire - q.s); shotAt = q.s;
     const h = H / U, w = W / U, spot2 = (k) => { const p = q.at(k); return [(p.x - 0.5) * w, (p.y - 0.5) * h, p.unit * h]; }, [x, y, one] = spot2(0), f = q.s - q.fire;
     const glow = (x, y, r, a, warm = 1) => { if (a < 0.01 || r < 0.5) return; const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(255,255,255,${a})`); c.addColorStop(0.18, `rgba(255,250,244,${a * 0.92})`); c.addColorStop(0.4, `rgba(255,214,188,${a * 0.42 * warm})`); c.addColorStop(0.7, `rgba(190,205,255,${a * 0.12})`); c.addColorStop(1, "rgba(160,200,255,0)"); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); };
     g.globalCompositeOperation = "lighter";
@@ -224,8 +225,12 @@
     g.globalCompositeOperation = "source-over";
     if (f > 0.1) for (let i = 0; i < 7; i++) { const k = f - 0.1 - i * 0.07; if (k < 0) continue; const r = one * (0.25 + k * 0.8), px = x + Math.sin(i * 2.1 + k * 2) * one * 0.25, py = y - k * one * 1.3, a = 0.13 * (1 - clamp(k / 1.5)), c = g.createRadialGradient(px, py, 0, px, py, r); c.addColorStop(0, `rgba(190,205,225,${a})`); c.addColorStop(1, "rgba(190,205,225,0)"); g.fillStyle = c; g.fillRect(px - r, py - r, r * 2, r * 2); }      // a little smoke
   }
-  function load() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tone(n, 180, 1900, 0.12, 0.66); tone(n, 362, 3700, 0.05, 0.66); hiss(n + 0.2, "bandpass", 3000, 0.1, 0.45); for (let i = 0; i < 4; i++) hiss(n + i * 0.06, "bandpass", 2600, 0.16, 0.02); }
-  function blast() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tone(n, 1500, 70, 0.4, 0.32); tone(n, 130, 30, 0.95, 0.5); hiss(n, "lowpass", 1400, 0.95, 0.4); hiss(n, "bandpass", 3600, 0.5, 0.16); hiss(n + 0.18, "lowpass", 500, 0.5, 0.9); }
+  // his shot sounds as in the recording in robot-sound.js, its bang falling on the moment the light leaves his palm
+  const BANG = 0.17; let shotSound = null;
+  function load(left) {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime; for (let i = 0; i < 4; i++) hiss(n + i * 0.06, "bandpass", 2600, 0.1, 0.02);      // the fingers closing
+    if (!shotSound) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = shotSound; v.gain.value = 1; s.connect(v).connect(ac.destination); s.start(n + Math.max(0, left - BANG));
+  }
 
   // the pieces the glass falls into: rings and spokes round the last hit
   let shards = null, snap = null;

@@ -125,7 +125,7 @@ window.ROBOT3D = (() => {
     for (const s of ["L", "R"]) {
       const flip = (a) => V2.set(s === "L" ? a[0] : -a[0], a[1], a[2]), upper = bone("upperarm01." + s), fore = bone("lowerarm01." + s);
       const half = (o, a, b, k, joint, on) => { o.q.copy(a.q).slerp(b.q, k); o.s = 1; o.p.copy(place(on, flip(joint))).sub(flip(joint).applyQuaternion(o.q)); };
-      half(bone("metacarpal2." + s), chest, upper, 0.38, M.joints.shoulder, upper); half(bone("metacarpal1." + s), upper, fore, 0.5, M.joints.elbow, fore);
+      half(bone("metacarpal2." + s), chest, upper, s === "L" ? mix(0.38, 0.8, ease(gun)) : 0.38, M.joints.shoulder, upper); half(bone("metacarpal1." + s), upper, fore, 0.5, M.joints.elbow, fore);
     }
   }
 
@@ -303,8 +303,7 @@ window.ROBOT3D = (() => {
       for (let i = 1; i < n; i++) {
         const q = at(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]);
         if (side(ax, ay, bx, by, ...prev) * side(ax, ay, bx, by, ...q) < 0 && side(...prev, ...q, ax, ay) * side(...prev, ...q, bx, by) < 0) {
-          const j = clamp(i, 2, n - 3); scene.remove(h.m); h.k = 0.001; h.from = pts.slice(0, j * 3 + 3); h.up = tube(h.from, 0.16); h.low = tube(pts.slice(j * 3), 0.16); scene.add(h.up, h.low);
-          h.foot = pts.slice(j * 3); robot.updateMatrixWorld(true); robot.attach(h.low); parted = true; break;                    // the lower end stays in his back
+          const j = clamp(i, 2, n - 3); scene.remove(h.m); h.k = 0.001; h.from = pts.slice(0, j * 3 + 3); h.up = tube(h.from, 0.16); scene.add(h.up); parted = true; break;
         }
         prev = q;
       }
@@ -313,7 +312,7 @@ window.ROBOT3D = (() => {
   }
   function mend() {
     for (const c of TORN) if (c.hand >= 0) { c.hand = -1; c.k = -1; split(c, c.usual); }
-    for (const h of HOLD) if (h.k >= 0) { scene.remove(h.up); robot.remove(h.low); h.up.geometry.dispose(); h.low.geometry.dispose(); h.k = -1; h.y = 99; scene.add(h.m); }
+    for (const h of HOLD) if (h.k >= 0) { scene.remove(h.up); h.up.geometry.dispose(); h.k = -1; h.y = 99; scene.add(h.m); }
     zoomTo = zoomed = 1; back.position.set(0, 6.6, -9); shaft.visible = false; fallT = -1; if (floor) floor.visible = false; if (smoke) for (const m of smoke) m.visible = false; if (legs) legs.group.visible = false;
   }
 
@@ -329,10 +328,7 @@ window.ROBOT3D = (() => {
       const top = h.from, k = h.k, a = -0.45 * h.side * (Math.exp(-k * 1.2) * Math.sin(k * 5.5) + 0.3 * (1 - Math.exp(-k * 2))), o = [];
       for (let i = 0; i < top.length; i += 3) { const dx = top[i] - top[0], dy = top[i + 1] - top[1], q = a * clamp(Math.hypot(dx, dy) / 3), cs = Math.cos(q), sn = Math.sin(q); o.push(top[0] + dx * cs - dy * sn, top[1] + dx * sn + dy * cs, top[i + 2]); }
       const spring = recoil(); if (spring) for (let i = 1; i < o.length; i += 3) o[i] += spring;
-      bend(h.up, o);
-      const low = h.foot, n = low.length, ox = low[n - 3], oy = low[n - 2], b = -2.5 * h.side * (1 - Math.exp(-k * 2.2) * Math.cos(k * 5)), l = [];     // the end left in his back flops over
-      for (let i = 0; i < n; i += 3) { const dx = low[i] - ox, dy = low[i + 1] - oy, q = b * clamp(Math.hypot(dx, dy) / 2.6), cs = Math.cos(q), sn = Math.sin(q); l.push(ox + dx * cs - dy * sn, oy + dx * sn + dy * cs, low[i + 2]); }
-      bend(h.low, l); h.low.visible = !(fallT > HIT);      // the ends left in his back are shaken off as he lands
+      bend(h.up, o);                                               // (nothing is left hanging from his back)
     }
     const one = gone === 1 ? HOLD.find((h) => h.k >= 0) : null;
     sag += ((one ? 1 : 0) - sag) * Math.min(1, dt * 7); lean += ((one ? cutSide : 0) - lean) * Math.min(1, dt * 7);
@@ -408,19 +404,20 @@ window.ROBOT3D = (() => {
       g.at = knee; g.out = out;
     }
   }
-  /* ---------- his right hand (the one on the right of the screen): zoom in and out again, and it goes down; in once more, and it
-     comes up. It shoots only when you click it: from wherever it is it comes forward, closes, and lets go ---------- */
+  /* ---------- his right hand (the one on the right of the screen): zoom in and out again, and it goes down, once, and stays.
+     It shoots only when you click it: the first time the arm goes out straight, and it stays out, so later shots need no lifting ---------- */
   const FIRE = 0.66, IN = 0.82, OUT = 0.93;                       // seconds from the hand closing to the shot; how near counts as in, and as out
-  let dips = 0, inside = false, rest = 0, gun = 0, loaded = false, shot = -1, kick = 0; const muzzle = { p: null };
+  const REACH = [1, 0.1, 0.62];                                 // the straight arm: which way it points from his shoulder
+  let dips = 0, inside = false, out = false, rest = 0, gun = 0, loaded = false, shot = -1, kick = 0; const muzzle = { p: null };
   function armStep(dt) {
-    if (fallT < HIT + 6) { dips = rest = gun = kick = 0; inside = loaded = false; shot = -1; return; }
+    if (fallT < HIT + 6) { dips = rest = gun = kick = 0; inside = loaded = out = false; shot = -1; return; }
     if (!inside && zoomTo < IN) { inside = true; dips++; } else if (inside && zoomTo > OUT) inside = false;
-    const up = (inside && dips > 1) || loaded || (shot >= 0 && shot < FIRE + 0.9), down = !inside && dips > 0; rest = clamp(rest + (down ? dt : -dt) / 1.1); gun = clamp(gun + (up ? dt : -dt) / (loaded ? 0.5 : 0.8));
+    if (!inside && dips) rest = clamp(rest + dt / 1.1); if (out) gun = clamp(gun + dt / 0.6);
     if (loaded && gun >= 1) { loaded = false; shot = 0; }
     if (shot >= 0 && (shot += dt) > 2.4) shot = -1;
     kick = shot > FIRE ? Math.exp(-(shot - FIRE) * 6) : 0;
   }
-  function fire() { if (!heart() || loaded || (shot >= 0 && shot < 1.3)) return false; loaded = true; return true; }
+  function fire() { if (!heart() || loaded || (shot >= 0 && shot < 1.3)) return false; loaded = out = true; return true; }
   // what the page needs to draw the shot: how far it is, where the palm is, and points on its way past the camera (k: 0 to 1)
   function shooting() {
     if (shot < 0 || !muzzle.p) return null; const x = V3.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), y = V3.set(0, 1, 0).applyQuaternion(camera.quaternion).clone(), end = camera.position.clone().addScaledVector(x, 1.1).addScaledVector(y, -0.8);
@@ -441,7 +438,7 @@ window.ROBOT3D = (() => {
       if (hang) target.lerp(V1.copy(shoulder).add(V2.set(s * 0.78, -3.6, 0.45 + sway)), hang);
       const W = place(hand, Wr.clone()).lerp(robot.worldToLocal(target), w), rested = ease(rest), up = ease(gun), last = s > 0 ? ramp(fall.last || 0, 0.1, 0.95) * (1 - rested) * (1 - up) : 0;
       const aim = s > 0 ? Math.max(aimed * (1 - rested), up) : 0, shut = s > 0 && shot >= 0 ? ramp(shot, 0, 0.35) * (1 - ramp(shot, FIRE - 0.04, FIRE + 0.05)) : 0, grip = s < 0 ? aimed : 0, from = robot.worldToLocal(shoulder.clone());
-      if (aim) W.lerp(V2.copy(from).add(V3.set(0.95, 0.62, 3.6 - 0.9 * kick)), aim); if (grip) W.lerp(V2.copy(from).add(V3.set(-1.2, -3.35, -0.7)), grip);      // he holds one palm out, the other hand is a fist
+      if (aim) W.lerp(V2.copy(from).add(V3.set(0.95, 0.62, 3.6)), aim); if (s > 0 && up) W.lerp(V2.copy(from).add(V3.set(...REACH).normalize().multiplyScalar((Sr.distanceTo(Er) + Er.distanceTo(Wr)) * (1 - 0.1 * kick))), up); if (grip) W.lerp(V2.copy(from).add(V3.set(-1.2, -3.35, -0.7)), grip);      // he holds one palm out, the other hand is a fist
       if (last) W.lerp(V2.set(1.0, 6.62, 3.4), last).add(V2.set(0.5, 0, 1).multiplyScalar(Math.sin(last * Math.PI) * 0.7));      // the raised hand of the last picture
       // the hand: open and thrown back, or a fist with the knuckles down; over the knee; at his side with the thumb to the front
       const dir = turnBack(be([s * 0.62, -0.78, 0.1], front ? [s * 0.45, -0.9, 0.05] : [0, -1, 0.12])).lerp(turnBack([-s * 0.1, -0.7, 0.75]), knee).lerp(turnBack([s * 0.06, -1, 0.1]), hang).lerp(V2.set(0.08, 0.97, -0.05), aim).lerp(V2.set(-0.25, -0.95, 0.05), grip).lerp(V2.set(0.18, 0.9, 0.39), last).normalize();
@@ -508,7 +505,7 @@ window.ROBOT3D = (() => {
       const p = c.pts, cut = c.cut, swing = k > 0 ? 0.5 * c.side * (Math.exp(-k * 1.1) * Math.sin(k * 6) + 0.25 * (1 - Math.exp(-k * 3))) : 0, fall = k > 0 ? -2.7 * c.side * (1 - Math.exp(-2.6 * k * k)) : 0;
       const part = (from, to, ox, oy, ang) => { const o = []; for (let i = from; i <= to; i++) { const dx = p[i * 3] - ox, dy = p[i * 3 + 1] - oy, a = ang * clamp(Math.hypot(dx, dy) / 3), cs = Math.cos(a), sn = Math.sin(a); o.push(ox + dx * cs - dy * sn, oy + dx * sn + dy * cs, p[i * 3 + 2]); } return o; }, n = p.length / 3;
       const gone = ramp(k, 0.35, 1.4), shift = (o, y) => (y ? o.map((v, i) => (i % 3 === 1 ? v + y : v)) : o);
-      const up = shift(part(0, cut, p[0], p[1], swing), 8 * gone + recoil()), low = shift(part(cut, n - 1, p[n * 3 - 3], p[n * 3 - 2], fall), -10 * gone - dropped()); c.up.visible = gone < 1; c.low.visible = gone < 1 && fallT < 0.45;
+      const up = shift(part(0, cut, p[0], p[1], swing), 8 * gone + recoil()), low = shift(part(cut, n - 1, p[n * 3 - 3], p[n * 3 - 2], fall), -10 * gone - dropped()); c.up.visible = gone < 1; c.low.visible = gone < 1 && fallT < 0;
       bend(c.up, up); bend(c.low, low); c.end = up.slice(-3);
     }
   }
@@ -717,7 +714,7 @@ window.ROBOT3D = (() => {
   // shoulder, elbow and hand in one piece: the wrist goes to W, the elbow follows from the two lengths of the arm and bends toward `out`
   function pose(side, Sr, Er, Wr, W, qHand, palm, out, k) {
     const bone = (n) => robot.pose8[M.bones.indexOf(n)];
-    const S = place(bone("upperarm01." + side), Sr.clone()), L1 = Sr.distanceTo(Er), L2 = Er.distanceTo(Wr), to = W.clone().sub(S), dist = clamp(to.length(), Math.abs(L1 - L2) + 0.05, L1 + L2 - 0.01);
+    const S = place(bone("upperarm01." + side), Sr.clone()), L1 = Sr.distanceTo(Er), L2 = Er.distanceTo(Wr), to = W.clone().sub(S), dist = clamp(to.length(), Math.abs(L1 - L2) + 0.05, L1 + L2 - 0.001);
     to.normalize(); W.copy(S).addScaledVector(to, dist);
     const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist); out.addScaledVector(to, -out.dot(to)).normalize();
     const E = S.clone().addScaledVector(to, a).addScaledVector(out, Math.sqrt(Math.max(0, L1 * L1 - a * a)));
