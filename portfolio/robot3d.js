@@ -42,15 +42,6 @@ window.ROBOT3D = (() => {
     return { ...h, suit, pos, nor, a1, a2, idx, wgt, tris, move: new Float32Array(raw.slice(at)) };
   }
 
-  async function unpackBody() {
-    const text = atob(window.ROBOT_BODY); window.ROBOT_BODY = null; const bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-    const raw = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer(), len = new Uint32Array(raw, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, len))), n = h.verts, d = new Uint8Array(raw, 4 + len);
-    const pos = new Float32Array(n * 3), four = (row, width) => { const o = new Uint8Array(n * 4); for (let k = 0; k < width; k++) for (let i = 0; i < n; i++) o[i * 4 + k] = d[(row + k) * n + i]; return o; };
-    for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) pos[i * 3 + k] = h.lo[k] + (d[k * n + i] | (d[(k + 3) * n + i] << 8)) / 65535 * (h.hi[k] - h.lo[k]);
-    const q = h.tris * 3, c = 25 * n, tris = new Uint32Array(q); let v = 0; for (let i = 0; i < q; i++) { v = (v + (d[c + i] | (d[c + q + i] << 8) | (d[c + 2 * q + i] << 16) | (d[c + 3 * q + i] << 24))) | 0; tris[i] = v; }
-    return { ...h, pos, nor: new Int8Array(four(6, 3).buffer), a1: four(9, 4), a2: four(13, 4), idx: four(17, 4), wgt: four(21, 4), tris };
-  }
-
   /* ---------- the armour: silver plates on his bones. One arm and one leg are stored; the other side is the mirror ---------- */
   let skin;                                                       // how bright the silver is, plate by plate
   async function picture() {                                      // (the small 3D library here has no loader of its own)
@@ -65,12 +56,11 @@ window.ROBOT3D = (() => {
       Object.assign(s.uniforms, mat, { skin: { value: skin } });
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 at2; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvAt = at2; vRest = position; vRoom = (modelMatrix * vec4(transformed, 1.)).xyz; vHigh = vRoom.y;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm, uHeart; uniform float uEye, uPower, uRaise, uDown, uWipe, uMask; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
-        .replace("#include <color_fragment>", "float far = distance(vRoom, uHeart) - uWipe; if (far < 0.) discard;\nfloat look = texture2D(skin, vAt).r; diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));")
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform float uEye, uPower, uRaise, uDown, uMask; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
+        .replace("#include <color_fragment>", "float look = texture2D(skin, vAt).r; diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = .34 - .1 * look;")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .92;")
-        .replace("#include <opaque_fragment>", `float r = length(vec3(abs(vRest.x), vRest.yz) - PALM); outgoingLight += uPalm * (smoothstep(.2, .13, r) * .7 + smoothstep(.035, .02, abs(r - .225)) * 1.6) * uPower;      // the lamp in each palm
-        outgoingLight += vec3(.2, 1.9, 2.8) * smoothstep(.3, .0, abs(far));      // the bright edge of the change
+        .replace("#include <opaque_fragment>", `float r = length(vec3(abs(vRest.x), vRest.yz) - PALM); outgoingLight += uPalm * (smoothstep(.2, .13, r) * .7 + smoothstep(.035, .02, abs(r - .225)) * 1.6) * uPower;      // the lamp in each palm      // the bright edge of the change
         ${kind ? "{ float x = abs(vRest.x), on = smoothstep(.13, .17, x) * smoothstep(.56, .52, x); outgoingLight = mix(outgoingLight * .3, vec3(.5, 2.2, 4.2) * (.1 + uEye * .45) * smoothstep(1.75, 1.8, uMask) * (uMask > 1.86 && uMask < 1.92 ? .15 : 1.), on); }" : ""}
         outgoingLight *= max(max(smoothstep(3., 5.6, vHigh), uRaise * smoothstep(2.3, 2.7, vRest.x)), uDown);                       // below the chest he sinks into the dark
         #include <opaque_fragment>`.replace("PALM", `vec3(${M.joints.palm.map((v) => v.toFixed(4)).join(", ")})`));
@@ -97,7 +87,7 @@ window.ROBOT3D = (() => {
     robot.add(suit); suit.bind(robot.skeleton, new THREE.Matrix4());
   }
   /* ---------- his mask: its plates fly out of the light in his chest and lock round his head, the face last ---------- */
-  let mask = null, masked = 0, maskTo = 0, clicks = 0;             // masked: seconds into it, up to MASKED
+  let mask = null, masked = 0, maskTo = 0;             // masked: seconds into it, up to MASKED
   const MASKED = 2, FLY = 0.95;
   // where each group swings out to on its way, when it sets off, and how it tumbles
   const PLATES = { back: [[0.5, 0.6, -5], 0, [1, 0.3, 0]], left: [[5, 1, 0.5], 0.14, [0, 1, 0.4]], right: [[-5, 1, 0.5], 0.14, [0, -1, 0.4]], top: [[0.4, 5, 0.5], 0.3, [1, 0, 0.5]], neck: [[0, -0.5, 4.5], 0.42, [1, 0, 0]], face: [[0, 1.6, 6.5], 0.75, [-1, 0.12, 0]], eyes: [[0, 1.6, 6.5], 0.75, [-1, 0.12, 0]] };
@@ -117,7 +107,7 @@ window.ROBOT3D = (() => {
     mask = list;
   }
   function maskMove(dt) {
-    if (fallT < 0) { masked = maskTo = clicks = 0; }
+    if (fallT < 0) { masked = maskTo = 0; }
     masked = clamp(masked + (maskTo ? dt : -dt * 1.6), 0, MASKED); mat.uMask.value = masked; if (!mask) return;
     const head = parts.head, H = new THREE.Matrix4().compose(head.p, head.q, V1.set(head.s, head.s, head.s)), from = reactor.position.clone().sub(head.p).applyQuaternion(head.q.clone().invert()).divideScalar(head.s), M4 = new THREE.Matrix4(), turnQ = qa();
     for (const { m, mid, way } of mask) {
@@ -160,9 +150,9 @@ window.ROBOT3D = (() => {
   function settle(mesh) { halfway(); mesh.pose8.forEach((o, i) => { mesh.skeleton.bones[i].matrix.compose(o.p, o.q, V1.set(o.s, o.s, o.s)); }); }
 
   /* ---------- what it is made of ---------- */
-  function material(uniforms, bare) {                          // bare: his own body, seen only where the armour has gone
+  function material(uniforms) {
     const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.09 });
-    m.customProgramCacheKey = () => (bare ? "bare" : "own");
+    m.customProgramCacheKey = () => "own";
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms);
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uMouth; varying vec2 vJaw; attribute vec4 a1; attribute vec4 a2; varying vec4 v1; varying vec4 v2; varying vec3 vRest, vRoom; varying float vHigh;")
@@ -177,7 +167,7 @@ window.ROBOT3D = (() => {
         .replace("#include <project_vertex>", "#include <project_vertex>\nv1 = a1; v2 = a2; vRest = position; vRoom = (modelMatrix * vec4(transformed, 1.)).xyz; vHigh = vRoom.y;");
       // what was stretched between the lips is left out, so the mouth is open there
       s.fragmentShader = s.fragmentShader.replace("void main() {", "void main() {\nif (uMask > 1.68 || (uMask > 1.4 && (vRest.z < .8 || vRest.y > 9.2 || vRest.y < 7.3))) discard;      // the mask is over it\nif (uMouth > 0. && vJaw.y > .06 && vJaw.x > .02 && vJaw.x < .98) discard;").replace("#include <common>", `#include <common>
-        varying vec4 v1; varying vec4 v2; varying vec3 vRest, vRoom; varying float vHigh; uniform vec3 uHeart; varying vec2 vJaw; uniform float uWipe, uMouth, uMask;
+        varying vec4 v1; varying vec4 v2; varying vec3 vRest, vRoom; varying float vHigh; varying vec2 vJaw; uniform float uMouth, uMask;
         uniform vec3 uGlow; uniform float uEye, uTime, uPower, uRaise, uDown;
         float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -228,7 +218,6 @@ window.ROBOT3D = (() => {
         }
 `)
         .replace("#include <color_fragment>", `
-        ${bare ? "float far = distance(vRoom, uHeart) - uWipe; if (far > 0.) discard;" : ""}
         int kind = int(floor(v2.w * 8. + .5)); float shell = smoothstep(.55, .72, v1.x), worn = n3(vRest * 2.2) * .5 + n3(vRest * 5.1) * .3 + n3(vRest * 11.) * .2;
         diffuseColor.rgb = mix(mix(vec3(.018, .022, .024), vec3(.36, .37, .37), shell), vec3(.006, .008, .009), v1.y);
         float ro = .12 + shell * .13 + worn * .12, me = .9 - shell * .25;
@@ -259,7 +248,6 @@ window.ROBOT3D = (() => {
         .replace("#include <opaque_fragment>", `
         float shade = mix(1., v2.y * v2.y, .85); outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular) * shade + lit;
         outgoingLight *= max(max(smoothstep(3.3, 6.3, vHigh), uRaise * smoothstep(1.9, 2.5, vRest.x)), uDown);                       // the chest sinks into the dark
-        ${bare ? "outgoingLight += vec3(.2, 1.9, 2.8) * smoothstep(.3, .0, abs(far));" : ""}
         #include <opaque_fragment>`);
     };
     return m;
@@ -270,112 +258,11 @@ window.ROBOT3D = (() => {
     g.setIndex(new THREE.BufferAttribute(index, 1)); return g;
   }
 
-  /* ---------- the change: a press on the light in his chest takes the armour off, and puts it back ---------- */
-  let said = 0, bare = null, wipe = 0, wipeTo = 0;                          // his own body; how far the change has run, 0 armour to 1 bare
-  function wiped(m) {
-    m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uWipe: mat.uWipe, uHeart: mat.uHeart });
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <project_vertex>", "#include <project_vertex>\nvRoom = (modelMatrix * vec4(transformed, 1.)).xyz;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom; uniform vec3 uHeart; uniform float uWipe;").replace("#include <color_fragment>", "#include <color_fragment>\nfloat far = distance(vRoom, uHeart) - uWipe; if (far > 0.) discard;")
-        .replace("#include <opaque_fragment>", "outgoingLight += vec3(.2, 1.9, 2.8) * smoothstep(.3, .0, abs(far));\n#include <opaque_fragment>");
-    }; return m;
-  }
-  function turned(profile, m, S = 24) {                                   // a solid turned on a lathe: [radius, height] from bottom to top
-    const pos = [], ix = [], g = new THREE.BufferGeometry();
-    profile.forEach(([r, y]) => { for (let j = 0; j <= S; j++) { const q = j / S * 6.2832; pos.push(Math.cos(q) * r, y, Math.sin(q) * r); } });
-    for (let i = 0; i < profile.length - 1; i++) for (let j = 0; j < S; j++) { const a = i * (S + 1) + j, b = a + S + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); }
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix); g.computeVertexNormals();
-    const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o;
-  }
-  // an armour plate: a flat outline (x, y), pushed out to a given thickness, its face a little smaller than its back
-  function slabOf(outline, z0, z1, m, inset = 0.86) {
-    const n = outline.length, cx = outline.reduce((a, p) => a + p[0], 0) / n, cy = outline.reduce((a, p) => a + p[1], 0) / n;
-    const back = outline.map(([x, y]) => [x, y, z0]), face = outline.map(([x, y]) => [cx + (x - cx) * inset, cy + (y - cy) * inset, z1]), pos = [];
-    for (let i = 0; i < n; i++) { const k = (i + 1) % n; pos.push(...back[i], ...back[k], ...face[k], ...back[i], ...face[k], ...face[i]); }
-    for (let i = 1; i < n - 1; i++) pos.push(...face[0], ...face[i], ...face[i + 1], ...back[0], ...back[i + 1], ...back[i]);
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals();
-    const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o;
-  }
-  function bareLegs() {
-    const metal = (color, roughness) => wiped(new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.9, side: 2, flatShading: true }));
-    const steel = metal(0x9aa2a4, 0.28), gun = metal(0x3c464c, 0.32), pale = metal(0xc3cbcd, 0.4), black = metal(0x0b0f11, 0.3);
-    const group = new THREE.Group(), add = (o) => { group.add(o); return o; }, part = (...list) => { const g = new THREE.Group(); for (const o of list) g.add(o); return g; };
-    const squash = (o, x, z) => { o.scale.set(x, 1, z); return o; };
-    const ball = (r, m) => { const o = add(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10), m)); o.castShadow = true; return o; };
-    const smooth = new Map(), lathe = (profile, m) => { if (!smooth.has(m)) { const c = wiped(m.clone()); c.flatShading = false; smooth.set(m, c); } return turned(profile, smooth.get(m), 20); };
-    const side = (s) => {
-      const x = (list) => list.map(([a, b]) => [a * s, b]);      // the same plate, mirrored for the other leg
-      // thigh: hip at 0, knee at 3
-      const thigh = part(squash(lathe([[0, -0.3], [0.4, -0.22], [0.64, 0.25], [0.7, 0.7], [0.72, 1.3], [0.62, 2.0], [0.56, 2.45], [0.4, 2.75], [0, 2.8]], steel), 1, 0.9),
-        slabOf(x([[-0.42, 0.55], [0.5, 0.5], [0.6, 1.5], [0.36, 2.45], [-0.3, 2.45], [-0.52, 1.6]]), 0.4, 0.78, steel),
-        slabOf(x([[0.56, 0.45], [0.9, 0.7], [0.86, 1.6], [0.62, 2.15], [0.52, 1.4]]), -0.2, 0.3, gun),
-        slabOf(x([[-0.26, 2.15], [0.3, 2.15], [0.24, 2.6], [-0.2, 2.6]]), 0.45, 0.72, gun));
-      // shin: knee at 0, ankle at 3; a calf that swells and a flared cuff over the boot
-      const shin = part(squash(lathe([[0, 0.15], [0.36, 0.2], [0.52, 0.6], [0.58, 1.15], [0.42, 1.95], [0.33, 2.35], [0.4, 2.45], [0, 2.5]], steel), 1, 0.95),
-        squash(lathe([[0.3, 2.25], [0.46, 2.35], [0.6, 2.85], [0.56, 2.95], [0.3, 2.95]], pale), 1.05, 1),
-        slabOf(x([[-0.36, 0.3], [0.36, 0.3], [0.44, 0.85], [0.1, 2.05], [-0.1, 2.05], [-0.44, 0.85]]), 0.3, 0.68, gun),
-        slabOf([[-0.06, 1.95], [0.06, 1.95], [0.06, 2.4], [-0.06, 2.4]], 0.25, 0.47, pale),
-        slabOf(x([[0.42, 0.45], [0.74, 0.6], [0.7, 1.5], [0.46, 1.8]]), -0.35, 0.18, steel),
-        slabOf([[-0.035, 0.9], [0.035, 0.9], [0.035, 1.25], [-0.035, 1.25]], 0.66, 0.71, black, 1));
-      for (let i = 0; i < 3; i++) for (const y of [0.5, 1.05]) shin.add(slabOf(x([[0.56, y + i * 0.13], [0.8, y + 0.05 + i * 0.13], [0.8, y + 0.11 + i * 0.13], [0.56, y + 0.06 + i * 0.13]]), 0.18, 0.26, pale, 1));
-      // the knee cap: a pale surround with a raised dark boss, facing forward
-      const cap = part(slabOf([[-0.5, -0.1], [-0.34, 0.46], [0.34, 0.46], [0.5, -0.1], [0.24, -0.5], [-0.24, -0.5]], -0.15, 0.22, pale),
-        slabOf([[-0.3, -0.12], [-0.2, 0.24], [0.2, 0.24], [0.3, -0.12], [0.16, -0.42], [-0.16, -0.42]], 0.2, 0.42, gun, 0.78));
-      // the boot: ankle at the origin, toes toward +z
-      const slab = (outline, half, m, inset) => { const o = slabOf(outline, -half, half, m, inset); o.rotation.y = -Math.PI / 2; return o; };     // outline is (z, y)
-      const boot = part(slab([[-0.55, -0.34], [1.15, -0.34], [1.15, -0.08], [0.62, 0.14], [0.2, 0.4], [-0.45, 0.4]], 0.5, steel, 0.9),
-        slab([[0.82, -0.3], [1.42, -0.3], [1.38, -0.06], [0.9, 0.08]], 0.44, gun, 0.9), slab([[-0.72, -0.34], [-0.36, -0.34], [-0.36, 0.18], [-0.66, 0.08]], 0.44, gun, 0.92),
-        slab([[-0.72, -0.46], [1.42, -0.46], [1.46, -0.32], [-0.74, -0.32]], 0.53, black, 0.98));
-      return { s, hip: ball(0.55, black), knee: ball(0.42, black), ankle: ball(0.3, black), thigh: add(thigh), shin: add(shin), cap: add(cap), boot: add(boot) };
-    };
-    const pelvis = add(lathe([[0, 1.15], [0.55, 1.25], [1.15, 1.75], [1.3, 2.3], [1.12, 3.0], [0.9, 3.5], [0, 3.6]], steel)), belt = add(lathe([[1.2, 2.0], [1.34, 2.12], [1.34, 2.38], [1.22, 2.5]], black));
-    group.visible = false; scene.add(group); return { group, pelvis, belt, L: side(1), R: side(-1) };
-  }
-  async function bareBuild() {
-    if (!window.ROBOT_BODY) return; const B = await unpackBody(); const mesh = new THREE.SkinnedMesh(geometry(B, B.tris), material({ ...mat }, true)); skeleton(mesh); mesh.castShadow = mesh.receiveShadow = true;
-    // how each part of his own arms lies beside the same part of the armour, both at rest
-    const frame = (y, x) => { const a = y.clone().normalize(), b = x.clone().addScaledVector(a, -x.dot(a)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(b, a, b.clone().cross(a))); };
-    const beside = (y1, x1, y0, x0) => frame(y1, x1).multiply(frame(y0, x0).invert()), arms = {};
-    for (const s of ["L", "R"]) {
-      const of = (m) => {
-        const j = m.joints, S = mirror(s, j.shoulder), E = mirror(s, j.elbow), W = mirror(s, j.wrist), up = E.clone().sub(S), on = W.clone().sub(E), bend = up.clone().cross(on), g = m.fold[s].fingers, mid = v3(g[2][1][1]).sub(v3(g[2][0][1])).normalize();
-        return { S, E, W, up, on, bend, mid, palm: v3(g[2][0][2]).cross(mid), fingers: g.map((k) => k.map((q, i) => ({ name: q[0], at: v3(q[1]), axis: v3(q[2]), dir: v3(k[i < 2 ? i + 1 : 2][1]).sub(v3(k[i < 2 ? i : 1][1])) }))) };
-      }, a = of(M), b = of(B);
-      arms[s] = { ...b, qu: beside(a.up, a.bend, b.up, b.bend), qf: beside(a.on, a.bend, b.on, b.bend), qh: beside(a.mid, a.palm, b.mid, b.palm), qn: b.fingers.map((k, n) => k.map((q, i) => beside(a.fingers[n][i].dir, a.fingers[n][i].axis, q.dir, q.axis))) };
-    }
-    const legs = bareLegs(); mesh.visible = false; robot.add(mesh); if (R.compileAsync) { mesh.visible = legs.group.visible = true; await R.compileAsync(scene, camera).catch(() => {}); mesh.visible = legs.group.visible = false; }
-    bare = { mesh, arms, legs };
-  }
-  function bareMove(dt) {
-    if (fallT < 0) wipe = wipeTo = 0;
-    if (!bare) return; wipe += clamp(wipeTo - wipe, -dt / 1.3, dt / 1.3); const on = wipe > 0; bare.mesh.visible = bare.legs.group.visible = on; suit.visible = wipe < 1; if (fallT >= 0) legs.group.visible = wipe < 1;
-    robot.updateMatrixWorld(true); mat.uHeart.value.copy(reactor.position).applyMatrix4(robot.matrixWorld); mat.uWipe.value = on ? 0.2 + 15.5 * wipe * (0.35 + 0.65 * wipe) : -1; if (!on) return;
-    const from = robot.pose8, to = bare.mesh.pose8, id = (n) => M.bones.indexOf(n);
-    from.forEach((o, i) => { to[i].p.copy(o.p); to[i].q.copy(o.q); to[i].s = o.s; });
-    const set = (n, q, rest, at) => { const o = to[id(n)]; o.q.copy(q); o.s = 1; o.p.copy(at).sub(rest.clone().applyQuaternion(q)); return o; };
-    for (const s of ["L", "R"]) {
-      const a = bare.arms[s], q = (n, k) => from[id(n)].q.clone().multiply(k), qu = q("upperarm01." + s, a.qu), qf = q("lowerarm01." + s, a.qf), qh = q("wrist." + s, a.qh);
-      const S = place(parts.chest, a.S.clone()), E = S.clone().add(a.up.clone().applyQuaternion(qu)), W = E.clone().add(a.on.clone().applyQuaternion(qf));
-      set("upperarm01." + s, qu, a.S, S); set("lowerarm01." + s, qf, a.E, E);
-      const d = a.on.clone().applyQuaternion(qf).normalize(), r = qh.clone().multiply(qf.clone().invert()), k = r.x * d.x + r.y * d.y + r.z * d.z, twist = new THREE.Quaternion(d.x * k, d.y * k, d.z * k, r.w).normalize();      // the forearm turns halfway with the hand
-      set("lowerarm02." + s, new THREE.Quaternion().slerp(twist, 0.5).multiply(qf), a.E, E);
-      const hand = set("wrist." + s, qh, a.W, W); for (let i = 1; i < 5; i++) set("metacarpal" + i + "." + s, qh, a.W, W);
-      a.fingers.forEach((g, n) => { let P = place(hand, g[0].at.clone()); g.forEach((j, i) => { const qj = q(j.name, a.qn[n][i]); set(j.name, qj, j.at, P); if (i < 2) P = P.clone().add(g[i + 1].at.clone().sub(j.at).applyQuaternion(qj)); }); });
-    }
-    to.forEach((o, i) => { bare.mesh.skeleton.bones[i].matrix.compose(o.p, o.q, V1.set(o.s, o.s, o.s)); });
-    const L = bare.legs; for (const o of [L.pelvis, L.belt]) { o.position.copy(robot.localToWorld(v3([0, -0.72, 0]))); o.quaternion.copy(robot.quaternion); o.scale.set(1.02, 1.2, 0.72); }
-    for (const [g, l] of [[L.L, legs.L], [L.R, legs.R]]) {
-      const hip = l.thigh.position, knee = l.knee.position, foot = l.foot.position.clone(); foot.y -= 0.2;
-      g.hip.position.copy(hip); g.knee.position.copy(knee); g.ankle.position.copy(foot);
-      g.thigh.position.copy(hip); g.thigh.quaternion.copy(l.thigh.quaternion); g.thigh.scale.set(1.05, knee.distanceTo(hip) / 3, 1.05);
-      g.shin.position.copy(knee); g.shin.quaternion.copy(l.shin.quaternion); g.shin.scale.set(1.05, foot.distanceTo(knee) / 3, 1.05);
-      g.cap.position.copy(knee).addScaledVector(l.out, 0.42); g.cap.quaternion.copy(l.knee.quaternion).multiply(T1.setFromAxisAngle(V1.set(0, 0, 1), Math.PI)); g.boot.position.copy(foot); g.boot.quaternion.copy(l.foot.quaternion); g.boot.scale.setScalar(1.25);
-    }
-  }
+  let said = 0;
   // where the light in his chest is on the screen, once he stands; and the press on it
-  function heart() { if (fallT < STANDS || !bare) return null; const c = V3.copy(reactor.position).applyMatrix4(robot.matrixWorld), a = at(c.x, c.y, c.z), b = at(c.x, c.y + 0.5, c.z); return { x: a[0], y: a[1], r: Math.abs(b[1] - a[1]) }; }
-  // each press: the mask comes onto his face; the mask and the armour go; the armour is back
-  function change() { if (!heart()) return null; clicks = (clicks + 1) % 3; maskTo = clicks === 1 && mask ? 1 : 0; if (clicks === 1 && !mask) clicks = 2; wipeTo = clicks === 2 ? 1 : 0; return ["armour", "mask", "bare"][clicks]; }
+  function heart() { if (fallT < STANDS || !suit) return null; const c = V3.copy(reactor.position).applyMatrix4(robot.matrixWorld), a = at(c.x, c.y, c.z), b = at(c.x, c.y + 0.5, c.z); return { x: a[0], y: a[1], r: Math.abs(b[1] - a[1]) }; }
+  // each press: the mask comes onto his face, or goes
+  function change() { if (!heart() || !mask) return null; maskTo = 1 - maskTo; return maskTo ? "mask" : "face"; }
 
   /* ---------- the cables behind; all but two are cut when the power goes ---------- */
   function tube(pts, r) {
@@ -456,7 +343,7 @@ window.ROBOT3D = (() => {
     fall.u = u; fall.drop = u < 0 ? 0.5 * GRAV * fallT * fallT : BASE - (FLOOR + k[1] - 0.45 * jar);      // the knees and the arm take the blow
     fall.slump = 0; fall.lag = 0; fall.limp = ramp(fallT, 0, 0.55);
     fall.pitch = k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
-    fall.rise = ramp(u, 2.0, 3.5); fall.lift = ramp(u, 1.6, 3.0); fall.last = ramp(u, 8.4, 10.3); fall.aim = ramp(u, 4.5, 5.5) * (1 - ramp(u, 8.4, 9.4) * (1 - ease(wipe)));      // (his own arms are longer: they stay beside his face)
+    fall.rise = ramp(u, 2.0, 3.5); fall.lift = ramp(u, 1.6, 3.0); fall.last = ramp(u, 8.4, 10.3); fall.aim = ramp(u, 4.5, 5.5) * (1 - ramp(u, 8.4, 9.4));
     fall.round = ramp(u, 4.5, 5.9);
          // last: the closing picture, head down and one hand raised in blue light
     fall.dead = u < 0 ? 0 : ramp(u, 0, 0.15) * (1 - ramp(u, 0.8, 1.2)) * 0.8;
@@ -521,19 +408,19 @@ window.ROBOT3D = (() => {
       g.at = knee; g.out = out;
     }
   }
-  /* ---------- your zoom moves his hand (the one on the right of the screen): in and out again, and it goes down; in once more,
-     and it comes up, closes, and shoots. After that every zoom in shoots, and so does a click on the hand ---------- */
+  /* ---------- his right hand (the one on the right of the screen): zoom in and out again, and it goes down; in once more, and it
+     comes up. It shoots only when you click it: from wherever it is it comes forward, closes, and lets go ---------- */
   const FIRE = 0.66, IN = 0.82, OUT = 0.93;                       // seconds from the hand closing to the shot; how near counts as in, and as out
   let dips = 0, inside = false, rest = 0, gun = 0, loaded = false, shot = -1, kick = 0; const muzzle = { p: null };
   function armStep(dt) {
     if (fallT < HIT + 6) { dips = rest = gun = kick = 0; inside = loaded = false; shot = -1; return; }
-    if (!inside && zoomTo < IN) { inside = true; if (++dips > 1) loaded = true; } else if (inside && zoomTo > OUT) { inside = loaded = false; }
-    const up = inside && dips > 1, down = !inside && dips > 0; rest = clamp(rest + (down ? dt : -dt) / 1.1); gun = clamp(gun + (up || (shot >= 0 && shot < FIRE + 0.3) ? dt : -dt) / 0.8);
+    if (!inside && zoomTo < IN) { inside = true; dips++; } else if (inside && zoomTo > OUT) inside = false;
+    const up = (inside && dips > 1) || loaded || (shot >= 0 && shot < FIRE + 0.9), down = !inside && dips > 0; rest = clamp(rest + (down ? dt : -dt) / 1.1); gun = clamp(gun + (up ? dt : -dt) / (loaded ? 0.5 : 0.8));
     if (loaded && gun >= 1) { loaded = false; shot = 0; }
     if (shot >= 0 && (shot += dt) > 2.4) shot = -1;
     kick = shot > FIRE ? Math.exp(-(shot - FIRE) * 6) : 0;
   }
-  function fire() { if (gun < 1 || !inside || (shot >= 0 && shot < 1.3)) return false; shot = 0; return true; }
+  function fire() { if (!heart() || loaded || (shot >= 0 && shot < 1.3)) return false; loaded = true; return true; }
   // what the page needs to draw the shot: how far it is, where the palm is, and points on its way past the camera (k: 0 to 1)
   function shooting() {
     if (shot < 0 || !muzzle.p) return null; const x = V3.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), y = V3.set(0, 1, 0).applyQuaternion(camera.quaternion).clone(), end = camera.position.clone().addScaledVector(x, 1.1).addScaledVector(y, -0.8);
@@ -552,7 +439,7 @@ window.ROBOT3D = (() => {
       const target = front ? shoulder.clone().add(V1.set(s * mix(2.5, 3.0, slam), mix(-2.45, -0.95, slam), mix(0.1, -0.95, slam))) : shoulder.clone().add(V1.set(s * 2.5, -2.45, 0.1)).lerp(V2.set(s * k[16], FLOOR + 1.13, k[17]), slam);
       if (knee) target.lerp(leg.at.clone().add(V1.set(s * 0.1, 0.95, -0.25)), knee);
       if (hang) target.lerp(V1.copy(shoulder).add(V2.set(s * 0.78, -3.6, 0.45 + sway)), hang);
-      const W = place(hand, Wr.clone()).lerp(robot.worldToLocal(target), w), rested = ease(rest), up = ease(gun), last = s > 0 ? ramp(fall.last || 0, 0.1, 0.95) * (1 - ease(wipe)) * (1 - rested) * (1 - up) : 0;
+      const W = place(hand, Wr.clone()).lerp(robot.worldToLocal(target), w), rested = ease(rest), up = ease(gun), last = s > 0 ? ramp(fall.last || 0, 0.1, 0.95) * (1 - rested) * (1 - up) : 0;
       const aim = s > 0 ? Math.max(aimed * (1 - rested), up) : 0, shut = s > 0 && shot >= 0 ? ramp(shot, 0, 0.35) * (1 - ramp(shot, FIRE - 0.04, FIRE + 0.05)) : 0, grip = s < 0 ? aimed : 0, from = robot.worldToLocal(shoulder.clone());
       if (aim) W.lerp(V2.copy(from).add(V3.set(0.95, 0.62, 3.6 - 0.9 * kick)), aim); if (grip) W.lerp(V2.copy(from).add(V3.set(-1.2, -3.35, -0.7)), grip);      // he holds one palm out, the other hand is a fist
       if (last) W.lerp(V2.set(1.0, 6.62, 3.4), last).add(V2.set(0.5, 0, 1).multiplyScalar(Math.sin(last * Math.PI) * 0.7));      // the raised hand of the last picture
@@ -627,7 +514,7 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the reactor in his chest: a metal ring, ten coils and a white core; it dies with him and lights again ---------- */
-  const HEART = [0, 5.77, 1.98], HEART0 = [0, 5.55, 1.23];      // on the armour, and on his own chest
+  const HEART = [0, 5.77, 1.98];
   let reactor;
   function reactorBuild() {
     // the 3D library here is a small one: rings are made like the wires, discs are flattened balls, coils are flat plates
@@ -646,7 +533,7 @@ window.ROBOT3D = (() => {
     g.glow = glow; g.core = core; g.lamp = lamp; robot.add(g); return g;
   }
   function reactorMove(now, off, since) {
-    const o = parts.chest; const w = ramp(wipe, 0, 0.25); place(o, reactor.position.set(mix(HEART[0], HEART0[0], w), mix(HEART[1], HEART0[1], w), mix(HEART[2], HEART0[2], w))); reactor.quaternion.copy(o.q).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), -0.38)); reactor.scale.setScalar(o.s * mix(0.8, 0.95, w));
+    const o = parts.chest; place(o, reactor.position.set(...HEART)); reactor.quaternion.copy(o.q).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), -0.38)); reactor.scale.setScalar(o.s * 0.8);
     const beat = 0.85 + 0.15 * Math.sin(now * 3.2), power = mix(1, 0.1 + 0.08 * Math.max(0, Math.sin(now * 19)), off) * beat + Math.exp(-since * 7) * 0.6 + said * 0.9;
     reactor.glow.uniforms.col.value.set(0.25 * power, 2.1 * power, 2.6 * power); reactor.core.uniforms.col.value.set(2.4 * power, 3.6 * power, 4 * power); reactor.lamp.intensity = 2.2 * power * (1 - 0.6 * (fall.aim || 0));
     if (fall.aim) { reactor.core.uniforms.col.value.multiplyScalar(1 + 1.2 * fall.aim); reactor.glow.uniforms.col.value.multiplyScalar(1 + 0.8 * fall.aim); }
@@ -693,7 +580,7 @@ window.ROBOT3D = (() => {
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); V3 = va(); ONE = va();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 60);
-    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uWipe: { value: -1 }, uMouth: { value: 0 }, uMask: { value: 0 }, uHeart: { value: new THREE.Vector3() } };
+    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uMouth: { value: 0 }, uMask: { value: 0 } };
     robot = new THREE.SkinnedMesh(geometry(M, M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot); suitBuild();
     // lights: a soft box in front, one behind each shoulder, a big weak one below
     THREE.RectAreaLightUniformsLib.init();
@@ -1020,7 +907,7 @@ window.ROBOT3D = (() => {
     if (lights.spot) { lights.spot.target.position.y = 7 - (fallT >= 0 ? fall.drop : 0); lights.spot.target.updateMatrixWorld(); }
     const off = Math.max(ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)) * free0, fall.dead * (fall.dead < 1 ? 0.75 + 0.25 * Math.sign(Math.sin(now * 37)) : 1)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
     said += ((o.voice || 0) - said) * Math.min(1, dt * 22); mat.uMouth.value = said > 0.01 ? said : 0;      // his mouth, and the light in his chest, go with his voice
-    neckMove(); reactorMove(now, off, since); bareMove(o.dt); maskMove(o.dt); tear(t, o.dt); hold(robot.position.y);
+    neckMove(); reactorMove(now, off, since); robot.updateMatrixWorld(true); maskMove(o.dt); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
     mat.uTime.value = now; mat.uPalm.value.set(mix(0.05, 1.5, o.warm), mix(0.85, 0.42, o.warm), mix(0.78, 0.03, o.warm)); if (fall.aim) { const g = fall.aim * (0.92 + 0.08 * Math.sin(now * 9)); mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); }
     muzzleMove();     // the palm lamps turn orange with the light
@@ -1055,7 +942,7 @@ window.ROBOT3D = (() => {
     if (!window.THREE || !window.ROBOT_MODEL || !window.DecompressionStream) return false;
     cv = canvas; R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
     R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap; R.setPixelRatio(1);
-    M = await unpack(); await picture(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); bareBuild().then(maskBuild).catch((e) => console.warn(e)); return true;
+    M = await unpack(); await picture(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); maskBuild().catch((e) => console.warn(e)); return true;
   }
-  return { start, draw, at, heart, change, fire, shooting, armUp: () => gun >= 1 && inside, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 10.2, zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, floorY: FLOOR, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, heart, change, fire, shooting, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 10.2, zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, floorY: FLOOR, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
