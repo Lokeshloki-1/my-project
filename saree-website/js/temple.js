@@ -12,7 +12,7 @@ function start() {
   const space = document.createElement('div'); space.id = 'templeSpace'
   document.querySelector('#stage').before(space)
   const ui = document.createElement('div'); ui.id = 'temple'
-  ui.innerHTML = `<div class="storm"><i></i><i></i></div><div class="gold-sky"></div><div class="sun"></div><div class="rainbow"></div><canvas class="scene"></canvas><canvas class="rain"></canvas><div class="shine"></div><span class="down" aria-hidden="true"></span><button class="past">Skip to the shop ›</button>`
+  ui.innerHTML = `<div class="dawn"></div><div class="gold-sky"></div><div class="sun"></div><canvas class="scene"></canvas><div class="beams"></div><div class="shine"></div><span class="down" aria-hidden="true"></span><button class="past">Skip to the shop ›</button>`
   document.body.append(ui)
   ui.querySelector('.past').onclick = () => scrollTo({ top: space.offsetHeight, behavior: 'instant' })
   const end = () => space.offsetHeight
@@ -30,7 +30,7 @@ async function run(ui, end) {
   const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' })
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, .1, 80)
   const X = px => (px - 545) / 100, Y = py => (915 - py) / 100
-  const tinted = []   // materials that brighten as the storm clears: [material, strength]
+  const tinted = []   // materials that brighten with the sunrise: [material, strength, own colour]
   const mat = (map, k = 1, o = {}) => { const m = new THREE.MeshBasicMaterial({ map, alphaTest: .4, side: THREE.DoubleSide, ...o }); tinted.push([m, k, m.color.clone()]); return m }
   const mesh = (geo, m, x, y, z, into = scene) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); into.add(o); return o }
 
@@ -45,42 +45,42 @@ async function run(ui, end) {
   const face = mat(front), back = [.55, .42, .32, .24].map(k => mat(front, k))
   const mirror = mat(front, .7)
   const blocks = []
-  function block(geo, faceMat, sides, x, y, z, t0, dur, from, turn) {
+  function block(geo, faceMat, sides, x, y, z, t0, dur, drop) {
     const g = new THREE.Group(); mesh(geo, faceMat, 0, 0, 0, g)
     sides.forEach((m, i) => mesh(geo, m, 0, 0, -.08 * (i + 1), g))
     scene.add(g)
     const image = mesh(geo, faceMat === face ? mirror : faceMat, x, -y, z); image.scale.y = -1
-    blocks.push({ g, image, x, y, z, t0, dur, from, turn })
+    blocks.push({ g, image, x, y, z, t0, dur, drop })
   }
-  // one course of stones: from py y0 to y1, cut at the given px, laid between t0 and t1
-  function course(y0, y1, xs, t0, t1, fall = 2.2) {
-    const n = xs.length - 1, order = [...Array(n).keys()].sort((a, b) => Math.abs(a - (n - 1) / 2) - Math.abs(b - (n - 1) / 2)).reverse()
-    order.forEach((i, k) => {
-      const x0 = xs[i], x1 = xs[i + 1], side = (x0 + x1) / 2 < 545 ? -1 : 1
-      const at = t0 < 0 ? -1 : t0 + (t1 - t0) * .55 * k / Math.max(1, n - 1)
-      block(cut(x0, y0, x1, y1), face, back, X((x0 + x1) / 2), Y((y0 + y1) / 2), 0, at, (t1 - t0) * .45, [side * (.5 + k % 3 * .5), fall + k % 2 * .8, 2.5 + k % 3], side * (.18 + k % 2 * .12))
-    })
+  // one course of stones: from py y0 to y1, cut at the given px, dropped one after another between t0 and t1
+  const DROP = 24
+  function course(y0, y1, xs, t0, t1) {
+    const n = xs.length - 1
+    for (let i = 0; i < n; i++) {
+      const x0 = xs[i], x1 = xs[i + 1]
+      block(cut(x0, y0, x1, y1), face, back, X((x0 + x1) / 2), Y((y0 + y1) / 2), 0, t0 + (t1 - t0) * .6 * i / Math.max(1, n - 1), (t1 - t0) * .4, DROP)
+    }
   }
   const wall = [0, 100, 174, 300, 366, 430, 540, 641, 705, 772, 897, 985, 1091]
-  course(855, 915, [0, 110, 230, 340, 430, 641, 750, 860, 975, 1091], -1, -1)     // adhisthanam: already there
-  course(785, 855, [0, 90, 200, 320, 430, 641, 770, 880, 1000, 1091], .03, .11)
-  course(695, 785, wall, .10, .17); course(605, 695, wall, .15, .22); course(505, 605, wall, .20, .27)
-  course(455, 505, [0, 120, 250, 350, 545, 740, 840, 960, 1091], .27, .34, 3)    // gateway beam
-  course(330, 455, [0, 110, 175, 300, 390, 490, 590, 690, 790, 915, 970, 1091], .40, .47, 3)
-  course(235, 330, [150, 260, 380, 470, 620, 710, 830, 940], .46, .51, 3)
-  course(150, 235, [180, 300, 430, 545, 660, 790, 900], .49, .54, 3)
-  course(75, 150, [230, 330, 450, 545, 640, 760, 860], .52, .57, 3)
-  course(0, 75, [240, 330, 413, 490, 562, 643, 720, 850], .56, .63, 3.5)         // kalasam
+  course(855, 915, [0, 110, 230, 340, 430, 641, 750, 860, 975, 1091], .02, .09)    // adhisthanam
+  course(785, 855, [0, 90, 200, 320, 430, 641, 770, 880, 1000, 1091], .07, .14)
+  course(695, 785, wall, .12, .19); course(605, 695, wall, .17, .24); course(505, 605, wall, .22, .29)
+  course(455, 505, [0, 120, 250, 350, 545, 740, 840, 960, 1091], .28, .35)       // gateway beam
+  course(330, 455, [0, 110, 175, 300, 390, 490, 590, 690, 790, 915, 970, 1091], .39, .46)
+  course(235, 330, [150, 260, 380, 470, 620, 710, 830, 940], .45, .50)
+  course(150, 235, [180, 300, 430, 545, 660, 790, 900], .49, .54)
+  course(75, 150, [230, 330, 450, 545, 640, 760, 860], .53, .58)
+  course(0, 75, [240, 330, 413, 490, 562, 643, 720, 850], .58, .65)              // kalasam
   // the two guardians step into their niches
-  ;[[guardL, 237, -1, .345], [guardR, 834, 1, .365]].forEach(([tex, px, side, at]) => {
+  ;[[guardL, 237, .345], [guardR, 834, .37]].forEach(([tex, px, at]) => {
     const m = mat(tex, 1.05)
-    block(new THREE.PlaneGeometry(1.26, 2.38), m, [mat(tex, .4)], X(px), Y(631), .12, at, .05, [side * 2.6, .4, 3.5], side * .5)
+    block(new THREE.PlaneGeometry(1.26, 2.38), m, [mat(tex, .4)], X(px), Y(631), .12, at, .05, DROP)
   })
   // the compound wall runs on to both sides, rising with the temple's own walls
   const compound = []
   for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
     const w = mesh(cut(0, 600, 160, 915), mat(front, .5), side * (5.45 + .8 + i * 1.6), 1.575, -.45)
-    w.scale.x = (i % 2 ? 1 : -1) * side; compound.push([w, .11 + i * .03])
+    w.scale.x = (i % 2 ? 1 : -1) * side; compound.push([w, .12 + i * .035])
   }
 
   // dust where each stone lands
@@ -148,14 +148,11 @@ async function run(ui, end) {
   }
   mesh(new THREE.PlaneGeometry(2.2, 3.86), new THREE.MeshBasicMaterial({ map: inner }), CX, 1.86, -9.6, hall)
 
-  /* ---------- the frame, the sky, the rain ---------- */
+  /* ---------- the frame and the sunrise ---------- */
   let W = 0, H = 0, view = 11.4, horizon = .73
-  const rainCv = ui.querySelector('.rain'), rg = rainCv.getContext('2d')
-  const drops = Array.from({ length: 260 }, (_, i) => [(i * 0.618034) % 1, (i * 0.414214) % 1, .6 + (i % 7) / 10])
   function size() {
     W = ui.clientWidth; H = ui.clientHeight
     gl.setPixelRatio(Math.min(devicePixelRatio, 1.75)); gl.setSize(W, H, false)
-    rainCv.width = W; rainCv.height = H
     // wide screens fit the height, tall ones the width
     view = Math.max(11.6, 11.3 * H / W)
     const top = view > 11.6 ? 825 - view * 100 * .56 : -60
@@ -164,28 +161,28 @@ async function run(ui, end) {
   size(); addEventListener('resize', size)
 
   const clamp = v => Math.min(1, Math.max(0, v)), span = (p, a, b) => clamp((p - a) / (b - a)), soft = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t
-  const storm = new THREE.Color(.42, .47, .62), day = new THREE.Color(1, 1, 1), tint = new THREE.Color()
-  const [cloudA, cloudB] = ui.querySelectorAll('.storm i'), sky = ui.querySelector('.gold-sky'), sun = ui.querySelector('.sun'), bow = ui.querySelector('.rainbow'), shine = ui.querySelector('.shine'), down = ui.querySelector('.down'), past = ui.querySelector('.past')
+  const early = new THREE.Color(.6, .52, .62), day = new THREE.Color(1, 1, 1), tint = new THREE.Color()
+  const beams = ui.querySelector('.beams'), sky = ui.querySelector('.gold-sky'), sun = ui.querySelector('.sun'), shine = ui.querySelector('.shine'), down = ui.querySelector('.down'), past = ui.querySelector('.past')
   const D = 14
   let p = -1, done = false
 
   function frame(q) {
-    const clear = soft(span(q, .57, .72)), near = soft(span(q, .7, .83)), walkIn = soft(span(q, .83, .985))
-    tint.copy(storm).lerp(day, clear)
+    const rise = soft(span(q, 0, .68)), near = soft(span(q, .7, .83)), walkIn = soft(span(q, .83, .985))
+    tint.copy(early).lerp(day, rise)
     for (const [m, k, own] of tinted) m.color.copy(own).multiply(tint).multiplyScalar(k)
     for (const b of blocks) {
-      const t = b.t0 < 0 ? 1 : span(q, b.t0, b.t0 + b.dur), left = (1 - t) ** 3, hop = t > .82 ? Math.sin((t - .82) / .18 * Math.PI) * .035 : 0
+      // falls faster and faster, then settles with one small bounce
+      const t = span(q, b.t0, b.t0 + b.dur), fall = 1 - (t / .85) ** 2, hop = t > .85 ? Math.sin((t - .85) / .15 * Math.PI) * .07 : 0
       b.g.visible = b.image.visible = t > 0
-      b.g.position.set(b.x + b.from[0] * left, b.y + b.from[1] * left + hop, b.z + b.from[2] * left)
-      b.g.rotation.set(left * .5, left * b.turn * 2, left * b.turn)
-      b.image.position.set(b.g.position.x, -b.g.position.y, b.g.position.z)
-      if (b.dust) { const d = span(q, b.t0 + b.dur * .7, b.t0 + b.dur * 1.9); b.dust.material.opacity = d > 0 && d < 1 ? Math.sin(d * Math.PI) * .75 : 0; b.dust.scale.set(.6 + d * 1.6, .35 + d * .8, 1) }
+      b.g.position.set(b.x, b.y + (t < .85 ? b.drop * fall : hop), b.z)
+      b.image.position.set(b.x, -b.g.position.y, b.z)
+      if (b.dust) { const d = span(q, b.t0 + b.dur * .85, b.t0 + b.dur * 2.1); b.dust.material.opacity = d > 0 && d < 1 ? Math.sin(d * Math.PI) * .75 : 0; b.dust.scale.set(.6 + d * 1.6, .35 + d * .8, 1) }
     }
-    for (const [w, at] of compound) { const up = soft(span(q, at, at + .08)); w.visible = up > 0; w.scale.y = Math.max(.001, up); w.position.y = 1.575 * up }
-    hall.visible = q > .34
+    for (const [w, at] of compound) { const t = span(q, at, at + .06); w.visible = t > 0; w.position.y = 1.575 + DROP * (1 - t * t) }
+    hall.visible = q > .35
     // the doors stand once the gateway is up, and swing inwards as we arrive
     const hung = soft(span(q, .31, .36)), open = soft(span(q, .76, .86))
-    for (const d of doors) { d.hinge.visible = hung > 0; d.hinge.scale.y = Math.max(.001, hung); d.hinge.rotation.y = d.side * open * 1.52 }
+    for (const d of doors) { d.hinge.visible = hung > 0; d.hinge.position.y = DROP * .3 * (1 - hung); d.hinge.rotation.y = d.side * open * 1.52 }
     // the camera: square on, then up the walkway and through
     const z = mix(mix(D, 4.6, near), -7.4, walkIn), y = mix(.9, 1.75, near)
     cam.position.set(CX * near, y, z)
@@ -195,32 +192,23 @@ async function run(ui, end) {
     cam.updateProjectionMatrix()
     gl.render(scene, cam)
 
-    sky.style.opacity = clear
-    cloudA.style.transform = `translateX(${-clear * 70}%)`; cloudB.style.transform = `translateX(${clear * 70}%)`
-    sun.style.opacity = bow.style.opacity = soft(span(q, .62, .73))
+    // sunrise: the sun comes into the sky from above, and its light pours down
+    sky.style.opacity = rise
+    sun.style.opacity = soft(span(q, 0, .12))
+    sun.style.transform = `translateY(${(rise - 1) * H * .22}px) scale(${mix(.7, 1.1, rise)})`
+    beams.style.opacity = rise * (1 - near)
     const light = soft(span(q, .9, .985))
     shine.style.opacity = light
     down.style.opacity = 1 - span(q, 0, .04)
     past.style.opacity = span(q, .02, .05) * (1 - light); past.style.visibility = q > .02 && q < .97 ? 'visible' : 'hidden'
-    return clear
   }
 
-  let clear = 0
-  gsap.ticker.add((time, dt) => {
+  gsap.ticker.add((_, dt) => {
     const goal = clamp(scrollY / end()), arrived = goal >= .998
     if (arrived !== done) { done = arrived; ui.classList.toggle('done', done); document.documentElement.classList.toggle('intro', !done) }
     if (done && ui.dataset.gone) return
     ui.dataset.gone = done && getComputedStyle(ui).visibility === 'hidden' ? '1' : ''
     const next = p < 0 ? goal : p + (goal - p) * Math.min(1, dt / 90)
-    if (Math.abs(next - p) > .0002 || ui.dataset.size !== `${W}x${H}`) { p = next; clear = frame(p); ui.dataset.size = `${W}x${H}` }
-    rg.clearRect(0, 0, W, H)
-    const wet = (1 - clear) * (1 - span(p, .72, .8))
-    if (wet <= 0) return
-    rg.strokeStyle = `rgba(205,222,255,${.42 * wet})`; rg.lineWidth = 1; rg.beginPath()
-    for (const [x, y0, v] of drops.slice(0, Math.round(drops.length * wet))) {
-      const y = (y0 + time * v * 1.3) % 1 * (H + 40) - 30, px = (x * W + y * .08) % W
-      rg.moveTo(px, y); rg.lineTo(px + 2, y + 22 * v)
-    }
-    rg.stroke()
+    if (Math.abs(next - p) > .0002 || ui.dataset.size !== `${W}x${H}`) { p = next; frame(p); ui.dataset.size = `${W}x${H}` }
   })
 }
