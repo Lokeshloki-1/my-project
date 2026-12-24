@@ -440,7 +440,7 @@ window.ROBOT3D = (() => {
     fingers.forEach((finger, i) => {
       if (t > T.wake + 0.35 + i * 0.12) opened[i] = Math.min(1, opened[i] + o.dt * (opened[0] > 0.2 * i || !i ? 0.75 : 0)); else opened[i] = Math.max(0, opened[i] - o.dt * 0.75);
       const shut = 1 - ease(opened[i]), stir = (0.5 + 0.5 * Math.sin(now * 0.8 - i * 0.8)) * up, tap = i === 1 ? o.tap : 0;
-      curlFinger(finger, [0, 1, 2].map((j) => shut * (i ? [70, 80, 50] : [25, 35, 40])[j] + stir * (i ? [5, 7, 5] : [2, 4, 4])[j] + tap * [48, 42, 25][j]));
+      curlFinger(finger, [0, 1, 2].map((j) => shut * (i ? [70, 80, 50] : [25, 35, 40])[j] + stir * (i ? [5, 7, 5] : [2, 4, 4])[j] + tap * [18, 15, 9][j]));
     });
   }
   // both hands drift a little after the mouse: the hand moves whole, the forearm less and less toward the elbow
