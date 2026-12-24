@@ -88,7 +88,8 @@ window.ROBOT3D = (() => {
   function suitBuild() {
     suitMat = silver(); suit = new THREE.SkinnedMesh(suitPart(["skin", "arm"], ["arm"], true), suitMat); suit.castShadow = suit.receiveShadow = true; suit.frustumCulled = false;
     robot.add(suit); suit.bind(robot.skeleton, new THREE.Matrix4());
-    helmet = ["helm", "eyes"].map((n, i) => { const m = new THREE.SkinnedMesh(suitPart([n], null, true), silver(i + 1)); m.castShadow = m.receiveShadow = true; m.frustumCulled = m.visible = false; robot.add(m); m.bind(robot.skeleton, new THREE.Matrix4()); return m; });
+    helmet = ["helm", "eyes"].map((n, i) => { const m = new THREE.SkinnedMesh(suitPart([n], null, true), silver(i + 1)); m.castShadow = m.receiveShadow = true; m.frustumCulled = m.visible = false; if (i) { const j = m.geometry.attributes.skinIndex; j.array.fill(j.array[0]); }      // the eyes go with the head, every corner of them
+      robot.add(m); m.bind(robot.skeleton, new THREE.Matrix4()); return m; });
   }
   // the shoulder guards and the elbow joints go halfway with the arm
   function halfway() {
@@ -298,7 +299,7 @@ window.ROBOT3D = (() => {
     const u = fallT - HIT, k = fall.key = getUp(Math.max(0, u)), into = u < 0 ? ramp(fallT, HIT * 0.78, HIT) : 1, jar = u > 0 ? Math.exp(-u * 7) * Math.sin(u * 16) : 0;
     fall.u = u; fall.drop = u < 0 ? 0.5 * GRAV * fallT * fallT : BASE - (FLOOR + k[1] - 0.45 * jar);      // the knees and the arm take the blow
     fall.slump = 0; fall.lag = 0; fall.limp = ramp(fallT, 0, 0.55);
-    fall.pitch = 0.07 * ramp(u, 8.4, 10.3) + k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
+    fall.pitch = k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
     fall.rise = ramp(u, 2.0, 3.5); fall.lift = ramp(u, 1.6, 3.0); fall.last = ramp(u, 8.4, 10.3); fall.aim = ramp(u, 4.5, 5.5) * (1 - ramp(u, 8.4, 9.4)); fall.round = ramp(u, 4.5, 5.9);
          // last: the closing picture, head down and one hand raised in blue light
     fall.dead = u < 0 ? 0 : ramp(u, 0, 0.15) * (1 - ramp(u, 0.8, 1.2)) * 0.8;
@@ -820,8 +821,9 @@ window.ROBOT3D = (() => {
     // the stored movement, then breath, a hanging head, and the mouse
     pose8At(t, T.near);
     const b = blow(o.punch); work(b); punch(o.punch); fold("R", o.foldR, clamp(menace * 1.6)); fold("L", o.foldL);
-    const hang = ramp(t, T.cut + 0.15, T.cut + 0.85) * (1 - ramp(t, T.wake, T.word + 0.1)), tired = Math.max(hang, clamp((t - 3.75) / 0.6) * (1 - ramp(t, T.near, 5.4))), free1 = 1 - 0.55 * tired;
-    const alive = 1 - fall.limp * (1 - (fall.rise || 0)), yaw = lookX * 30 * free1 * alive * RAD - b.turn * 0.5, lift = ramp(t, T.wake + 0.1, T.wake + 1.05), bow = (lookY * 15 * free1 * (1 - 0.6 * lift) * (1 - 0.8 * menace) - 13 * lift + hang * 36 + 10 * menace + Math.sin(now * 1.1) * 0.7) * RAD * (1 - 0.7 * fall.limp) + b.whip * (1 - 0.6 * menace) + (fall.bow || 0) * RAD + (fall.last || 0) * (36 - 11 * hang) * RAD, tilt = -lookX * 3 * alive * RAD + b.hit * 6 * RAD + (4 * lift - 4 * menace) * RAD - (22 * fall.side * fall.slump + 9 * lean) * RAD - 0.9 * (fall.roll || 0) * fall.side;      // he holds his head level, however the body leans
+    const free0 = 1 - (fallT >= 0 ? fall.limp : 0), hang = ramp(t, T.cut + 0.15, T.cut + 0.85) * (1 - ramp(t, T.wake, T.word + 0.1)) * free0,      // once he falls his head never hangs
+      tired = Math.max(hang, clamp((t - 3.75) / 0.6) * (1 - ramp(t, T.near, 5.4))), free1 = 1 - 0.55 * tired;
+    const alive = 1 - fall.limp * (1 - (fall.rise || 0)), yaw = lookX * 30 * free1 * alive * RAD - b.turn * 0.5, lift = ramp(t, T.wake + 0.1, T.wake + 1.05), bow = (lookY * 15 * free1 * (1 - 0.6 * lift) * (1 - 0.8 * menace) - 13 * lift + hang * 36 + 10 * menace + Math.sin(now * 1.1) * 0.7) * RAD * (1 - 0.7 * fall.limp) + b.whip * (1 - 0.6 * menace) + (fall.bow || 0) * RAD , tilt = -lookX * 3 * alive * RAD + b.hit * 6 * RAD + (4 * lift - 4 * menace) * RAD - (22 * fall.side * fall.slump + 9 * lean) * RAD - 0.9 * (fall.roll || 0) * fall.side;      // he holds his head level, however the body leans
     const q = (k) => T1.setFromAxisAngle(V1.set(0, 1, 0), yaw * k).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), bow * k)).multiply(T2.setFromAxisAngle(V1.set(0, 0, 1), tilt * k)).clone();
     const { neck, head, eyeL, eyeR } = parts, top = [head, eyeL, eyeR], base = place(neck[0], V2.copy(J.neck)).clone();
     neck.forEach((n, i) => turnAbout([n], base, q(0.1 * (i + 1)))); turnAbout(top, base, q(0.3)); turnAbout(top, place(head, V2.copy(J.head)).clone(), q(0.7));
@@ -834,7 +836,7 @@ window.ROBOT3D = (() => {
     shaft.visible = fallT >= 0; shaft.material.uniforms.on.value = 0.75 * fall.limp * (1 - (fall.round || 0)) * (1 - 0.8 * ramp(fallT, HIT, HIT + 0.8)); shaft.material.uniforms.fast.value = fall.u < 0 ? clamp(fallT / HIT) : 0;
     const down = fallT >= 0 ? Math.min(fall.drop, DEEP) + Math.max(0, fall.drop - DEEP) * 0.85 : 0; for (const k in lights) { const l = lights[k]; if (!l || !l.position) continue; if (l.userData.y === undefined) l.userData.y = l.position.y; l.position.y = l.userData.y - down; }
     if (lights.spot) { lights.spot.target.position.y = 7 - (fallT >= 0 ? fall.drop : 0); lights.spot.target.updateMatrixWorld(); }
-    const off = Math.max(ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)), fall.dead * (fall.dead < 1 ? 0.75 + 0.25 * Math.sign(Math.sin(now * 37)) : 1), fall.last || 0); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
+    const off = Math.max(ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)) * free0, fall.dead * (fall.dead < 1 ? 0.75 + 0.25 * Math.sign(Math.sin(now * 37)) : 1)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
     neckMove(); reactorMove(now, off, since); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
     const shut = fallT >= 0 ? ramp(fallT - HIT, 0.7, 1.7) : 0; mat.uHelm.value = shut ? mix(6.3, 10, shut) : 0; for (const m of helmet) m.visible = shut > 0;      // after the landing the helmet closes, from the neck up
