@@ -349,11 +349,14 @@
   // the mask closing in one move, and locking
   function maskOn() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tink(); hiss(n, "bandpass", 1700, 0.16, 1); tone(n, 200, 760, 0.07, 1); hiss(n + 0.95, "bandpass", 2400, 0.5, 0.05); tone(n + 0.95, 260, 90, 0.5, 0.14); tone(n + 0.96, 1850, 1700, 0.09, 0.25); tone(n + 1.02, 500, 1500, 0.06, 0.3); }
   function maskOff() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tink(); hiss(n, "bandpass", 2400, 0.4, 0.05); tone(n, 720, 220, 0.06, 1.1); hiss(n + 0.05, "bandpass", 1500, 0.12, 1); }
-  const onHand = (h, i = 1) => off(R3.palms()[i]) < Math.max(30, h.r * innerHeight * 2);      // his hands, once he stands: 1 is the one on the right
+  const onHand = (h, i = 1) => {                                  // his hands, once he stands: 1 is the one on the right. A hand that hangs below the picture is clicked on its arm
+    const p = R3.palms()[i]; if (p.y < 0.96) return off(p) < Math.max(30, h.r * innerHeight * 2);
+    const r = h.r * innerHeight, dx = (cx - h.x * innerWidth) * (i ? 1 : -1); return dx > r * 3.4 && dx < r * 8 && cy > h.y * innerHeight - r * 3.2;
+  };
   function mask() { const to = R3.change(); if (to === "mask") maskOn(); else if (to) maskOff(); if (talker && to) talker.change(to); }
   addEventListener("click", (e) => {
     if (over || !ready || e.target === skipBtn || onBar(e) || dragged > 14) return; cx = e.clientX; cy = e.clientY;
-    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); mask(); } else if (h && (onHand(h) || onHand(h, 0))) { hear(); if (R3.fire(off(R3.palms()[0]) < off(R3.palms()[1]) ? "left" : "right")) tink(); } return; }      // standing: the light in his chest is for the mask, each hand goes up and shoots
+    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); mask(); } else if (h && (onHand(h) || onHand(h, 0))) { hear(); if (R3.fire((onHand(h, 0) && onHand(h) ? off(R3.palms()[0]) < off(R3.palms()[1]) : onHand(h, 0)) ? "left" : "right")) tink(); } return; }      // standing: the light in his chest is for the mask, each hand goes up and shoots
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; gripAt = now; hear(); tink(); }
   });
