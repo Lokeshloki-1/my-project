@@ -616,3 +616,4 @@ html, body { height: 100%; }
 .hands__s { order: 3; margin: 0; color: #a9dedb; text-align: right; } .hands__s:empty { display: none; }
 .hands__b { height: 44px; padding: 0 16px; border: 1px solid rgba(150, 235, 235, 0.28); border-radius: 22px; font: 500 15px Inter, system-ui, sans-serif; color: #dffaf7; background: rgba(6, 14, 18, 0.9); cursor: pointer; }
 .hands.on .hands__b { background: #ff8a4c; color: #2a0d00; } .hands__b:disabled { opacity: 0.6; } .hands__b:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.burn { position: absolute; z-index: 5; pointer-events: none; } .burn[hidden] { display: none; }      /* the fire on the chat box (robot-burn.js) */

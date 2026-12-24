@@ -270,6 +270,19 @@
     }
     g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
   }
+  // his light on the chat box sets it on fire (robot-burn.js)
+  let burner = null, roarAt = 0; const plays = () => ac && ac.state === "running";
+  function burning() {
+    if (!alone || !window.ROBOT_BURN) return; burner = burner || window.ROBOT_BURN(boot, {
+      crack() { if (plays()) hiss(ac.currentTime, "bandpass", rr(2200, 6000), rr(0.05, 0.16), rr(0.008, 0.025)); },
+      catch() { if (!plays()) return; const n = ac.currentTime; hiss(n, "lowpass", 700, 0.5, 0.7); hiss(n, "bandpass", 1500, 0.2, 0.35); tone(n, 110, 50, 0.3, 0.4); },
+      burn(dt) { if (!plays()) return; const n = ac.currentTime; if ((roarAt -= dt) < 0) { roarAt = 0.16; hiss(n, "lowpass", rr(380, 620), 0.17, 0.5); } if (Math.random() < dt * 26) hiss(n, "bandpass", rr(1500, 6500), rr(0.06, 0.26), rr(0.006, 0.03)); },
+      end() { if (plays()) hiss(ac.currentTime, "bandpass", 3400, 0.12, 0.9); }, back() { if (plays()) { const n = ac.currentTime; tone(n, 330, 990, 0.06, 0.8); tone(n + 0.75, 1760, 1740, 0.08, 0.3); } },
+    });
+    const q = R3.streaming && R3.streaming(), points = [];
+    if (q && q.k > 0.5 && q.s > 0.6) for (const v of [1, 0.9, 0.8, 0.7, 0.6]) for (const f of q.at) { const p = f(1 - Math.sqrt(1 - v)); points.push({ x: p.x * innerWidth, y: p.y * innerHeight }); }      // the end of each beam first, then the part before it
+    burner.step(dt, now, points);
+  }
   // its sound: it gathers, bursts out as his shot does, then roars steadily until your hands go
   let roar = null;
   function hum(on) {
@@ -501,7 +514,7 @@
       boot.classList.toggle("open", open); boot.classList.toggle("moved", t > 0.25 || down() >= 0);
       if (open) document.body.classList.add("ready");
       cv3.style.visibility = open ? "hidden" : "";
-      if (ready) open ? drawShards(t - END) : scene(t);
+      if (ready) open ? drawShards(t - END) : scene(t); if (ready && !open) burning();
       const parted = ready && !open ? R3.cutCount() : 0; if (parted > snapped) snapWire(); snapped = parted;
       nEl.textContent = String(Math.round(clamp(t / END) * 100)).padStart(2, "0");
       if (t >= TOTAL) { topSince = performance.now(); return finish(); }
