@@ -607,5 +607,5 @@ html, body { height: 100%; }
 .talk .talk__mic { background: #8ff0ea; color: #04211f; } .talk .talk__mic.on { background: #ff8a4c; color: #2a0d00; }
 .talk__in { flex: 1; width: 0; min-width: 0; height: 44px; padding: 0 8px; border: 0; background: none; color: #fff; font: 400 16px Inter, system-ui, sans-serif; user-select: text; -webkit-user-select: text; }
 .talk__in::placeholder { color: #93aeb0; } .talk__in:focus { outline: none; } .talk button:focus-visible, .talk__log:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#boot.talked .boot__hint { opacity: 0; } #boot.talks .boot__n { visibility: hidden; }
+#boot.talks .boot__hint { left: calc(min(340px, 32vw) + 48px); right: 24px; } #boot.talked .boot__hint { opacity: 0; } #boot.talks .boot__n { visibility: hidden; }
 @media (max-aspect-ratio: 1/1) { .talk { left: 16px; right: 16px; width: auto; max-height: 38%; } #boot.talks .boot__hint { display: none; } }

@@ -135,7 +135,7 @@
   }
 
   /* ---------- the glass ---------- */
-  const HITS = [1.45, 2.4, 3.4], NAME = 4.1, END = T.end, TOTAL = END + 1.2;   // moments, in seconds: the three punches, the name, the glass gives way, all pieces gone
+  const HITS = [1.45, 2.4], NAME = 4.1, END = T.end, TOTAL = END + 1.2;   // moments, in seconds: the two punches (the second breaks the glass), the name, the glass gives way, all pieces gone
   const SPOT = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];  // where the fist lands on a 16:9 screen, 0 to 1
   const spot = (i) => [(SPOT[i][0] - 0.5) * 0.51 / R3.view.x * W / U, (SPOT[i][1] - 0.5) * 0.2867 / R3.view.y * H / U];
   // a punch cracks the glass like a mirror: jagged rays with branches and rings of splinters. Each punch adds to it.
@@ -156,10 +156,10 @@
     const left = 1 - ramp(t, 4.3, 4.9); if (left <= 0 || down() >= 0) return;
     g.lineJoin = "round";
     landed.forEach((hit, i) => {
-      if (!hit) return; const age = now - hit.at;
-      if (!hit.xy) { const p = R3.fist(); hit.xy = [(p.x - 0.5) * W / U, (p.y - 0.5) * H / U]; hit.lines = splinter([0.6, 0.85, 1.2][i]); }
+      if (!hit || (landed[1] && now - landed[1].at > 0.05)) return; const age = now - hit.at;
+      if (!hit.xy) { const p = R3.fist(); hit.xy = [(p.x - 0.5) * W / U, (p.y - 0.5) * H / U]; hit.lines = splinter([0.8, 1.3][i]); }
       const [cx, cy] = hit.xy, grow = clamp(age / 0.14), k = age / 0.45;
-      if (k < 1) { g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * (i === 2 ? 1.4 : 1), 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.35 * (1 - k)})`; g.lineWidth = 2 + 8 * (1 - k); g.stroke(); }
+      if (k < 1) { g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * (i ? 1.4 : 1), 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.35 * (1 - k)})`; g.lineWidth = 2 + 8 * (1 - k); g.stroke(); }
       for (const [dx, colour, thick] of [[2, `rgba(0,8,10,${0.6 * left})`, 1.3], [0, `rgba(228,255,253,${(0.62 + 0.33 * Math.exp(-age * 3)) * left})`, 1]]) {
         g.strokeStyle = colour;
         for (const { line, w } of hit.lines) {
@@ -171,6 +171,62 @@
       const glow = g.createRadialGradient(cx, cy, 0, cx, cy, 34); glow.addColorStop(0, `rgba(235,255,253,${0.55 * left})`); glow.addColorStop(1, "rgba(235,255,253,0)"); g.fillStyle = glow; g.fillRect(cx - 34, cy - 34, 68, 68);
     });
   }
+  // the second punch: the glass bursts toward you and rains down, and there is no glass after that
+  let broke = -9, bits = null, pane = null;
+  function burst() {
+    pane = document.createElement("canvas"); pane.width = W; pane.height = H; const p2 = pane.getContext("2d"); p2.drawImage(cv3, 0, 0, W, H); p2.drawImage(cv, 0, 0);
+    const [hx, hy] = (landed[1] && landed[1].xy) || [0, 0], ox = W / 2 + hx * U, oy = H / 2 + hy * U, far = Math.hypot(Math.max(ox, W - ox), Math.max(oy, H - oy)), R = [0, 0.05, 0.12, 0.23, 0.4, 0.64, 1.08], N = 14;
+    const P = R.map((r, i) => Array.from({ length: N }, (_, j) => { const a = (j + (i % 2) * 0.5 + rr(-0.28, 0.28)) / N * 6.283, q = far * r * (i && i < 6 ? rr(0.84, 1.16) : 1); return [ox + Math.cos(a) * q, oy + Math.sin(a) * q]; })), S = H / 560;
+    bits = [];
+    const add = (p, late, small) => { const x = p.reduce((s, q) => s + q[0], 0) / p.length, y = p.reduce((s, q) => s + q[1], 0) / p.length, a = Math.atan2(y - oy, x - ox) + rr(-0.25, 0.25), v = rr(60, 330) * S * (small ? 1.9 : 1); bits.push({ p: p.map(([u, w]) => [u - x, w - y]), x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - rr(30, 130) * S, near: rr(0.2, small ? 2.4 : 0.9), spin: rr(-3, 3), tip: rr(2, 7) * (Math.random() < 0.5 ? -1 : 1), way: rr(0, 6.28), late, small }); };
+    for (let i = 0; i < 6; i++) for (let j = 0; j < N; j++) { const j2 = (j + 1) % N, a = P[i][j], b = P[i][j2], c = P[i + 1][j2], d = P[i + 1][j]; if (!i) add([P[0][0], d, c], 0); else if (i > 1 && rnd() < 0.5) { add([a, b, d], i * 0.022); add([b, c, d], i * 0.022 + 0.01); } else add([a, b, c, d], i * 0.022); }
+    for (let n = 0; n < 90; n++) { const a = rr(0, 6.283), q = far * 0.3 * Math.sqrt(rnd()), r = rr(2, 8) * S, x = ox + Math.cos(a) * q, y = oy + Math.sin(a) * q; add([0, 2.2, 4.1].map((e) => [x + Math.cos(a + e) * r, y + Math.sin(a + e) * r * rr(0.4, 1)]), 0, true); }
+  }
+  function drawBits() {
+    const age = now - broke; if (age < 0 || age > 1.5) { bits = pane = null; return; } if (!bits) burst();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (const b of bits) {
+      const k = Math.max(0, age - b.late), x = b.x + b.vx * k, y = b.y + b.vy * k + 1.5 * H * k * k, z = 1 + b.near * k, al = 1 - clamp((k - 0.65) / 0.5); if (!al || y - 200 * z > H) continue;
+      const flat = Math.cos(b.tip * k), shine = Math.pow(Math.abs(Math.sin(b.tip * k + b.way)), 6);
+      g.save(); g.translate(x, y); g.rotate(b.way); g.scale(1, Math.abs(flat) < 0.06 ? 0.06 : flat); g.rotate(b.spin * k - b.way); g.scale(z, z);
+      g.beginPath(); b.p.forEach(([u, v], i) => (i ? g.lineTo(u, v) : g.moveTo(u, v))); g.closePath();
+      if (!b.small) { g.save(); g.clip(); g.globalAlpha = al * mix(0.9, 0.34, clamp(k * 3)); g.drawImage(pane, -b.x, -b.y); g.restore(); }      // what was seen through it
+      g.globalAlpha = al; g.fillStyle = `rgba(205,255,250,${b.small ? 0.35 + 0.6 * shine : 0.05 + 0.4 * shine})`; g.fill();
+      g.strokeStyle = `rgba(232,255,253,${b.small ? 0.5 + 0.5 * shine : 0.2 + 0.4 * Math.exp(-k * 5) + 0.4 * shine})`; g.lineWidth = (b.small ? 0.6 : 1.3) * U / z; g.stroke(); g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+  // a whole pane going, then the pieces ringing on the ground
+  function smash() {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime;
+    hiss(n, "highpass", 1800, 0.9, 0.32); hiss(n + 0.02, "bandpass", 5200, 0.6, 0.55); tone(n, 110, 34, 0.7, 0.35);
+    for (let i = 0; i < 46; i++) { const at = n + 0.03 + Math.pow(Math.random(), 1.4) * 1.5, f0 = rr(2300, 7800); tone(at, f0, f0 * 0.97, rr(0.015, 0.07), rr(0.05, 0.26)); if (i % 2) hiss(at, "highpass", rr(4000, 9000), rr(0.05, 0.3), rr(0.008, 0.04)); }
+  }
+
+  /* ---------- the shot from his palm ---------- */
+  let shotAt = -1;
+  function drawShot() {
+    const q = R3.shooting && R3.shooting(); if (!q) { shotAt = -1; return; }
+    if (shotAt < 0 || q.s < shotAt) load(); if (shotAt < q.fire && q.s >= q.fire) blast(); shotAt = q.s;
+    const h = H / U, w = W / U, spot2 = (k) => { const p = q.at(k); return [(p.x - 0.5) * w, (p.y - 0.5) * h, p.unit * h]; }, [x, y, one] = spot2(0), f = q.s - q.fire;
+    const glow = (x, y, r, a, warm = 1) => { if (a < 0.01 || r < 0.5) return; const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(255,255,255,${a})`); c.addColorStop(0.18, `rgba(255,250,244,${a * 0.92})`); c.addColorStop(0.4, `rgba(255,214,188,${a * 0.42 * warm})`); c.addColorStop(0.7, `rgba(190,205,255,${a * 0.12})`); c.addColorStop(1, "rgba(160,200,255,0)"); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); };
+    g.globalCompositeOperation = "lighter";
+    if (f < 0) {                                                  // light gathers in the closing hand
+      const k = ease(clamp(q.s / q.fire)); glow(x, y, one * mix(0.5, 1.9, k) * (1 + 0.06 * Math.sin(now * 60)), 0.25 + 0.75 * k);
+      for (let i = 0; i < 16; i++) { const p = (i * 0.37 + q.s * 2.4) % 1, a = i * 2.4, r0 = one * 2.6 * (1 - p), r1 = r0 + one * 0.4 * (1 - p); g.beginPath(); g.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); g.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); g.strokeStyle = `rgba(255,236,220,${0.7 * p * k})`; g.lineWidth = one * 0.035; g.stroke(); }
+    } else {
+      const fade = Math.exp(-f * 5.5); glow(x, y, one * (1.6 + 3.6 * fade), Math.min(1, fade * 1.5));
+      const ring = clamp(f / 0.45); if (ring < 1) { g.beginPath(); g.arc(x, y, one * (0.4 + 4.6 * ease(ring)), 0, 6.283); g.strokeStyle = `rgba(225,240,255,${0.35 * (1 - ring) ** 2})`; g.lineWidth = one * 0.55 * (1 - ring); g.stroke(); }
+      const head = f / 0.24, go = (v) => Math.pow(clamp(v), 0.75);      // the bolt itself, past your shoulder
+      if (head < 1.45) for (let i = 0; i < 22; i++) { const v = head - i * 0.02; if (v <= 0 || v >= 1) continue; const [bx, by, u] = spot2(go(v)); glow(bx, by, u * mix(0.62, 0.2, i / 22), (1 - i / 22) * 0.9); }
+      const flash = Math.exp(-Math.pow((f - 0.24) / 0.09, 2)) * 0.2 + 0.14 * Math.exp(-f * 16); if (flash > 0.01) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(255,240,228,${flash})`; g.fillRect(0, 0, W, H); g.setTransform(U, 0, 0, U, W / 2, H / 2); }
+    }
+    g.globalCompositeOperation = "source-over";
+    if (f > 0.1) for (let i = 0; i < 7; i++) { const k = f - 0.1 - i * 0.07; if (k < 0) continue; const r = one * (0.25 + k * 0.8), px = x + Math.sin(i * 2.1 + k * 2) * one * 0.25, py = y - k * one * 1.3, a = 0.13 * (1 - clamp(k / 1.5)), c = g.createRadialGradient(px, py, 0, px, py, r); c.addColorStop(0, `rgba(190,205,225,${a})`); c.addColorStop(1, "rgba(190,205,225,0)"); g.fillStyle = c; g.fillRect(px - r, py - r, r * 2, r * 2); }      // a little smoke
+  }
+  function load() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tone(n, 180, 1900, 0.12, 0.66); tone(n, 362, 3700, 0.05, 0.66); hiss(n + 0.2, "bandpass", 3000, 0.1, 0.45); for (let i = 0; i < 4; i++) hiss(n + i * 0.06, "bandpass", 2600, 0.16, 0.02); }
+  function blast() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tone(n, 1500, 70, 0.4, 0.32); tone(n, 130, 30, 0.95, 0.5); hiss(n, "lowpass", 1400, 0.95, 0.4); hiss(n, "bandpass", 3600, 0.5, 0.16); hiss(n + 0.18, "lowpass", 500, 0.5, 0.9); }
+
   // the pieces the glass falls into: rings and spokes round the last hit
   let shards = null, snap = null;
   function shatter() {
@@ -200,11 +256,11 @@
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
-    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i }, mouse: near && !plain ? { x: cx / innerWidth, y: cy / innerHeight } : null, handX: 0.5, handY: 0.22, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, voice: talker ? talker.level() : 0, show: plain ? 1 : ease(clamp(shown / 0.9)) });
+    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i ? 2 : 0 }, mouse: near && !plain ? { x: cx / innerWidth, y: cy / innerHeight } : null, handX: 0.5, handY: 0.22, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, voice: talker ? talker.level() : 0, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) drawDust();
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t); if (!plain) drawBits();
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawDust(); g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(); }
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     if (down() < 0) word(TITLE, t, NAME, 4.85, 168, 0.82); if (down() < 0) word("HELLO", t, T.hello, 6.9, 215, 0.36, true); if (down() < 0) word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); if (down() < 0) word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -212,7 +268,7 @@
 
   /* ---------- the scroll ---------- */
   let t = 0, want = 0, last = 0, topSince = 0, quick = false, moved = 0, lastWheel = -9999, away = 1;
-  const fit = () => { size(); shards = snap = null; };
+  const fit = () => { size(); shards = snap = bits = pane = null; if (now - broke < 2) broke = -9; };
   fit(); addEventListener("resize", () => { fit(); if (!over) wake(); });
   if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").then(() => { shards = null; }, () => {});
   const alone = !!window.ROBOT_ONLY; if (alone) skipBtn.style.display = "none";
@@ -265,11 +321,13 @@
   }, true);
   skipBtn.addEventListener("click", skip);
   const onHeart = (h) => Math.hypot(cx - h.x * innerWidth, cy - h.y * innerHeight) < Math.max(30, h.r * innerHeight * 1.25);
+  // the plates of the mask flying, and each one locking
+  function maskOn() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tink(); hiss(n, "bandpass", 1500, 0.14, 1.6); tone(n, 220, 720, 0.06, 1.6); for (const at of [0.95, 1.09, 1.12, 1.25, 1.37, 1.7]) { const big = at === 1.7 ? 1.8 : 1; hiss(n + at, "bandpass", 2400, 0.3 * big, 0.04); tone(n + at, 420 / big, 120, 0.3 * big, 0.1); tone(n + at, 1850, 1700, 0.06 * big, 0.2); } tone(n + 1.78, 500, 1500, 0.07, 0.35); }
   // the armour going, or coming back
   function turn(to) { if (!ac || ac.state !== "running" || to === null) return; const n = ac.currentTime; tink(); tone(n, to ? 520 : 130, to ? 130 : 560, 0.14, 1.1); tone(n, to ? 1040 : 262, to ? 262 : 1120, 0.05, 1.1); hiss(n, "bandpass", 2600, 0.12, 1); for (let i = 0; i < 12; i++) hiss(n + 0.08 + i * 0.085, "bandpass", rr(1800, 4200), rr(0.08, 0.2), 0.03); }
   addEventListener("click", (e) => {
     if (over || !ready || e.target === skipBtn || onBar(e) || dragged > 14) return; cx = e.clientX; cy = e.clientY;
-    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); const to = R3.change(); turn(to); if (talker && to !== null) talker.change(to === 1); } return; }      // standing: the light in his chest changes him
+    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); const to = R3.change(); if (to === "mask") maskOn(); else turn(to === "bare" ? 1 : 0); if (talker && to) talker.change(to); } else if (R3.armUp() && off(R3.palms()[1]) < Math.min(innerWidth, innerHeight) * 0.15) { hear(); R3.fire(); } return; }      // standing: the light in his chest changes him, and the raised hand shoots
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; gripAt = now; hear(); tink(); }
   });
@@ -305,13 +363,13 @@
     if (ready) t = Math.abs(want - t) < 0.002 ? want : t + clamp(step, -top, top);
     // once he is falling the story waits
     const fell = ready ? down() : -1;
-    { const h = fell >= 0 && near ? R3.heart() : null; boot.style.cursor = h && onHeart(h) ? "pointer" : ""; }
+    { const h = fell >= 0 && near ? R3.heart() : null; boot.style.cursor = h && (onHeart(h) || (R3.armUp() && off(R3.palms()[1]) < Math.min(innerWidth, innerHeight) * 0.15)) ? "pointer" : ""; }
     if (fell >= 0) {
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < 0) wind();
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click the light on his chest to change him · Mouse wheel to zoom" : "He is up · Scroll to enter the site"; }
+      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click the light on his chest: mask · Zoom in, zoom out, zoom in again: he shoots" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
@@ -320,7 +378,7 @@
     if (!blow && due.length) blow = { i: due.shift(), s: -0.45 };
     if (blow) {
       const s0 = blow.s; blow.s += Math.min(0.08, real / 1000);
-      if (s0 < 0 && blow.s >= 0) { blow.s = 0.001; hitAt = now; hard = blow.i === 2 ? 1.8 : 1; thud(blow.i === 2 ? 1 : 0.7, blow.i === 2); landed[blow.i] = { at: now }; }
+      if (s0 < 0 && blow.s >= 0) { blow.s = 0.001; hitAt = now; hard = blow.i ? 1.8 : 1; thud(blow.i ? 1 : 0.7, !!blow.i); landed[blow.i] = { at: now }; if (blow.i) { broke = now; bits = null; smash(); } }
       else if (blow.s > 0.85) blow = null;
     }
     try {

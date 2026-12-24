@@ -12,7 +12,7 @@ window.ROBOT_TALK = (() => {
   function line(who, text) { const p = document.createElement("p"); p.className = "msg msg--" + who; p.textContent = text; log.append(p); while (log.children.length > 60) log.firstChild.remove(); log.scrollTop = log.scrollHeight; }
 
   // the two of him: how the device's own voice is bent, and which of Claude's stands in for it
-  const LOOKS = { armour: { pitch: 0.4, rate: 0.92, claude: "rounded", gem: "Charon", hello: "Armour on." }, bare: { pitch: 0.75, rate: 0.98, claude: "buttery", gem: "Orus", hello: "Armour off." } };
+  const LOOKS = { armour: { pitch: 0.4, rate: 0.92, claude: "rounded", gem: "Charon", hello: "Armour on." }, bare: { pitch: 0.75, rate: 0.98, claude: "buttery", gem: "Orus", hello: "Armour off." }, mask: { pitch: 0.3, rate: 0.9, claude: "rounded", gem: "Charon", hello: "Mask on." } };
   let look = "armour", up = false, run = 0, talkingOn = false, misses = 0; const history = [], caps = { ai: null, tts: null, dict: null, gem: false };
   const status = (s) => { stateEl.textContent = s; };
 
@@ -60,7 +60,7 @@ window.ROBOT_TALK = (() => {
     hush(); const my = turn;
     if (caps.gem && await gemini(text, my).catch(() => false)) return true; if (my !== turn) return true;
     if (!deaf) { if (await device(text, my)) return true; if (my !== turn) return true; deaf = true; }
-    if (caps.tts) try { await caps.tts.speak(text.slice(0, 2000), { voice: LOOKS[look].claude, rate: look === "armour" ? 0.9 : 0.97, language: "en" }); return true; } catch (e) { if (e && e.code === "not_granted") caps.tts = null; }
+    if (caps.tts) try { await caps.tts.speak(text.slice(0, 2000), { voice: LOOKS[look].claude, rate: look === "bare" ? 0.97 : 0.9, language: "en" }); return true; } catch (e) { if (e && e.code === "not_granted") caps.tts = null; }
     return my !== turn;
   }
   // how open his mouth is now, 0 to 1
@@ -115,6 +115,6 @@ window.ROBOT_TALK = (() => {
     // he has got up: he says hello and the bar comes
     stand() { if (up) return; up = true; boot.classList.add("talks"); say(`Hi! What would you like to talk about?`); },
     rest() { up = false; run++; hush(); talk(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
-    change(bare) { look = window.ROBOT_LOOK = bare ? "bare" : "armour"; if (up) { ear(false); say(LOOKS[look].hello); } },
+    change(to) { look = window.ROBOT_LOOK = to; if (up) { ear(false); say(LOOKS[look].hello); } },
   };
 })();
