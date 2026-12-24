@@ -49,20 +49,44 @@
 
   /* ---------- later: the words and the sparks ---------- */
   const T = { near: 4.75, hello: 5.75, cut: 7.35, blue: 8.75, wake: 9.55, here: 10.05, word: 11.35, warm: 11.4, end: 12.7 };   // moments, in seconds
-  // sparks from the torn cables; each one is a small throw, so they also fly backwards
-  const sparks = Array.from({ length: 150 }, (_, i) => { const j = i % 3, a = rr(-2.7, -0.4), v = rr(40, 300); return { t: 7.3 + j * 0.16 + rr(0, 0.28) + (i % 7 === 0 ? 0.5 : 0), j, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(0.35, 1), w: rr(0.6, 1.9) }; });
+  // sparks where each wire parts, as it parts; each one is a small throw, so they also fly backwards
+  const sparks = Array.from({ length: 30 }, () => { const a = rr(-2.9, -0.2), v = rr(40, 300); return { t: rr(0, 0.12), vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(0.3, 0.75), w: rr(0.6, 1.9) }; });
   function drawSparks(t) {
-    if (t < 7.2 || t > 9.4) return;
-    const w = W / U, h = H / U, from = R3.ends().map(([x, y]) => [x - 0.5, y - 0.5]);
+    if (t < 7.3) return;
+    const w = W / U, h = H / U;
     g.globalCompositeOperation = "lighter";
-    from.forEach(([x, y], j) => { const k = t - 7.3 - j * 0.16, b = k > 0 ? Math.exp(-k * 5) : 0; if (b < 0.02) return; const r = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, 95); r.addColorStop(0, `rgba(255,240,190,${b})`); r.addColorStop(0.2, `rgba(255,190,80,${0.5 * b})`); r.addColorStop(1, "rgba(255,140,40,0)"); g.fillStyle = r; g.fillRect(x * w - 95, y * h - 95, 190, 190); });
-    for (const s of sparks) {
-      const k = t - s.t; if (k < 0 || k > s.life) continue;
-      const at = (q) => [from[s.j][0] * w + s.vx * q, from[s.j][1] * h + s.vy * q + 330 * q * q], a = at(k), b = at(Math.max(0, k - 0.035)), al = 1 - k / s.life;
-      g.beginPath(); g.moveTo(...b); g.lineTo(...a); g.strokeStyle = `rgba(255,${Math.round(150 + 90 * al)},${Math.round(60 + 130 * al)},${al})`; g.lineWidth = s.w; g.stroke();
+    for (const c of R3.cuts()) {
+      const x = (c.at[0] - 0.5) * w, y = (c.at[1] - 0.5) * h, b = Math.exp(-c.age * 6);
+      if (b > 0.02) { const r = g.createRadialGradient(x, y, 0, x, y, 95); r.addColorStop(0, `rgba(255,240,190,${b})`); r.addColorStop(0.2, `rgba(255,190,80,${0.5 * b})`); r.addColorStop(1, "rgba(255,140,40,0)"); g.fillStyle = r; g.fillRect(x - 95, y - 95, 190, 190); }
+      sparks.forEach((s, n) => {
+        const k = c.age - s.t; if (k < 0 || k > s.life) return;
+        const turn = n % 2 === c.i % 2 ? 1 : -1, at = (q) => [x + turn * s.vx * q, y + s.vy * q + 330 * q * q], a = at(k), z = at(Math.max(0, k - 0.035)), al = 1 - k / s.life;
+        g.beginPath(); g.moveTo(...z); g.lineTo(...a); g.strokeStyle = `rgba(255,${Math.round(150 + 90 * al)},${Math.round(60 + 130 * al)},${al})`; g.lineWidth = s.w; g.stroke();
+      });
     }
     g.globalCompositeOperation = "source-over";
   }
+
+  /* ---------- the sounds, made here: a thud with a little crack for a punch, a snap for a wire ---------- */
+  let ac = null, noise = null;
+  function hear() {                                               // a browser lets a page make sound only after a tap, click or key
+    const A = window.AudioContext || window.webkitAudioContext; if (!A || over) return;
+    if (!ac) { ac = new A(); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    if (ac.state === "suspended") ac.resume();
+  }
+  ["pointerdown", "pointerup", "touchend", "keydown", "click"].forEach((n) => addEventListener(n, hear, { passive: true, capture: true }));
+  function env(node, at, level, fade) { const v = ac.createGain(); v.gain.setValueAtTime(level, at); v.gain.exponentialRampToValueAtTime(0.001, at + fade); node.connect(v).connect(ac.destination); }
+  function hiss(at, type, freq, level, fade) { const s = ac.createBufferSource(), q = ac.createBiquadFilter(); s.buffer = noise; q.type = type; q.frequency.value = freq; s.connect(q); env(q, at, level, fade); s.start(at, Math.random() * 0.5, fade + 0.02); }
+  function tone(at, from, to, level, fade) { const o = ac.createOscillator(); o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + fade); env(o, at, level, fade); o.start(at); o.stop(at + fade + 0.02); }
+  function thud(power) {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime;
+    tone(n, 150, 42, 0.8 * power, 0.22); hiss(n, "lowpass", 700, 0.6 * power, 0.12);
+    for (let i = 0; i < 9; i++) hiss(n + 0.012 + rr(0, 0.16) * (i / 9 + 0.2), "highpass", rr(2500, 6000), rr(0.12, 0.42) * power, rr(0.012, 0.045));   // the little crack
+    tone(n + 0.02, rr(3200, 3800), 2400, 0.07 * power, 0.16);
+  }
+  function snapWire() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; hiss(n, "bandpass", rr(1600, 2800), 0.55, 0.08); tone(n, rr(500, 800), 90, 0.22, 0.12); hiss(n + 0.03, "highpass", 5000, 0.2, 0.05); }
+  let snapped = 0;
+
   function word(text, t, on, off, at, size, left) {               // a big word lands, and goes
     const k = clamp((t - on) / 0.3), a = k * (off ? 1 - ramp(t, off, off + 0.35) : 1); if (!a) return;
     const w = W / U, h = H / U; g.save(); g.font = "800 100px Inter, system-ui, sans-serif"; g.textAlign = left ? "left" : "center"; g.textBaseline = "alphabetic";
@@ -74,11 +98,21 @@
   const HITS = [1.45, 2.4, 3.4], NAME = 4.1, END = T.end, TOTAL = END + 1.2;   // moments, in seconds: the three punches, the name, the glass gives way, all pieces gone
   const SPOT = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];  // where the fist lands on a 16:9 screen, 0 to 1
   const spot = (i) => [(SPOT[i][0] - 0.5) * 0.51 / R3.view.x * W / U, (SPOT[i][1] - 0.5) * 0.2867 / R3.view.y * H / U];
-  // a punch on the glass: one soft ring of light that spreads and is gone; no lines stay behind
+  // a punch on the glass: a ring of light and a few short cracks, gone in a moment
+  const landed = [], splits = Array.from({ length: 8 }, (_, j) => ({ a: j / 8 * 6.283 + rr(-0.3, 0.3), len: rr(45, 105), bend: [rr(-0.35, 0.35), rr(-0.35, 0.35)] }));
   function ripple(t) {
     HITS.forEach((h, i) => {
-      const k = (t - h) / 0.45; if (k <= 0 || k >= 1) return; const [cx, cy] = spot(i);
-      g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * (i === 2 ? 1.5 : 1), 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.5 * (1 - k)})`; g.lineWidth = 2 + 10 * (1 - k); g.stroke();
+      if (t < h) { landed[i] = null; return; }
+      if (t - h > 0.9) return;
+      if (!landed[i]) { const p = R3.fist(); landed[i] = [(p.x - 0.5) * W / U, (p.y - 0.5) * H / U]; }
+      const [cx, cy] = landed[i], k = (t - h) / 0.45, big = i === 2 ? 1.4 : 1;
+      if (k < 1) { g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * big, 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.5 * (1 - k)})`; g.lineWidth = 2 + 10 * (1 - k); g.stroke(); }
+      g.strokeStyle = `rgba(225,255,252,${0.85 * (1 - ramp(t - h, 0.35, 0.9))})`; g.lineWidth = 1.6;
+      for (const s of splits) {
+        let a = s.a, x = cx + Math.cos(a) * 14, y = cy + Math.sin(a) * 14; g.beginPath(); g.moveTo(x, y);
+        for (const b of [0, ...s.bend]) { a += b; x += Math.cos(a) * s.len * big / 3; y += Math.sin(a) * s.len * big / 3; g.lineTo(x, y); }
+        g.stroke();
+      }
     });
   }
   // the pieces the glass falls into: rings and spokes round the last hit
@@ -184,7 +218,7 @@
     if (t > END && now - moved > 0.45 && !quick) { want = away > 0 ? TOTAL : END - 0.1; quick = true; }   // never leave the glass half fallen
     const was = t, step = (want - t) * (1 - Math.exp(-dt * 9)), top = (quick ? 1.1 : 2.6) * dt;
     if (ready) t = Math.abs(want - t) < 0.002 ? want : t + clamp(step, -top, top);
-    HITS.forEach((h, i) => { if (was < h && t >= h) { hitAt = now; hard = i === 2 ? 1.8 : 1; } });
+    HITS.forEach((h, i) => { if (was < h && t >= h) { hitAt = now; hard = i === 2 ? 1.8 : 1; thud(i === 2 ? 1 : 0.7); } });
     try {
       const open = t >= END;
       window.__intro = t < END - 0.7;                                      // the page behind warms up for its entrance
@@ -193,6 +227,7 @@
       if (open) document.body.classList.add("ready");
       cv3.style.visibility = open ? "hidden" : "";
       if (ready) open ? drawShards(t - END) : scene(t);
+      const parted = ready && !open ? R3.cutCount() : 0; if (parted > snapped) snapWire(); snapped = parted;
       nEl.textContent = String(Math.round(clamp(t / END) * 100)).padStart(2, "0");
       if (t >= TOTAL) { topSince = performance.now(); return finish(); }
     } catch (e) { console.error(e); return finish(); }

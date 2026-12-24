@@ -169,9 +169,11 @@ window.ROBOT3D = (() => {
   function hold(y) {                                              // the lower ends go where the shoulders go
     for (const h of HOLD) { if (Math.abs(h.y - y) < 0.002) continue; h.y = y; const n = h.p.length / 3; bend(h.m, h.p.map((v, i) => (i % 3 === 1 ? v + y * ((i - 1) / 3 / (n - 1)) : v))); }
   }
-  function tear(t) {
+  let cutting = 0, cutCount = 0;
+  function tear(t, dt) {
+    cutting = t < 7.3 ? 0 : Math.max(cutting + dt, (t - 8.9) * 6); cutCount = 0;
     for (const c of TORN) {
-      const k = t - c.at; if (k <= 0 && c.done === 0) continue; if (k > 3 && c.done === 3) continue; c.done = k <= 0 ? 0 : k > 3 ? 3 : 1;
+      const k = t < 7.3 ? -1 : cutting - c.order * 0.22; c.k = k; if (k > 0) cutCount++; if (k <= 0 && c.done === 0) continue; if (k > 3 && c.done === 3) continue; c.done = k <= 0 ? 0 : k > 3 ? 3 : 1;
       const p = c.pts, cut = c.cut, swing = k > 0 ? 0.5 * c.side * (Math.exp(-k * 1.1) * Math.sin(k * 6) + 0.25 * (1 - Math.exp(-k * 3))) : 0, fall = k > 0 ? -2.7 * c.side * (1 - Math.exp(-2.6 * k * k)) : 0;
       const part = (from, to, ox, oy, ang) => { const o = []; for (let i = from; i <= to; i++) { const dx = p[i * 3] - ox, dy = p[i * 3 + 1] - oy, a = ang * clamp(Math.hypot(dx, dy) / 3), cs = Math.cos(a), sn = Math.sin(a); o.push(ox + dx * cs - dy * sn, oy + dx * sn + dy * cs, p[i * 3 + 2]); } return o; }, n = p.length / 3;
       const gone = ramp(k, 0.35, 1.4), shift = (o, y) => (y ? o.map((v, i) => (i % 3 === 1 ? v + y : v)) : o);
@@ -246,6 +248,7 @@ window.ROBOT3D = (() => {
       const n = p.length / 3; c.pts = p; c.cut = 0; while (p[c.cut * 3 + 1] > 9.1) c.cut++; c.cut = Math.min(n - 3, Math.max(2, c.cut));
       c.side = p[0] < 0 ? 1 : -1; c.up = tube(p.slice(0, c.cut * 3 + 3), r); c.low = tube(p.slice(c.cut * 3), r); c.end = p.slice(c.cut * 3, c.cut * 3 + 3); c.done = 0; scene.add(c.up, c.low);
     });
+    [...TORN].sort((a, b) => a.pts[a.cut * 3] - b.pts[b.cut * 3]).forEach((c, n, all) => { c.order = n % 2 ? all.length - 1 - (n - 1) / 2 : n / 2; });   // left, right, left ...
     // two thick wires that are never cut: they run into the shoulders and hold him up
     HOLD.length = 0;
     for (const x of [-1, 1]) {
@@ -313,6 +316,42 @@ window.ROBOT3D = (() => {
     let i = 1; while (i < K.length - 1 && K[i][0] < t) i++; const a = K[i - 1], b = K[i], k = ramp(t, a[0], b[0]), v = a.map((q, j) => mix(q, b[j], k)), close = (9.9 - v[3]) / 3;
     camera.position.set(v[1] + px * 0.42 + Math.sin(now * 71) * jolt * 0.05, v[2] - py * 0.2 + Math.cos(now * 83) * jolt * 0.04, v[3] - jolt * 0.16 - 0.25 * clamp(t / T.near) * (1 - clamp(close)));
     camera.fov = 2 * Math.atan(VIEW.y) / RAD; camera.aspect = VIEW.x / VIEW.y; camera.updateProjectionMatrix(); camera.lookAt(v[4] + px * 0.1, v[5], 0); camera.updateMatrixWorld();
+  }
+
+  /* ---------- the punching arm: it swings out wide to the side and comes across into the glass ---------- */
+  const GUARD = [0.12, 0.66], WIDE = [0.02, 0.5], LAND = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];   // places on a 16:9 screen
+  function punch(t) {
+    const w = ramp(t, 0.35, 0.95) * (1 - ramp(t, 3.7, 4.25)); if (w <= 0) return;
+    let back = 0, strike = 0, land = LAND[0];
+    PUNCH.forEach((h, i) => {
+      const s = t - h; if (s > -0.6 || i === 0) land = s > -0.6 ? LAND[i] : land;
+      back += ramp(s, -0.55, -0.2) * (1 - ramp(s, -0.2, -0.02)); strike = Math.max(strike, s <= 0 ? ramp(s, -0.2, 0) : 1 - ramp(s, 0.08, 0.5));
+    });
+    const flip = (a) => v3([-a[0], a[1], a[2]]), J0 = M.joints, Sr = flip(J0.shoulder), Er = flip(J0.elbow), Wr = flip(J0.wrist), Pr = flip(J0.palm);
+    const fingers = M.fold.R.fingers, mid = v3(fingers[2][1][1]).sub(v3(fingers[2][0][1])).normalize(), palm = v3(fingers[2][0][2]).cross(mid).normalize();
+    const bone = (n) => robot.pose8[M.bones.indexOf(n)], hand = bone("wrist.R");
+    robot.updateMatrixWorld(true);
+    const depth = -place(hand, Pr.clone()).applyMatrix4(robot.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z * (1 + 0.06 * back - 0.14 * strike);
+    const at = (k) => GUARD[k] + back * (WIDE[k] - GUARD[k]) + strike * (land[k] - GUARD[k]);
+    const want = v3([(at(0) - 0.5) * 1.02 * depth, -(at(1) - 0.5 - 0.06 * Math.sin(strike * Math.PI)) * 0.5734 * depth, -depth]).applyMatrix4(camera.matrixWorld); robot.worldToLocal(want);
+    const local = (a, b, k) => v3(a).lerp(v3(b), k).normalize().applyQuaternion(camera.quaternion).applyQuaternion(T1.copy(robot.quaternion).invert());
+    const across = Math.max(back, strike), dir = local([0.3, 0.9, -0.3], [1, 0.22, -0.25], across), face = local([1, -0.1, 0], [0.05, -0.75, -0.65], across);
+    face.addScaledVector(dir, -face.dot(dir)).normalize();
+    const qh = turnTo(mid, palm, dir, face), wrist = want.sub(Pr.clone().sub(Wr).applyQuaternion(qh)), W = place(hand, Wr.clone()).lerp(wrist, w);
+    pose("R", Sr, Er, Wr, W, hand.q.clone().slerp(qh, w), palm, v3([-1, 0.15, 0.1]), w);
+  }
+  // shoulder, elbow and hand in one piece: the wrist goes to W, the elbow follows from the two lengths of the arm and bends toward `out`
+  function pose(side, Sr, Er, Wr, W, qHand, palm, out, k) {
+    const bone = (n) => robot.pose8[M.bones.indexOf(n)];
+    const S = place(bone("upperarm01." + side), Sr.clone()), L1 = Sr.distanceTo(Er), L2 = Er.distanceTo(Wr), to = W.clone().sub(S), dist = clamp(to.length(), Math.abs(L1 - L2) + 0.05, L1 + L2 - 0.01);
+    to.normalize(); W.copy(S).addScaledVector(to, dist);
+    const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist); out.addScaledVector(to, -out.dot(to)).normalize();
+    const E = S.clone().addScaledVector(to, a).addScaledVector(out, Math.sqrt(Math.max(0, L1 * L1 - a * a)));
+    const set = (name, q, from, at) => { const b = bone(name); if (!b) return; b.p.lerp(at.clone().sub(from.clone().applyQuaternion(q)), k); b.q.slerp(q, k); b.s = mix(b.s, 1, k); };
+    const front = v3([0, 0, 1]), face = palm.clone().applyQuaternion(qHand), qu = turnTo(Er.clone().sub(Sr), front, E.clone().sub(S), front), qf = turnTo(Wr.clone().sub(Er), palm, W.clone().sub(E), face);
+    set("upperarm01." + side, qu, Sr, S); set("lowerarm01." + side, qf, Er, E); set("lowerarm02." + side, qf, Er, E);
+    const hands = new RegExp("^(wrist|metacarpal|finger).*\\." + side + "$");
+    M.bones.forEach((n) => { if (!hands.test(n)) return; const b = bone(n); if (b) { b.q.copy(qHand); b.s = 1; b.p.copy(W).sub(Wr.clone().applyQuaternion(qHand)); } });
   }
 
   /* ---------- the body in every punch: it draws back, throws itself in, and rocks to rest ---------- */
@@ -397,16 +436,8 @@ window.ROBOT3D = (() => {
     const shake = 4 * up * (1 - up) * 0.035;                          // unsteady on the way up
     wrist.x += Math.sin(now * 11) * shake; wrist.y += Math.sin(now * 8) * shake + Math.sin(now * 1.1) * 0.04;
     const hand = bone("wrist.L"), now_at = place(hand, Wr.clone()), W = now_at.lerp(wrist, up);
-    // the elbow follows from the two lengths of the arm, bent down and outward
-    const S = place(bone("upperarm01.L"), Sr.clone()), L1 = Sr.distanceTo(Er), L2 = Er.distanceTo(Wr), to = W.clone().sub(S), dist = clamp(to.length(), Math.abs(L1 - L2) + 0.05, L1 + L2 - 0.01);
-    to.normalize(); W.copy(S).addScaledVector(to, dist);
-    const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist), out = v3([1, -0.12, 0.25]); out.addScaledVector(to, -out.dot(to)).normalize();
-    const E = S.clone().addScaledVector(to, a).addScaledVector(out, Math.sqrt(Math.max(0, L1 * L1 - a * a)));
-    const set = (name, q, from, at) => { const b = bone(name); if (!b) return; b.q.copy(q); b.s = 1; b.p.copy(at).sub(from.clone().applyQuaternion(q)); };
-    const front = v3([0, 0, 1]), qu = turnTo(Er.clone().sub(Sr), front, E.clone().sub(S), front), qf = turnTo(Wr.clone().sub(Er), palm, W.clone().sub(E), face);
-    set("upperarm01.L", qu, Sr, S); set("lowerarm01.L", qf, Er, E); set("lowerarm02.L", qf, Er, E);
     const rest = bone("wrist.L").q.clone().slerp(qh, up);
-    M.bones.forEach((n) => { if (/^(wrist|metacarpal|finger).*\.L$/.test(n)) set(n, rest, Wr, W); });
+    pose("L", Sr, Er, Wr, W, rest, palm, v3([1, -0.12, 0.25]), 1);
     // fingers: a fist on the way up that opens one finger after another, then small movements; the first one taps
     fingers.forEach((finger, i) => {
       if (t > T.wake + 0.35 + i * 0.12) opened[i] = Math.min(1, opened[i] + o.dt * (opened[0] > 0.2 * i || !i ? 0.75 : 0)); else opened[i] = Math.max(0, opened[i] - o.dt * 0.75);
@@ -421,13 +452,16 @@ window.ROBOT3D = (() => {
     return ["R", "L"].map((s) => { const o = robot.pose8[M.bones.indexOf(M.fold[s].fingers[1][0][0])], v = place(o, new THREE.Vector3(...M.fold[s].palm)).applyMatrix4(robot.matrixWorld).project(camera); return { side: s, x: v.x / 2 + 0.5, y: 0.5 - v.y / 2 }; });
   }
 
+  // where the punching fist is on the screen
+  function fist() { const v = place(robot.pose8[M.bones.indexOf("wrist.R")], new THREE.Vector3(-M.joints.palm[0], M.joints.palm[1], M.joints.palm[2])).applyMatrix4(robot.matrixWorld).project(camera); return { x: v.x / 2 + 0.5, y: 0.5 - v.y / 2 }; }
+
   let ex = 0, ey = 0;
   function draw(o) {
     const { t, T, now, dt, lookX, lookY, since, hard } = o, jolt = Math.exp(-since * 9) * hard;
     frame(o.w, o.h); film(t, T, o.px, o.py, jolt, now); light(t, T, since, o.warm);
     // the stored movement, then breath, a hanging head, and the mouse
     sample(robot, t * FPS, 0, M.frames - 1);
-    const b = blow(t); work(b); fold("R", o.foldR, ramp(t, 0.3, 0.75) * (1 - ramp(t, 3.85, 4.25))); fold("L", o.foldL);
+    const b = blow(t); work(b); punch(t); fold("R", o.foldR, ramp(t, 0.3, 0.75) * (1 - ramp(t, 3.85, 4.25))); fold("L", o.foldL);
     const hang = ramp(t, T.cut + 0.15, T.cut + 0.85) * (1 - ramp(t, T.wake, T.word + 0.1)), tired = Math.max(hang, clamp((t - 3.75) / 0.6) * (1 - ramp(t, T.near, 5.4))), free1 = 1 - 0.55 * tired;
     const yaw = lookX * 30 * free1 * RAD - b.turn * 0.5, lift = ramp(t, T.wake + 0.1, T.wake + 1.05), bow = (lookY * 15 * free1 * (1 - 0.6 * lift) - 13 * lift + hang * 36 + Math.sin(now * 1.1) * 0.7) * RAD + b.whip, tilt = -lookX * 3 * RAD + b.hit * 6 * RAD + 4 * lift * RAD;
     const q = (k) => T1.setFromAxisAngle(V1.set(0, 1, 0), yaw * k).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), bow * k)).multiply(T2.setFromAxisAngle(V1.set(0, 0, 1), tilt * k)).clone();
@@ -437,7 +471,7 @@ window.ROBOT3D = (() => {
     for (const e of ["eyeL", "eyeR"]) turnAbout([parts[e]], place(parts[e], V2.copy(J[e])).clone(), T1.setFromAxisAngle(V1.set(0, 1, 0), clamp(o.toX - ex * 0.6, -0.5, 0.5) * 0.36).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), clamp(o.toY - ey * 0.6, -0.5, 0.5) * 0.2)).clone());
     raise(t, T, now, o); settle(robot); scene.environment = o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006;
     const off = ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
-    neckMove(); tear(t); hold(robot.position.y);
+    neckMove(); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
     mat.uTime.value = now;
     R.setRenderTarget(post.main); R.render(scene, camera);
@@ -465,5 +499,5 @@ window.ROBOT3D = (() => {
     R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap; R.setPixelRatio(1);
     M = await unpack(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); return true;
   }
-  return { start, draw, at, palms, held, view: VIEW, frame, ends: () => TORN.slice(0, 3).map((c) => at(...c.end)), info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, palms, fist, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })), cutCount: () => cutCount, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
