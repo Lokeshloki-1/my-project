@@ -58,17 +58,19 @@
   </section>
 
   <section id="endless" aria-label="One endless saree">
-    <h2>One endless <em>saree.</em></h2>
+    <h2><small>The weaves</small>One endless <em>saree.</em></h2>
     <canvas id="ribbon" aria-label="A long saree with photographs woven into it. Scroll or drag to pull it."></canvas>
-    <div class="now"><h3></h3><p></p><button class="solid gold" id="endAdd">Add to bag</button></div>
-    <div class="arrows"><button data-go="-1" aria-label="Pull back">‹</button><button data-go="1" aria-label="Pull on">›</button></div>
+    <div class="now"><p class="kind"></p><h3></h3><p class="note"></p><p class="price"></p><button class="solid" id="endAdd">Add to bag +</button></div>
+    <div class="turns"><button data-go="-1" aria-label="Pull back">‹</button><output></output><button data-go="1" aria-label="Pull on">›</button></div>
   </section>
 
   <section id="forever">
-    <h2>Find your <em>forever saree.</em></h2>
-    <div class="filters"><div class="chips colour" role="group" aria-label="Filter by colour"></div><div class="chips cost" role="group" aria-label="Filter by price"></div></div>
+    <div class="fhead">
+      <h2><small>All sarees</small>Find your <em>forever saree.</em></h2>
+      <div class="arrows"><button data-go="-1" aria-label="Previous">‹</button><button data-go="1" aria-label="Next">›</button></div>
+    </div>
+    <div class="filters"><div class="chips colour" role="group" aria-label="Filter by colour"></div><label class="price-pick">Price <select id="cost"></select></label></div>
     <div class="arc" tabindex="0" role="region" aria-label="All sarees. Use arrow keys to move."></div>
-    <div class="arrows"><button data-go="-1" aria-label="Previous">‹</button><button data-go="1" aria-label="Next">›</button></div>
   </section>
 
   <section id="rail">

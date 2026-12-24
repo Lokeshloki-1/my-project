@@ -99,25 +99,36 @@ h2 em,h3 em{font-style:normal;background:linear-gradient(90deg,#8e1b2c,#c8922e);
 .lprice{margin-left:auto;line-height:1.15;text-align:right}.lprice b{font-size:26px}.lprice small{display:block;font-size:13px}
 
 /* one endless saree */
-#endless{position:relative;height:100vh;height:100svh;min-height:560px;overflow:hidden;color:#fff;background:radial-gradient(ellipse at 60% 45%,#4a1018,#140306 75%)}
-#endless h2{position:absolute;z-index:2;left:var(--gut);top:100px;max-width:8em}
-#endless h2 em{background-image:linear-gradient(90deg,#e0ac4c,#ffe9b0)}
+#endless{position:relative;height:100vh;height:100svh;min-height:560px;overflow:hidden;color:#fff;background:radial-gradient(ellipse at 45% 20%,#5a2a22,#2a100e 45%,#120605 80%)}
+#endless h2{position:absolute;z-index:2;left:var(--gut);top:92px;max-width:8em;text-shadow:0 3px 18px #000a}
+#endless h2 small,#forever h2 small{display:block;font-family:inherit;font-weight:600;font-size:14px;line-height:1.4;letter-spacing:.16em;text-transform:uppercase;opacity:.7;margin-bottom:6px}
+#endless h2 em{background-image:linear-gradient(90deg,#e8a27c,#ffd9a0);text-shadow:none}
 #ribbon{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}
-.now{position:absolute;z-index:2;right:var(--gut);bottom:70px;text-align:right;text-shadow:0 2px 10px #000}
-.now h3{font-size:clamp(22px,2.6vw,40px);line-height:1.1}.now p{font-size:22px;margin:4px 0 12px}
-#endless .arrows{position:absolute;z-index:2;left:var(--gut);bottom:70px}
+.now{position:absolute;z-index:2;right:var(--gut);bottom:62px;max-width:min(340px,40%);text-align:right;text-shadow:0 2px 8px #000,0 0 22px #000}
+.now h3{font-size:clamp(22px,2.6vw,38px);line-height:1.1}.now .kind{font-size:13px;opacity:.75;margin:0}.now .note{font-size:15px;line-height:1.35;margin:6px 0;opacity:.9}.now .price{font-size:22px;margin:0 0 10px}
+.turns{position:absolute;z-index:2;left:var(--gut);bottom:62px;display:flex;align-items:center;gap:12px}
+#endless .turns button{width:42px;height:42px;border-radius:50%;border:1px solid #fff6;background:#0006;color:#fff;font-size:24px;line-height:1}
+.turns output{min-width:5em;text-align:center;font-weight:600}
 .arrows{display:flex;gap:8px}
 
 /* the arc of all sarees */
-#forever{position:relative;overflow:hidden;min-height:100vh;padding:92px var(--gut) 60px;text-align:center}
-.filters{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 24px;margin-top:18px}
-.filters .chips{margin:0;justify-content:center}
-.arc{position:relative;height:clamp(360px,calc(100vh - 340px),640px);margin:12px calc(var(--gut)*-1) 8px;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
-.fcard{position:absolute;left:50%;bottom:9%;width:clamp(180px,30vh,280px);height:64%;margin-left:clamp(-140px,-15vh,-90px);padding:0;border-radius:18px;background:var(--c);border:4px solid #c99a45;color:#fff;transform-origin:50% 100%;transition:transform .7s cubic-bezier(.3,1,.3,1),opacity .4s}
-.fcard img{position:absolute;left:-12%;width:124%;bottom:0;height:132%;object-fit:contain;object-position:50% 100%;pointer-events:none;filter:drop-shadow(0 6px 10px #0006)}
-.fcard span{position:absolute;left:0;right:0;bottom:0;padding:34px 8px 10px;border-radius:0 0 14px 14px;background:linear-gradient(transparent,#1a0207e6);line-height:1.2;font-weight:600}
-.fcard small{display:block;font-weight:400}
-#forever .arrows{justify-content:center}
+#forever{position:relative;z-index:3;overflow:hidden;min-height:100vh;padding:64px var(--gut) 40px;margin-top:-34px;border-radius:50% 50% 0 0/34px 34px 0 0;background:#fffdfb}
+.fhead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+#forever .arrows button{width:42px;height:42px;background:none;border:1px solid #6d0a1e55;color:var(--maroon);font-size:24px}
+.filters{display:flex;align-items:center;justify-content:space-between;gap:10px 24px;margin-top:14px}
+.filters .chips{margin:0}.filters .chips button{min-height:36px;padding:2px 14px 0;background:none;font-size:15px}.filters .chips button[aria-pressed=true]{background:var(--maroon)}
+.price-pick{display:flex;align-items:center;gap:8px;flex:none;font-weight:600;font-size:15px}.price-pick select{font:inherit;font-weight:400;padding:6px 10px;border-radius:99px;border:1px solid #6d0a1e44;background:#fff;color:inherit}
+.arc{position:relative;height:clamp(380px,calc(100vh - 250px),660px);margin:4px calc(var(--gut)*-1) 0;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.fcard{position:absolute;left:50%;bottom:7%;width:clamp(200px,35vh,310px);height:74%;margin-left:clamp(-155px,-17.5vh,-100px);border-radius:18px;background:var(--c);color:#fff;text-align:left;box-shadow:0 14px 30px #3a0a1426;transform-origin:50% 100%;transition:transform .7s cubic-bezier(.3,1,.3,1),opacity .4s}
+.fcard .art{position:absolute;inset:0 0 30%;border-radius:18px 18px 0 0;background:repeating-radial-gradient(circle at 50% 46%,transparent 0 17px,#ffffff2e 17px 20px),repeating-conic-gradient(from 0deg at 50% 46%,#ffffff38 0 5deg,transparent 5deg 12deg)}
+.fcard .who{position:absolute;left:0;right:0;top:-14%;bottom:30%;overflow:hidden;pointer-events:none}
+.fcard .who img{position:absolute;left:-44%;width:188%;max-width:none;top:0;filter:drop-shadow(0 6px 10px #0005);transition:scale .6s cubic-bezier(.3,1,.3,1);transform-origin:50% 0}
+.fcard:hover .who img{scale:1.05}
+.fcard .band{position:absolute;left:0;right:0;bottom:19%;height:11%;background-size:70px auto;background-position:center;border-block:4px solid #e6bc63}
+.fcard .foot{position:absolute;left:0;right:0;bottom:0;height:19%;padding:0 52px 0 14px;display:flex;flex-direction:column;justify-content:center;border-radius:0 0 18px 18px;background:var(--foot);line-height:1.2;font-weight:600}
+.fcard small{font-weight:400}
+.fcard .plus{position:absolute;right:12px;bottom:5%;width:36px;height:36px;border-radius:50%;border:1px solid #fff9;background:none;color:#fff;font-size:22px;line-height:1;padding:0}
+.fcard.mid .plus{background:#f2bd55;border-color:#f2bd55;color:#3a0a14}
 
 /* bridal lamps */
 #bridal{--mx:50%;--my:80%;position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden;color:#fff;background:repeating-linear-gradient(90deg,#2a150c 0 90px,#1c0d07 90px 96px,#3a1f10 96px 130px,#1c0d07 130px 140px)}
@@ -242,7 +253,8 @@ dl{margin:16px 0 26px;display:flex;gap:10px}dt{font-weight:600}dd{margin:0}
   .turn{width:100%;justify-content:space-between}.lprice{margin:0;text-align:left}.lprice small{display:none}
   .shrine{top:200px;bottom:250px}.binfo{left:16px;right:16px;top:auto;bottom:150px;text-align:center;max-width:none}.binfo p{margin:2px 0 6px}
   .lamps{left:6px;right:6px}.btext{top:80px}.btext p:not(.lit){display:none}
-  .filters{gap:8px;margin:14px calc(var(--gut)*-1) 0}.filters .chips{flex-wrap:nowrap;justify-content:safe center;overflow-x:auto;width:100%;padding:0 var(--gut);scrollbar-width:none}.filters button{flex:none}
+  .filters{flex-direction:column;align-items:stretch;margin:12px calc(var(--gut)*-1) 0;padding:0}.filters .chips{flex-wrap:nowrap;overflow-x:auto;padding:0 var(--gut);scrollbar-width:none}.filters button{flex:none}.price-pick{padding:0 var(--gut)}
+  .fhead .arrows{display:none}.now{left:var(--gut);max-width:none;bottom:96px}.now .note{display:none}.turns{bottom:40px}
   .hang{width:min(52vw,250px)}
   #loom{grid-template-columns:1fr;padding-top:76px;gap:14px;align-content:start}
   .loombox{order:-1;height:29vh;width:100%}.loomtext p{display:none}.frame{max-width:420px}
