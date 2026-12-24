@@ -52,7 +52,6 @@
   // sparks where each wire parts, as it parts; each one is a small throw, so they also fly backwards
   const sparks = Array.from({ length: 30 }, () => { const a = rr(-2.9, -0.2), v = rr(40, 300); return { t: rr(0, 0.12), vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(0.3, 0.75), w: rr(0.6, 1.9) }; });
   function drawSparks(t) {
-    if (t < 7.3) return;
     const w = W / U, h = H / U;
     g.globalCompositeOperation = "lighter";
     for (const c of R3.cuts()) {
@@ -194,7 +193,7 @@
   }, { passive: false, capture: true });
   const atTop = () => { topSince = scrollY < 1 ? topSince || performance.now() : 0; };
   addEventListener("scroll", atTop, { passive: true });
-  function back() { over = false; t = want = TOTAL - 0.01; boot.classList.remove("done"); document.body.classList.add("locked"); wake(); }
+  function back() { R3.mend(); over = false; t = want = TOTAL - 0.01; boot.classList.remove("done"); document.body.classList.add("locked"); wake(); }
 
   // a finger drags the scene like a page, and it glides on a little after you let go
   let ty = null, tv = 0, tt = 0;
@@ -204,7 +203,16 @@
     const y = e.touches[0].clientY, n = performance.now(), d = ty - y; tv = tv * 0.6 + (d / Math.max(8, n - tt)) * 0.4; ty = y; tt = n; go(d * 0.0062);
   }, { passive: false });
   boot.addEventListener("touchend", () => { if (ty !== null && performance.now() - tt < 80) go(clamp(tv, -3, 3) * 0.5); ty = null; });
-  addEventListener("pointerdown", (e) => { cx = e.clientX; cy = e.clientY; near = true; }, { passive: true });
+  let held = null, dragged = 0;                                     // where the pressed mouse or finger was last
+  addEventListener("pointerdown", (e) => { cx = e.clientX; cy = e.clientY; near = true; held = [cx, cy]; dragged = 0; if (!over && e.pointerType === "mouse" && e.target !== skipBtn) e.preventDefault(); }, { passive: false });
+  function cut(x, y) {
+    if (!held) return; dragged += Math.hypot(x - held[0], y - held[1]);
+    if (!over && ready && (x !== held[0] || y !== held[1])) R3.slash(held[0] / innerWidth, held[1] / innerHeight, x / innerWidth, y / innerHeight);
+    held = [x, y];
+  }
+  addEventListener("pointermove", (e) => { if (e.pointerType !== "touch" && e.buttons & 1) cut(e.clientX, e.clientY); else if (e.pointerType !== "touch") held = null; }, { passive: true });
+  addEventListener("touchmove", (e) => cut(e.touches[0].clientX, e.touches[0].clientY), { passive: true, capture: true });
+  addEventListener("pointerup", () => { held = null; });
   addEventListener("pointermove", (e) => { cx = e.clientX; cy = e.clientY; near = true; if (e.pointerType !== "touch") { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
 
   document.documentElement.addEventListener("pointerleave", () => { near = false; });
@@ -219,7 +227,7 @@
   }, true);
   skipBtn.addEventListener("click", skip);
   addEventListener("click", (e) => {
-    if (over || !ready || e.target === skipBtn) return; cx = e.clientX; cy = e.clientY;
+    if (over || !ready || e.target === skipBtn || dragged > 14) return; cx = e.clientX; cy = e.clientY;
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; hear(); tink(); }
   });

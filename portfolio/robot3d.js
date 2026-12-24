@@ -166,6 +166,25 @@ window.ROBOT3D = (() => {
   }
   const TORN = [];
   const HOLD = [];
+  function split(c, at) {                                          // the two halves, meeting at point `at`
+    for (const m of [c.up, c.low]) if (m) { scene.remove(m); m.geometry.dispose(); }
+    c.cut = at; c.up = tube(c.pts.slice(0, at * 3 + 3), 0.07); c.low = tube(c.pts.slice(at * 3), 0.07); c.up.material = c.low.material = cables.thin; c.end = c.pts.slice(at * 3, at * 3 + 3); c.done = 0; scene.add(c.up, c.low);
+  }
+  // did the mouse cross a wire that is still whole, going from a to b (screen places, 0 to 1)? Then it parts right there
+  function slash(ax, ay, bx, by) {
+    let parted = false; const side = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+    for (const c of TORN) {
+      if (c.k > 0) continue;
+      let prev = at(c.pts[0], c.pts[1], c.pts[2]);
+      for (let i = 1; i < c.pts.length / 3; i++) {
+        const q = at(c.pts[i * 3], c.pts[i * 3 + 1], c.pts[i * 3 + 2]);
+        if (side(ax, ay, bx, by, ...prev) * side(ax, ay, bx, by, ...q) < 0 && side(...prev, ...q, ax, ay) * side(...prev, ...q, bx, by) < 0) { split(c, clamp(i, 2, c.pts.length / 3 - 3)); c.hand = 0; c.k = 0.001; parted = true; break; }
+        prev = q;
+      }
+    }
+    return parted;
+  }
+  function mend() { for (const c of TORN) if (c.hand >= 0) { c.hand = -1; c.k = -1; split(c, c.usual); } }
   function hold(y) {                                              // the lower ends go where the shoulders go
     for (const h of HOLD) { if (Math.abs(h.y - y) < 0.002) continue; h.y = y; const n = h.p.length / 3; bend(h.m, h.p.map((v, i) => (i % 3 === 1 ? v + y * ((i - 1) / 3 / (n - 1)) : v))); }
   }
@@ -173,13 +192,38 @@ window.ROBOT3D = (() => {
   function tear(t, dt) {
     cutting = t < 7.3 ? 0 : Math.max(cutting + dt, (t - 8.9) * 6); cutCount = 0;
     for (const c of TORN) {
-      const k = t < 7.3 ? -1 : cutting - 0.3 - c.order * 0.6; c.k = k; if (k > 0) cutCount++; if (k <= 0 && c.done === 0) continue; if (k > 3 && c.done === 3) continue; c.done = k <= 0 ? 0 : k > 3 ? 3 : 1;
+      if (c.hand >= 0) c.hand += dt; const k = c.hand >= 0 ? c.hand : t < 7.3 ? -1 : cutting - 0.3 - c.order * 0.6; c.k = k; if (k > 0) cutCount++; if (k <= 0 && c.done === 0) continue; if (k > 3 && c.done === 3) continue; c.done = k <= 0 ? 0 : k > 3 ? 3 : 1;
       const p = c.pts, cut = c.cut, swing = k > 0 ? 0.5 * c.side * (Math.exp(-k * 1.1) * Math.sin(k * 6) + 0.25 * (1 - Math.exp(-k * 3))) : 0, fall = k > 0 ? -2.7 * c.side * (1 - Math.exp(-2.6 * k * k)) : 0;
       const part = (from, to, ox, oy, ang) => { const o = []; for (let i = from; i <= to; i++) { const dx = p[i * 3] - ox, dy = p[i * 3 + 1] - oy, a = ang * clamp(Math.hypot(dx, dy) / 3), cs = Math.cos(a), sn = Math.sin(a); o.push(ox + dx * cs - dy * sn, oy + dx * sn + dy * cs, p[i * 3 + 2]); } return o; }, n = p.length / 3;
       const gone = ramp(k, 0.35, 1.4), shift = (o, y) => (y ? o.map((v, i) => (i % 3 === 1 ? v + y : v)) : o);
       const up = shift(part(0, cut, p[0], p[1], swing), 8 * gone), low = shift(part(cut, n - 1, p[n * 3 - 3], p[n * 3 - 2], fall), -10 * gone);
       bend(c.up, up); bend(c.low, low); c.end = up.slice(-3);
     }
+  }
+
+  /* ---------- the reactor in his chest: a metal ring, ten coils and a white core; it dies with him and lights again ---------- */
+  const HEART = [0, 5.55, 1.23];
+  let reactor;
+  function reactorBuild() {
+    // the 3D library here is a small one: rings are made like the wires, discs are flattened balls, coils are flat plates
+    const flat = () => new THREE.ShaderMaterial({ uniforms: { col: { value: new THREE.Vector3() } }, vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "uniform vec3 col; void main() { gl_FragColor = vec4(col, 1.); }" });
+    const g = new THREE.Group(), glow = flat(), core = flat();
+    const metal = new THREE.MeshStandardMaterial({ color: 0x1c2228, roughness: 0.28, metalness: 0.95 }), copper = new THREE.MeshStandardMaterial({ color: 0xa8622c, roughness: 0.32, metalness: 0.9 });
+    const put = (o, z = 0, x = 0, y = 0, turn = 0) => { o.position.set(x, y, z); o.rotation.z = turn; g.add(o); return o; };
+    const ring = (r, thick, m, z) => { const pts = []; for (let i = 0; i <= 56; i++) { const a = i / 56 * 6.2832; pts.push(Math.cos(a) * r, Math.sin(a) * r, 0); } const o = tube(pts, thick); o.material = m; return put(o, z); };
+    const disc = (r, m, z) => { const o = put(new THREE.Mesh(new THREE.SphereGeometry(r, 40, 12), m), z); o.scale.z = 0.08; return o; };
+    const plate = (w, h, m, z, x, y, turn) => put(new THREE.Mesh(new THREE.PlaneGeometry(w, h), m), z, x, y, turn);
+    disc(0.43, metal, -0.02); ring(0.43, 0.06, metal, 0.03); ring(0.35, 0.014, glow, 0.04);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832, x = Math.cos(a) * 0.27, y = Math.sin(a) * 0.27; plate(0.11, 0.13, copper, 0.045, x, y, a); plate(0.018, 0.15, metal, 0.05, x, y, a); }
+    ring(0.185, 0.028, glow, 0.055); disc(0.14, core, 0.055);
+    for (let i = 0; i < 3; i++) { const a = i / 3 * 6.2832 + 1.5708; plate(0.14, 0.022, metal, 0.08, Math.cos(a) * 0.1, Math.sin(a) * 0.1, a); }
+    const lamp = new THREE.PointLight(0x8ff4ff, 0, 2.6, 2); lamp.position.z = 0.45; g.add(lamp);
+    g.glow = glow; g.core = core; g.lamp = lamp; robot.add(g); return g;
+  }
+  function reactorMove(now, off, since) {
+    const o = parts.chest; place(o, reactor.position.set(...HEART)); reactor.quaternion.copy(o.q).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), -0.38)); reactor.scale.setScalar(o.s);
+    const beat = 0.85 + 0.15 * Math.sin(now * 3.2), power = mix(1, 0.1 + 0.08 * Math.max(0, Math.sin(now * 19)), off) * beat + Math.exp(-since * 7) * 0.6;
+    reactor.glow.uniforms.col.value.set(0.25 * power, 2.1 * power, 2.6 * power); reactor.core.uniforms.col.value.set(2.4 * power, 3.6 * power, 4 * power); reactor.lamp.intensity = 2.2 * power;
   }
 
   /* ---------- a studio all round, seen only as reflections ---------- */
@@ -240,14 +284,14 @@ window.ROBOT3D = (() => {
           gl_FragColor = vec4(col * amt * g * (.3 + .55 * s) + vec3(1., .33, .12) * b * flare * (.7 + .5 * s), 1.); }` });
     const back = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), fog); back.position.set(0, 6.6, -9); scene.add(back);
     // cables
-    cables = { mat: new THREE.MeshStandardMaterial({ color: 0x030405, roughness: 0.55, metalness: 0.25 }) };
+    cables = { mat: new THREE.MeshStandardMaterial({ color: 0x030405, roughness: 0.55, metalness: 0.25 }), thin: new THREE.MeshStandardMaterial({ color: 0x8fa6b0, roughness: 0.3, metalness: 0.85, emissive: 0x0a1c20 }) };
     TORN.length = 0;
     // four thin wires, to be cut in turn: left, right, left, right. Top end, lower end, height of the cut
     [[-5.2, -2.9, 9.2], [5.2, 2.9, 9.0], [-3.2, -1.6, 9.5], [3.2, 1.6, 9.3]].forEach(([top, foot, high], order) => {
       const p = [], N = 24, x = Math.sign(top);
       for (let i = 0; i <= N; i++) { const k = i / N, bow = Math.sin(k * Math.PI); p.push(mix(top, foot, k) + 0.4 * x * bow, mix(13.6, 3.2, k), mix(-3.2, -2.4, k) - 0.3 * bow); }
-      const c = { pts: p, cut: 0, side: x < 0 ? 1 : -1, order, done: 0 }; while (p[c.cut * 3 + 1] > high) c.cut++;
-      c.up = tube(p.slice(0, c.cut * 3 + 3), 0.065); c.low = tube(p.slice(c.cut * 3), 0.065); c.end = p.slice(c.cut * 3, c.cut * 3 + 3); TORN.push(c); scene.add(c.up, c.low);
+      const c = { pts: p, cut: 0, side: x < 0 ? 1 : -1, order, done: 0, hand: -1 }; while (p[c.cut * 3 + 1] > high) c.cut++;
+      c.usual = c.cut; TORN.push(c); split(c, c.cut);
     });
     // two thick wires that are never cut: they run into the shoulders and hold him up
     HOLD.length = 0;
@@ -260,7 +304,7 @@ window.ROBOT3D = (() => {
     const ix = (n) => M.bones.indexOf(n); parts = { neck: [robot.pose8[ix("neck01")], robot.pose8[ix("neck02")], robot.pose8[ix("neck03")]].filter(Boolean), head: robot.pose8[ix("head")], eyeL: robot.pose8[ix("eyeL")], eyeR: robot.pose8[ix("eyeR")], chest: robot.pose8[["spine01", "spine02", "spine03"].map(ix).find((i) => i >= 0)] };
     torso = M.bones.map((n) => share(n));
     envs = { orange: studio([1, 0.86, 0.68], [1, 0.36, 0.05], [0.25, 0.07, 0.01]), teal: studio([0.9, 0.95, 0.95], [0.1, 0.75, 0.72], [0.02, 0.2, 0.2]), blue: studio([0.6, 0.72, 0.95], [0.14, 0.34, 0.9], [0.3, 0.12, 0.05]) };
-    neckBuild(); composer();
+    neckBuild(); reactor = reactorBuild(); composer();
   }
   let J, parts;
 
@@ -492,7 +536,7 @@ window.ROBOT3D = (() => {
     for (const e of ["eyeL", "eyeR"]) turnAbout([parts[e]], place(parts[e], V2.copy(J[e])).clone(), T1.setFromAxisAngle(V1.set(0, 1, 0), clamp(o.toX - ex * 0.4, -0.8, 0.8) * 0.62).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), clamp(o.toY - ey * 0.4, -0.8, 0.8) * 0.34 - 0.17 * menace)).clone());
     raise(t, T, now, o); follow(o); settle(robot); scene.environment = o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006;
     const off = ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
-    neckMove(); tear(t, o.dt); hold(robot.position.y);
+    neckMove(); reactorMove(now, off, since); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
     mat.uTime.value = now;
     R.setRenderTarget(post.main); R.render(scene, camera);
@@ -520,5 +564,5 @@ window.ROBOT3D = (() => {
     R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap; R.setPixelRatio(1);
     M = await unpack(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); return true;
   }
-  return { start, draw, at, palms, fist, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })), cutCount: () => cutCount, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, palms, fist, slash, mend, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })), cutCount: () => cutCount, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
