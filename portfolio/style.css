@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; }
 .boot__hint { position: absolute; left: 0; right: 0; bottom: 64px; margin: 0; text-align: center; pointer-events: none;
   font: 400 13px var(--mono); letter-spacing: 0.08em; color: #dffaf7; transition: opacity 0.4s; animation: bootHint 1.8s ease-in-out infinite; }
 #boot.moved .boot__hint { opacity: 0; animation: none; }
-#boot.down .boot__hint { opacity: 1; animation: none; bottom: 26px; }
+#boot.down .boot__hint { opacity: 1; animation: none; bottom: 48px; }
 #boot.open .boot__foot { opacity: 0; pointer-events: none; transition: opacity 0.2s; }
 @keyframes bootHint { 50% { transform: translateY(8px); } }
 

@@ -122,6 +122,7 @@
   }
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
+  function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); } }
   function lift() { R3.mend(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
@@ -214,13 +215,14 @@
   fit(); addEventListener("resize", () => { fit(); if (!over) wake(); });
   if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").then(() => { shards = null; }, () => {});
   const alone = !!window.ROBOT_ONLY; if (alone) skipBtn.style.display = "none";
-  const go = (d) => { if (down() >= 0) { if (!alone && d > 0 && down() > R3.upAt) skip(); return; } quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, alone ? END - 0.05 : TOTAL); };
+  const go = (d) => { if (down() >= 0) { if (alone) R3.zoom(d * 0.45); else if (d > 0 && down() > R3.upAt) skip(); return; }      // after the fall the scroll zooms
+    quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, alone ? END - 0.05 : TOTAL); };
   const skip = () => { if (alone) return; if (down() >= 0) lift(); t = Math.max(t, END); want = TOTAL; quick = true; };
 
   addEventListener("wheel", (e) => {
     const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1);
     const fresh = performance.now() - lastWheel > 350; lastWheel = performance.now();
-    if (!over) { e.preventDefault(); e.stopPropagation(); return e.ctrlKey ? undefined : go(clamp(d, -240, 240) * 0.0038); }
+    if (!over) { e.preventDefault(); e.stopPropagation(); return e.ctrlKey ? (down() >= 0 ? R3.zoom(clamp(d, -60, 60) * 0.008) : undefined) : go(clamp(d, -240, 240) * 0.0038); }
     // on the open site, a new scroll up that starts at the top puts the glass back together
     if (d < 0 && !e.ctrlKey && fresh && topSince && performance.now() - topSince > 350 && !document.querySelector(".hero.clone, .side.open")) { e.preventDefault(); back(); go(clamp(d, -240, 0) * 0.0038); }
   }, { passive: false, capture: true });
@@ -229,17 +231,18 @@
   function back() { lift(); over = false; t = want = TOTAL - 0.01; boot.classList.remove("done"); document.body.classList.add("locked"); wake(); }
 
   // a finger drags the scene like a page, and it glides on a little after you let go
-  let ty = null, tv = 0, tt = 0;
-  boot.addEventListener("touchstart", (e) => { ty = e.touches[0].clientY; tv = 0; tt = performance.now(); }, { passive: true });
+  let ty = null, tv = 0, tt = 0, apart = 0;                         // apart: how far two fingers are from each other
+  const span = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  boot.addEventListener("touchstart", (e) => { if (e.touches.length > 1) { apart = span(e); ty = null; return; } ty = e.touches[0].clientY; tv = 0; tt = performance.now(); }, { passive: true });
   boot.addEventListener("touchmove", (e) => {
-    if (e.cancelable) e.preventDefault(); if (ty === null) return;
+    if (e.cancelable) e.preventDefault(); if (e.touches.length > 1) { const s = span(e); if (down() >= 0 && apart > 0 && s > 0) R3.zoom(Math.log(apart / s)); apart = s; return; } if (ty === null) return;
     const y = e.touches[0].clientY, n = performance.now(), d = ty - y; tv = tv * 0.6 + (d / Math.max(8, n - tt)) * 0.4; ty = y; tt = n; go(d * 0.0062);
   }, { passive: false });
   boot.addEventListener("touchend", () => { if (ty !== null && performance.now() - tt < 80) go(clamp(tv, -3, 3) * 0.5); ty = null; });
   let held = null, dragged = 0;                                     // where the pressed mouse or finger was last
   addEventListener("pointerdown", (e) => { cx = e.clientX; cy = e.clientY; near = true; held = [cx, cy]; dragged = 0; if (!over && e.pointerType === "mouse" && e.target !== skipBtn) e.preventDefault(); }, { passive: false });
   function cut(x, y) {
-    if (!held) return; dragged += Math.hypot(x - held[0], y - held[1]);
+    if (!held || down() >= 0) return; dragged += Math.hypot(x - held[0], y - held[1]);
     if (!over && ready && Math.abs(x - held[0]) > Math.abs(y - held[1])) R3.slash(held[0] / innerWidth, held[1] / innerHeight, x / innerWidth, y / innerHeight);
     held = [x, y];
   }
@@ -297,9 +300,10 @@
     const fell = ready ? down() : -1;
     if (fell >= 0) {
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
+      if (fellFor < 0) wind();
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.upAt) { boot.classList.add("down"); hint.textContent = alone ? "He is up" : "He is up · Scroll to enter the site"; }
+      if (fell > R3.upAt) { boot.classList.add("down"); hint.textContent = alone ? "Turn the mouse wheel to zoom in and out" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
