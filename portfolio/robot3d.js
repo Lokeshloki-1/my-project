@@ -150,7 +150,7 @@ window.ROBOT3D = (() => {
     g.setIndex(new THREE.BufferAttribute(index, 1)); return g;
   }
 
-  /* ---------- the cables behind; three of them tear when the power goes ---------- */
+  /* ---------- the cables behind; all but two are cut when the power goes ---------- */
   function tube(pts, r) {
     const n = pts.length / 3, S = 7, pos = new Float32Array(n * S * 3), nor = new Float32Array(n * S * 3), ix = [], g = new THREE.BufferGeometry();
     for (let i = 0; i < n - 1; i++) for (let j = 0; j < S; j++) { const a = i * S + j, b = i * S + (j + 1) % S; ix.push(a, a + S, b, b, a + S, b + S); }
@@ -165,12 +165,17 @@ window.ROBOT3D = (() => {
     P.needsUpdate = N.needsUpdate = true;
   }
   const TORN = [{ i: 4, at: 7.3 }, { i: 16, at: 7.46 }, { i: 7, at: 7.62 }];
+  const HOLD = [];
+  function hold(y) {                                              // the lower ends go where the shoulders go
+    for (const h of HOLD) { if (Math.abs(h.y - y) < 0.002) continue; h.y = y; const n = h.p.length / 3; bend(h.m, h.p.map((v, i) => (i % 3 === 1 ? v + y * ((i - 1) / 3 / (n - 1)) : v))); }
+  }
   function tear(t) {
     for (const c of TORN) {
       const k = t - c.at; if (k <= 0 && c.done === 0) continue; if (k > 3 && c.done === 3) continue; c.done = k <= 0 ? 0 : k > 3 ? 3 : 1;
       const p = c.pts, cut = c.cut, swing = k > 0 ? 0.5 * c.side * (Math.exp(-k * 1.1) * Math.sin(k * 6) + 0.25 * (1 - Math.exp(-k * 3))) : 0, fall = k > 0 ? -2.7 * c.side * (1 - Math.exp(-2.6 * k * k)) : 0;
       const part = (from, to, ox, oy, ang) => { const o = []; for (let i = from; i <= to; i++) { const dx = p[i * 3] - ox, dy = p[i * 3 + 1] - oy, a = ang * clamp(Math.hypot(dx, dy) / 3), cs = Math.cos(a), sn = Math.sin(a); o.push(ox + dx * cs - dy * sn, oy + dx * sn + dy * cs, p[i * 3 + 2]); } return o; }, n = p.length / 3;
-      const up = part(0, cut, p[0], p[1], swing), low = part(cut, n - 1, p[n * 3 - 3], p[n * 3 - 2], fall);
+      const gone = ramp(k, 0.35, 1.4), shift = (o, y) => (y ? o.map((v, i) => (i % 3 === 1 ? v + y : v)) : o);
+      const up = shift(part(0, cut, p[0], p[1], swing), 8 * gone), low = shift(part(cut, n - 1, p[n * 3 - 3], p[n * 3 - 2], fall), -10 * gone);
       bend(c.up, up); bend(c.low, low); c.end = up.slice(-3);
     }
   }
@@ -234,11 +239,20 @@ window.ROBOT3D = (() => {
     const back = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), fog); back.position.set(0, 6.6, -9); scene.add(back);
     // cables
     cables = { mat: new THREE.MeshStandardMaterial({ color: 0x030405, roughness: 0.55, metalness: 0.25 }) };
+    let more = 0;
     M.cables.forEach(([r, ...p], i) => {
       if (p[36] > 4.2 && p[38] > -3.6) return;                    // too near the lamp behind the shoulder
-      const c = TORN.find((q) => q.i === i); if (!c) return scene.add(tube(p, r));
-      c.pts = p; c.cut = 0; while (p[c.cut * 3 + 1] > 9.1) c.cut++; c.side = p[0] < 0 ? 1 : -1; c.up = tube(p.slice(0, c.cut * 3 + 3), r); c.low = tube(p.slice(c.cut * 3), r); c.end = p.slice(c.cut * 3, c.cut * 3 + 3); c.done = 0; scene.add(c.up, c.low);
+      let c = TORN.find((q) => q.i === i); if (!c) TORN.push((c = { i, at: 7.34 + (more++ % 7) * 0.065 }));
+      const n = p.length / 3; c.pts = p; c.cut = 0; while (p[c.cut * 3 + 1] > 9.1) c.cut++; c.cut = Math.min(n - 3, Math.max(2, c.cut));
+      c.side = p[0] < 0 ? 1 : -1; c.up = tube(p.slice(0, c.cut * 3 + 3), r); c.low = tube(p.slice(c.cut * 3), r); c.end = p.slice(c.cut * 3, c.cut * 3 + 3); c.done = 0; scene.add(c.up, c.low);
     });
+    // two thick wires that are never cut: they run into the shoulders and hold him up
+    HOLD.length = 0;
+    for (const x of [-1, 1]) {
+      const A = [3.7 * x, 13.2, -2.2], B = [1.2 * x, 6.5, -0.45], p = [], N = 24;
+      for (let i = 0; i <= N; i++) { const k = i / N; for (let a = 0; a < 3; a++) p.push(mix(A[a], B[a], k) + (a === 0 ? 0.3 * x * Math.sin(k * Math.PI) : 0)); }
+      const m = tube(p, 0.16); HOLD.push({ m, p, y: 0 }); scene.add(m);
+    }
     J = {}; for (const k in M.joints) J[k] = new THREE.Vector3(...M.joints[k]);
     const ix = (n) => M.bones.indexOf(n); parts = { neck: [robot.pose8[ix("neck01")], robot.pose8[ix("neck02")], robot.pose8[ix("neck03")]].filter(Boolean), head: robot.pose8[ix("head")], eyeL: robot.pose8[ix("eyeL")], eyeR: robot.pose8[ix("eyeR")], chest: robot.pose8[["spine01", "spine02", "spine03"].map(ix).find((i) => i >= 0)] };
     torso = M.bones.map((n) => share(n));
@@ -372,7 +386,7 @@ window.ROBOT3D = (() => {
     for (const e of ["eyeL", "eyeR"]) turnAbout([parts[e]], place(parts[e], V2.copy(J[e])).clone(), T1.setFromAxisAngle(V1.set(0, 1, 0), clamp(o.toX - ex * 0.6, -0.5, 0.5) * 0.36).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), clamp(o.toY - ey * 0.6, -0.5, 0.5) * 0.2)).clone());
     settle(robot); scene.environment = o.warm > 0.5 ? envs.orange : t > T.cut + 0.15 ? envs.blue : envs.teal; scene.environmentIntensity = mix(0.75, 0.3, ramp(t, T.cut, T.blue) * (1 - ramp(t, T.blue, T.wake))); robot.position.y = Math.sin(now * 1.7) * 0.012 - 0.75 * ramp(t, T.cut + 0.1, T.blue - 0.2) * (1 - ramp(t, T.wake - 0.3, T.word)); robot.rotation.x = 0.07 * hang; robot.rotation.y = Math.sin(now * 0.5) * 0.006;
     const off = ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
-    neckMove(); tear(t);
+    neckMove(); tear(t); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
     mat.uTime.value = now;
     R.setRenderTarget(post.main); R.render(scene, camera);
@@ -400,5 +414,5 @@ window.ROBOT3D = (() => {
     R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap; R.setPixelRatio(1);
     M = await unpack(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); return true;
   }
-  return { start, draw, at, palms, view: VIEW, frame, ends: () => TORN.map((c) => at(...c.end)), info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, palms, view: VIEW, frame, ends: () => TORN.slice(0, 3).map((c) => at(...c.end)), info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
