@@ -102,20 +102,7 @@
     for (const f0 of [212, 347, 586, 911]) tone(n + rr(0, 0.02), f0, f0 * 0.96, 0.09 * power, rr(0.25, 0.6));
     for (let i = 0; i < 9; i++) { const at = n + 0.06 + Math.pow(Math.random(), 1.4) * 0.6; hiss(at, "bandpass", rr(1800, 4200), rr(0.08, 0.25) * power, rr(0.01, 0.035)); if (i % 3 === 0) tone(at, rr(900, 1700), 700, 0.05 * power, 0.09); }
   }
-  // dust thrown up where he lands, rolling outward and settling
-  let landedAt = -9, dust = [];
-  function thump() {
-    landedAt = now; dust = [];
-    for (let i = 0; i < 130; i++) { const side = i % 2 ? 1 : -1; dust.push({ x: rr(-3, 3), z: rr(0.5, 2.6), v: side * rr(0.8, 9), up: rr(0.1, 2.6), r: rr(14, 46), a: rr(0.05, 0.14) }); }
-  }
-  function drawDust() {
-    const age = now - landedAt; if (age > 1.8 || R3.fallen() < 0) return;
-    const go = (1 - Math.exp(-age * 3.2)) / 3.2 * 2.2, fade = 1 - age / 1.8;
-    for (const d of dust) {
-      const p = R3.at(d.x + d.v * go, R3.floorY + 0.15 + d.up * go * (1 - age * 0.4), d.z), x = (p[0] - 0.5) * W / U, y = (p[1] - 0.5) * H / U, r = d.r * (0.6 + age * 1.6);
-      const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(150,185,215,${d.a * fade})`); c.addColorStop(1, "rgba(150,185,215,0)"); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-  }
+  let landedAt = -9;
   // orange sparks where his fist hits the floor: they fly out, bounce, and go dark
   let embers = [], trail = [], trailAt = 0;
   function strike() {
@@ -146,6 +133,9 @@
     if (!ac || ac.state !== "running") return; const n = ac.currentTime;
     tone(n, 62, 24, 1, 1.3); tone(n, 120, 34, 0.6, 0.35); hiss(n, "lowpass", 160, 1, 0.95); hiss(n + 0.05, "bandpass", 520, 0.35, 0.95); for (let i = 1; i < 6; i++) hiss(n + 0.45 * i, "lowpass", 420 - 45 * i, 0.3 - 0.045 * i, 0.9);
   }
+  // inside the smoke: the light in his chest powers up, then his eyes come on
+  function glowUp() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; tone(n, 55, 165, 0.3, 1.5); tone(n, 110, 660, 0.09, 1.3); tone(n + 0.1, 880, 1760, 0.02, 1.1); }
+  function eyesOn() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; for (const at of [0, 0.1, 0.2]) hiss(n + at, "highpass", 5200, 0.12, 0.03); tone(n + 0.3, 1320, 1300, 0.09, 0.5); tone(n + 0.3, 1980, 1960, 0.05, 0.4); tone(n + 0.3, 90, 60, 0.3, 0.3); }
   // each step as he walks out of the smoke: the motor of the leg, then the weight of the foot
   let trod = 0;
   function stomp(s) {
@@ -156,7 +146,7 @@
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
   function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 0.95); for (const [at, f0, l] of [[0.6, 520, 0.3], [1.2, 600, 0.32], [1.8, 720, 0.38], [2.4, 900, 0.46]]) hiss(n + at, "lowpass", f0, l, 0.95); hiss(n + 0.78, "lowpass", 1000, 0.6, 0.4); hiss(n + 0.78, "bandpass", 2100, 0.14, 0.25); hiss(n, "bandpass", 1900, 0.2, 1.7); tone(n, 70, 120, 0.3, 1.8); } }
-  function lift() { R3.mend(); if (talker) talker.rest(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
+  function lift() { R3.mend(); if (talker) { talker.rest(); talker.change("armour"); } snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
   function word(text, t, on, off, at, size, left) {               // a big word lands, and goes
@@ -297,7 +287,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t); if (!plain) drawBits();
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawDust(); drawEmbers(dt); drawSpits(); g.setTransform(U, 0, 0, U, W / 2, H / 2); for (const side of ["left", "right"]) { g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(side); } }
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawEmbers(dt); drawSpits(); g.setTransform(U, 0, 0, U, W / 2, H / 2); for (const side of ["left", "right"]) { g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(side); } }
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     if (down() < 0) word(TITLE, t, NAME, 4.85, 168, 0.82); if (down() < 0) word("HELLO", t, T.hello, 6.9, 215, 0.36, true); if (down() < 0) word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); if (down() < 0) word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -452,7 +442,9 @@
       burnStep();
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < 0) wind();
-      if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); strike(); crash(1); boom(); }
+      if (fellFor < R3.landsAt && fell >= R3.landsAt) { landedAt = now; strike(); crash(1); boom(); }
+      if (fellFor < R3.suitsAt && fell >= R3.suitsAt && talker) talker.change("mask");      // he speaks as the masked one from now on
+      if (fellFor < R3.lampAt && fell >= R3.lampAt) glowUp(); if (fellFor < R3.eyesAt && fell >= R3.eyesAt) eyesOn();
       { const s = R3.steps(); if (s > trod) stomp(s); trod = s; }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
       if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots · His feet: he flies" : "He is up · Scroll to enter the site"; }
