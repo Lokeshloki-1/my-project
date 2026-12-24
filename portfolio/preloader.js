@@ -117,8 +117,8 @@
   // the motors as he gets up
   function servo() {
     if (!ac || ac.state !== "running") return; const n = ac.currentTime;
-    for (const [at, from, to] of [[0, 90, 260], [0.75, 140, 330], [1.5, 120, 210]]) { tone(n + at, from, to, 0.09, 0.7); tone(n + at, from * 3.02, to * 3.02, 0.03, 0.6); hiss(n + at, "bandpass", 900, 0.07, 0.5); }
-    tone(n + 2.35, 130, 55, 0.4, 0.2); hiss(n + 2.35, "lowpass", 500, 0.3, 0.12);
+    for (const [at, from, to, long] of [[0.05, 150, 240, 0.35], [0.5, 90, 220, 0.6], [1.2, 110, 280, 0.8], [2.4, 95, 340, 1.1]]) { tone(n + at, from, to, 0.08, long); tone(n + at, from * 3.02, to * 3.02, 0.025, long); hiss(n + at, "bandpass", 900, 0.06, long); }
+    for (const [at, power] of [[0.95, 0.25], [1.95, 0.4], [3.8, 0.45]]) { tone(n + at, 125, 50, power, 0.18); hiss(n + at, "lowpass", 480, power * 0.8, 0.1); }          // a hand, the knee, the last step
   }
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
@@ -214,7 +214,7 @@
   fit(); addEventListener("resize", () => { fit(); if (!over) wake(); });
   if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").then(() => { shards = null; }, () => {});
   const alone = !!window.ROBOT_ONLY; if (alone) skipBtn.style.display = "none";
-  const go = (d) => { if (down() >= 0) { if (!alone && d > 0 && down() > R3.risesAt + 2.5) skip(); return; } quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, alone ? END - 0.05 : TOTAL); };
+  const go = (d) => { if (down() >= 0) { if (!alone && d > 0 && down() > R3.upAt) skip(); return; } quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, alone ? END - 0.05 : TOTAL); };
   const skip = () => { if (alone) return; if (down() >= 0) lift(); t = Math.max(t, END); want = TOTAL; quick = true; };
 
   addEventListener("wheel", (e) => {
@@ -300,7 +300,7 @@
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
       if (fellFor < R3.landsAt + 0.18 && fell >= R3.landsAt + 0.18) crash(0.3);
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.risesAt + 2.5) { boot.classList.add("down"); hint.textContent = alone ? "He is up" : "He is up · Scroll to enter the site"; }
+      if (fell > R3.upAt) { boot.classList.add("down"); hint.textContent = alone ? "He is up" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
