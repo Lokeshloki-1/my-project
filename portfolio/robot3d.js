@@ -503,7 +503,16 @@ window.ROBOT3D = (() => {
   const REACH = [-0.19, -0.16, 1];                             // the straight arm: which way it points from his shoulder: to the front, both hands in the middle beside the light in his chest
   let dips = 0, inside = false, out = false, wave = false, rest = 0, gun = 0, other = 0, kick = 0;
   const arms = [1, -1].map((s) => ({ s, loaded: false, shot: -1, kick: 0, p: null }));      // each hand has its own shot, one at a time; 1 is the one on the right of the screen
+  // both hands together: light streams from both palms for as long as your two open hands are up. s: since when; k: how strong; off: going out
+  const beam = { on: false, s: 0, k: 0 }, CHARGE = 0.45;
+  function stream(on) {
+    if (!on) { beam.on = false; return true; }
+    if (beam.on) return true; if (!heart() || sky.t >= 0 || fallT < HIT + 6 + HOLDS) return false;
+    for (const a of arms) { a.loaded = false; a.shot = -1; } if (beam.k <= 0) beam.s = 0; beam.on = true; return true;
+  }
   function armStep(dt) {
+    if (beam.on && (sky.t >= 0 || fallT < HIT + 6 + HOLDS)) beam.on = false; if (beam.on || beam.k > 0) beam.s += dt;
+    beam.k = clamp(beam.k + (beam.on && beam.s > CHARGE ? dt / 0.12 : beam.on ? 0 : -dt / 0.3)); if (beam.on && me.on < 0.5) out = wave = true;
     if (sky.t >= 0) out = wave = false;
     if (fallT < HIT + 6 + HOLDS) { dips = rest = gun = other = kick = 0; inside = out = wave = false; for (const a of arms) { a.loaded = false; a.shot = -1; a.kick = 0; } return; }
     if (!inside && zoomTo < IN) { inside = true; dips++; } else if (inside && zoomTo > OUT) inside = false;
@@ -512,13 +521,13 @@ window.ROBOT3D = (() => {
       if (a.loaded && (a.s > 0 ? gun : other) >= 1) { a.loaded = false; a.shot = 0; }
       const was = a.shot; if (a.shot >= 0 && (a.shot += dt) > 2.4) a.shot = -1;
       if (was >= 0 && was < LOWER && a.shot >= LOWER && !a.loaded) { if (a.s > 0) { out = false; dips = dips || 1; } else wave = false; }      // the shot is gone: his hand goes down
-      a.kick = a.shot > FIRE ? Math.exp(-(a.shot - FIRE) * 6) : 0;
+      a.kick = Math.max(a.shot > FIRE ? Math.exp(-(a.shot - FIRE) * 6) : 0, beam.k * (0.36 + 0.05 * Math.sin(beam.s * 41 + a.s)));
     }
     kick = Math.max(arms[0].kick, arms[1].kick);
   }
   // sudden: your own hand has closed and opened, so the shot leaves his hand where it is
   function fire(side, sudden) {
-    if (sky.t >= 0) return false;
+    if (sky.t >= 0 || beam.on || beam.k > 0) return false;
     const a = arms[side === "left" ? 1 : 0], b = arms[side === "left" ? 0 : 1]; if (!heart() || a.loaded || (a.shot >= 0 && a.shot < 1.3)) return false;
     if (b.loaded || (b.shot >= 0 && b.shot < FIRE + 0.35)) return false;      // one hand at a time: never both together
     if (sudden && me.on > 0.5) { a.shot = FIRE - 0.2; return true; }
@@ -559,9 +568,14 @@ window.ROBOT3D = (() => {
   // what the page needs to draw the shot: how far it is, where the palm is, and points on its way past the camera (k: 0 to 1)
   function shooting(side) {
     const { shot, p: palm } = side ? arms[side === "left" ? 1 : 0] : arms.find((a) => a.shot >= 0) || arms[0]; if (shot < 0 || !palm) return null;
-    const far = Math.max(1.5, -palm.clone().applyMatrix4(camera.matrixWorldInverse).z), a = at(palm.x, palm.y, palm.z);
-    return { s: shot, fire: FIRE, at: (k) => { const e = 1 - (1 - k) ** 2; return { x: mix(a[0], 0.5, e), y: mix(a[1], 0.5, e), unit: 0.5 / (VIEW.y * far * Math.pow(1.3 / far, k)) }; } };      // it ends in the middle of the screen, close to you; unit: one unit there, in heights of the screen
+    return { s: shot, fire: FIRE, at: path(palm) };
   }
+  function path(palm) {
+    const far = Math.max(1.5, -palm.clone().applyMatrix4(camera.matrixWorldInverse).z), a = at(palm.x, palm.y, palm.z);
+    return (k) => { const e = 1 - (1 - k) ** 2; return { x: mix(a[0], 0.5, e), y: mix(a[1], 0.5, e), unit: 0.5 / (VIEW.y * far * Math.pow(1.3 / far, k)) }; };      // it ends in the middle of the screen, close to you; unit: one unit there, in heights of the screen
+  }
+  // the same for the light that streams from both: load, 0 to 1, while it gathers; k: its strength
+  function streaming() { return (beam.on || beam.k > 0) && arms[0].p && arms[1].p ? { on: beam.on, s: beam.s, k: beam.k, load: beam.on ? clamp(beam.s / CHARGE) : beam.k, at: arms.map((a) => path(a.p)) } : null; }
   // the arms as he lands: one fist hammers into the floor, the other arm is thrown back; then a hand on the knee, and both hang
   function limpArms(now) {
     const w = fall.limp; if (w <= 0) return;
@@ -1133,8 +1147,8 @@ window.ROBOT3D = (() => {
     { const g = Math.max(gun, other); if (g > 0 && !(fall.aim > g)) mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); }
     let most = 0; mat.uShot.value.set(0, 0);
     for (const a of arms) {
-      if (a.shot < 0) continue; const S = a.s > 0 ? "L" : "R"; a.p = place(robot.pose8[M.bones.indexOf("wrist." + S)], v3(M.fold[S].palm)).applyMatrix4(robot.matrixWorld);
-      const load = a.shot < FIRE ? ramp(a.shot, 0, FIRE) : 0, bright = 10 * load + 60 * a.kick; mat.uShot.value[a.s > 0 ? "x" : "y"] = load * 0.6 + a.kick * 2.4;
+      if (a.shot < 0 && !beam.on && beam.k <= 0) continue; const S = a.s > 0 ? "L" : "R"; a.p = place(robot.pose8[M.bones.indexOf("wrist." + S)], v3(M.fold[S].palm)).applyMatrix4(robot.matrixWorld);
+      const load = a.shot >= 0 ? (a.shot < FIRE ? ramp(a.shot, 0, FIRE) : 0) : beam.on ? clamp(beam.s / CHARGE) : beam.k, bright = 10 * load + 60 * a.kick; mat.uShot.value[a.s > 0 ? "x" : "y"] = load * 0.6 + a.kick * 2.4;
       if (bright > most) { most = bright; l.position.copy(a.p); l.position.z += 0.7; l.intensity = bright; }
     }
   }
@@ -1153,5 +1167,5 @@ window.ROBOT3D = (() => {
     M = await unpack(); await picture(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); maskBuild().catch((e) => console.warn(e)); return true;
   }
   const feet = () => (heart() && legs ? [legs.L, legs.R].map((g) => { const p = g.foot.position, a = at(p.x, p.y, p.z); return { x: a[0], y: a[1], at: [p.x, p.y, p.z] }; }) : []);
-  return { start, draw, at, heart, face, feet, hover, sky: () => sky, paint, change, copy, fire, lift, shooting, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 7.4 + HOLDS, jets, turning: () => (fallT < HIT ? fall.fire || 0 : 0), landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, suitsAt: HIT + HIDE, lampAt: HIT + HIDE + 0.25, eyesAt: HIT + WALK + 0.2, floorY: FLOOR, steps: () => (fallT >= 0 && fall.steps) || 0, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, heart, face, feet, hover, sky: () => sky, paint, change, copy, fire, lift, shooting, stream, streaming, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 7.4 + HOLDS, jets, turning: () => (fallT < HIT ? fall.fire || 0 : 0), landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, suitsAt: HIT + HIDE, lampAt: HIT + HIDE + 0.25, eyesAt: HIT + WALK + 0.2, floorY: FLOOR, steps: () => (fallT >= 0 && fall.steps) || 0, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();

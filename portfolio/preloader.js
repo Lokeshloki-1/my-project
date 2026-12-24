@@ -247,6 +247,39 @@
     g.globalCompositeOperation = "source-over";
     if (f > 0.1) for (let i = 0; i < 7; i++) { const k = f - 0.1 - i * 0.07; if (k < 0) continue; const r = one * (0.25 + k * 0.8), px = x + Math.sin(i * 2.1 + k * 2) * one * 0.25, py = y - k * one * 1.3, a = 0.13 * (1 - clamp(k / 1.5)), c = g.createRadialGradient(px, py, 0, px, py, r); c.addColorStop(0, `rgba(190,205,225,${a})`); c.addColorStop(1, "rgba(190,205,225,0)"); g.fillStyle = c; g.fillRect(px - r, py - r, r * 2, r * 2); }      // a little smoke
   }
+  // the light that streams from both palms while your two hands are up: two beams that meet in the middle of the screen
+  let dot = null, streamed = false;
+  function drawStream() {
+    const q = R3.streaming && R3.streaming(); if (!!(q && q.on) !== streamed) { streamed = !!(q && q.on); hum(streamed); } if (!q) return;
+    if (!dot) { dot = document.createElement("canvas"); dot.width = dot.height = 128; const d = dot.getContext("2d"), c = d.createRadialGradient(64, 64, 0, 64, 64, 64); c.addColorStop(0, "rgba(255,255,255,1)"); c.addColorStop(0.16, "rgba(240,250,255,.9)"); c.addColorStop(0.36, "rgba(150,215,255,.42)"); c.addColorStop(0.68, "rgba(80,150,255,.11)"); c.addColorStop(1, "rgba(60,120,255,0)"); d.fillStyle = c; d.fillRect(0, 0, 128, 128); }
+    const h = H / U, w = W / U, spot2 = (f, k) => { const p = f(k); return [(p.x - 0.5) * w, (p.y - 0.5) * h, p.unit * h]; }, glow = (x, y, r, a) => { if (a < 0.01) return; g.globalAlpha = Math.min(1, a); g.drawImage(dot, x - r, y - r, r * 2, r * 2); };
+    g.globalCompositeOperation = "lighter"; const live = 0.93 + 0.07 * Math.sin(now * 37) * Math.sin(now * 23), wide = Math.min(h * 0.055, spot2(q.at[0], 0)[2] * 0.62), even = (v) => 1 - Math.sqrt(1 - v);      // wide: how thick a beam ends, by the size of his hands, so that it never hides him
+    for (const f of q.at) {
+      const [x, y, near] = spot2(f, 0), one = Math.min(near, h * 0.1); glow(x, y, one * (0.8 + 1.5 * q.load + 1.1 * q.k) * live, 0.3 + 0.6 * q.load);
+      if (q.k < 1 && q.on) for (let i = 0; i < 14; i++) { const p = (i * 0.37 + q.s * 2.6) % 1, a = i * 2.4, r0 = one * 2.6 * (1 - p); glow(x + Math.cos(a) * r0, y + Math.sin(a) * r0, one * 0.16, p * q.load); }      // light runs into the palm first
+      if (q.k <= 0) continue;
+      const head = clamp((q.s - 0.45) / 0.16), size = (v) => wide * mix(0.42, 1, v) * (0.88 + 0.12 * Math.sin(v * 24 - now * 34));      // light runs along the beam
+      const N = 26; for (let i = 0; i <= N; i++) { const v = i / N; if (v > head) break; const [bx, by] = spot2(f, even(v)); glow(bx, by, size(v) * 2.4 * q.k, 0.2 * q.k * live); }
+      const [ex, ey] = spot2(f, even(head)), len = Math.hypot(ex - x, ey - y) || 1, nx = -(ey - y) / len, ny = (ex - x) / len;      // and the white heart of it
+      for (const [s, a] of [[0.8, 0.28], [0.52, 0.45], [0.26, 0.95]]) { g.globalAlpha = a * q.k * live; g.fillStyle = s > 0.6 ? "rgb(70,150,255)" : s > 0.3 ? "rgb(205,235,255)" : "#fff"; g.beginPath(); for (let i = 0; i <= 12; i++) { const v = i / 12 * head, [bx, by] = spot2(f, even(v)), r = size(v) * s; g.lineTo(bx + nx * r, by + ny * r); } for (let i = 12; i >= 0; i--) { const v = i / 12 * head, [bx, by] = spot2(f, even(v)), r = size(v) * s; g.lineTo(bx - nx * r, by - ny * r); } g.fill(); }
+    }
+    if (q.k > 0 && q.s > 0.6) {                                   // where they meet
+      const [mx2, my2] = spot2(q.at[0], 1), r = wide * 2.7 * live; glow(mx2, my2, r * 2.2, 0.3 * q.k); glow(mx2, my2, r, 0.9 * q.k); g.lineCap = "round"; g.strokeStyle = "rgb(190,230,255)";
+      for (let i = 0; i < 18; i++) { const p = (i * 0.618 + now * 2.1) % 1, a = i * 2.4 + Math.floor(i * 0.618 + now * 2.1) * 1.7, r0 = r * (0.4 + 2.1 * p), r1 = r0 + r * 0.45 * (1 - p); g.globalAlpha = 0.65 * (1 - p) * q.k; g.lineWidth = wide * 0.07; g.beginPath(); g.moveTo(mx2 + Math.cos(a) * r0, my2 + Math.sin(a) * r0); g.lineTo(mx2 + Math.cos(a) * r1, my2 + Math.sin(a) * r1); g.stroke(); }
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  }
+  // its sound: it gathers, bursts out as his shot does, then roars steadily until your hands go
+  let roar = null;
+  function hum(on) {
+    if (roar && !on) { const { v, nodes } = roar, n = ac.currentTime; roar = null; v.gain.cancelScheduledValues(n); v.gain.setTargetAtTime(0, n, 0.07); for (const s of nodes) s.stop(n + 0.5); if (ac.state === "running") tone(n, 420, 70, 0.12, 0.4); return; }
+    if (!on || roar || !ac || ac.state !== "running") return; load(0.45);
+    const n = ac.currentTime, v = ac.createGain(), nodes = []; v.gain.setValueAtTime(0.0001, n); v.gain.linearRampToValueAtTime(0.05, n + 0.4); v.gain.linearRampToValueAtTime(0.32, n + 0.55); v.connect(ac.destination);
+    const add = (s, q, level) => { const l = ac.createGain(); l.gain.value = level; s.connect(q).connect(l).connect(v); s.start(n); nodes.push(s); }, filter = (type, freq, sharp = 0.8) => { const q = ac.createBiquadFilter(); q.type = type; q.frequency.value = freq; q.Q.value = sharp; return q; }, air = () => { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; return s; };
+    add(air(), filter("bandpass", 1500), 0.5); add(air(), filter("lowpass", 260), 0.9);
+    for (const [f0, level] of [[82, 0.42], [83.4, 0.42], [329, 0.1], [662, 0.05]]) { const o = ac.createOscillator(); o.type = f0 < 100 ? "sawtooth" : "sine"; o.frequency.value = f0; add(o, filter("lowpass", f0 < 100 ? 620 : 3000), level); }
+    roar = { v, nodes };
+  }
   // his shot sounds as in the recording in robot-sound.js, its bang falling on the moment the light leaves his palm
   const BANG = 0.17; let shotSound = null, lastLoad = -9;
   function load(left) {
@@ -287,7 +320,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t); if (!plain) drawBits();
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawEmbers(dt); drawSpits(); g.setTransform(U, 0, 0, U, W / 2, H / 2); for (const side of ["left", "right"]) { g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(side); } }
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawEmbers(dt); drawSpits(); g.setTransform(U, 0, 0, U, W / 2, H / 2); for (const side of ["left", "right"]) { g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(side); } g.setTransform(U, 0, 0, U, W / 2, H / 2); drawStream(); }
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     if (down() < 0) word(TITLE, t, NAME, 4.85, 168, 0.82); if (down() < 0) word("HELLO", t, T.hello, 6.9, 215, 0.36, true); if (down() < 0) word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); if (down() < 0) word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -404,7 +437,7 @@
     point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
     swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
-    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, mask, paint, hover: (keep) => (keep ? R3.sky().t >= 0 && R3.hover() : R3.sky().t < 0 && R3.hover()), zoom: (d) => R3.zoom(d),
+    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, stream(on) { const f = R3.stream(on); if (!on) { streamed = false; hum(false); } return f; }, mask, paint, hover: (keep) => (keep ? R3.sky().t >= 0 && R3.hover() : R3.sky().t < 0 && R3.hover()), zoom: (d) => R3.zoom(d),
   };
   let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
