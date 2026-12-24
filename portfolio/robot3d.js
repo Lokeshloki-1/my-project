@@ -43,7 +43,7 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the armour: silver plates on his bones. One arm and one leg are stored; the other side is the mirror ---------- */
-  let skin;                                                       // how bright the silver is, plate by plate
+  let skin;                                                       // the paint of each plate: its brightness alone makes the silver, its colours the red and gold
   async function picture() {                                      // (the small 3D library here has no loader of its own)
     // unpacked by hand, so it also opens where a page may not load pictures from inside its own code; without it he is plain silver
     let img = null; try { const b = Uint8Array.from(atob(window.ROBOT_SKIN.split(",")[1]), (c) => c.charCodeAt(0)); img = await createImageBitmap(new Blob([b], { type: "image/jpeg" }), { imageOrientation: "flipY" }); } catch (e) { /* plain silver */ }
@@ -56,13 +56,19 @@ window.ROBOT3D = (() => {
       Object.assign(s.uniforms, mat, { skin: { value: skin } });
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 at2; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvAt = at2; vRest = position; vRoom = (modelMatrix * vec4(transformed, 1.)).xyz; vHigh = vRoom.y;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform vec2 uShot; uniform float uEye, uPower, uRaise, uDown, uMask; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
-        .replace("#include <color_fragment>", (kind ? "if (vRest.y > uMask) discard;\n" : "") + "float look = texture2D(skin, vAt).r; diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));")
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform vec2 uShot; uniform vec3 uHeart; uniform float uEye, uPower, uRaise, uDown, uMask, uRed; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
+        .replace("#include <color_fragment>", (kind ? "if (vRest.y > uMask) discard;\n" : "") + `vec3 paint = texture2D(skin, vAt).rgb; float look = max(paint.r, max(paint.g, paint.b)); diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));
+        // his colours run out from the light in his chest, over every plate
+        float gold = smoothstep(.45, .75, paint.g / max(look, .02)), red = smoothstep(.5, .85, (look - paint.g) / max(look, .02)), bare = smoothstep(.06, .2, look);
+        float away = distance(vRoom, uHeart), reach = uRed * 19. - .6, turned = smoothstep(reach + .08, reach - .08, away);
+        vec3 worn = mix(vec3(.035, .036, .04), mix(vec3(.4, .41, .43), mix(vec3(.62, .012, .01), vec3(1., .5, .13), gold), max(red, gold * smoothstep(.0, .12, paint.g - paint.b))), bare);
+        diffuseColor.rgb = mix(diffuseColor.rgb, worn, turned);`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = .34 - .1 * look;")
-        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .92;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(.92, mix(.55, .85, gold), turned);")
         .replace("#include <opaque_fragment>", `float r = length(vec3(abs(vRest.x), vRest.yz) - PALM); outgoingLight += (uPalm + vec3(5., 5.5, 6.) * (vRest.x > 0. ? uShot.x : uShot.y)) * (smoothstep(.2, .13, r) * .7 + smoothstep(.035, .02, abs(r - .225)) * 1.6) * uPower;      // the lamp in each palm      // the bright edge of the change
         ${kind === "eyes" ? "{ float x = abs(vRest.x), on = smoothstep(.13, .17, x) * smoothstep(.56, .52, x); outgoingLight = mix(outgoingLight * .3, vec3(.5, 2.2, 4.2) * (.1 + uEye * .45), on); }" : ""}
         ${kind ? "outgoingLight += vec3(.15, 1.6, 3.2) * smoothstep(.12, .0, uMask - vRest.y);" : ""}      
+        outgoingLight += vec3(2.6, .7, .2) * smoothstep(.2, .0, abs(away - reach)) * step(.01, uRed) * step(uRed, .99);      // the glowing edge of the new colour
         outgoingLight *= max(max(smoothstep(3., 5.6, vHigh), uRaise * smoothstep(2.3, 2.7, vRest.x)), uDown);                       // below the chest he sinks into the dark
         #include <opaque_fragment>`.replace("PALM", `vec3(${M.joints.palm.map((v) => v.toFixed(4)).join(", ")})`));
     };
@@ -88,7 +94,7 @@ window.ROBOT3D = (() => {
     robot.add(suit); suit.bind(robot.skeleton, new THREE.Matrix4());
   }
   /* ---------- his mask: the whole helmet closes over his head in one move, from the neck up ---------- */
-  let mask = null, masked = 0, maskTo = 0;                          // masked: 0 open to 1 closed
+  let mask = null, masked = 0, maskTo = 0, red = 0;                          // masked: 0 open to 1 closed
   async function maskBuild() {
     if (!window.ROBOT_MASK) return; const b = Uint8Array.from(atob(window.ROBOT_MASK), (c) => c.charCodeAt(0)); window.ROBOT_MASK = null;
     const raw = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer(), len = new Uint32Array(raw, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, len))), n = h.verts, d = new Uint8Array(raw, 4 + len);
@@ -104,7 +110,8 @@ window.ROBOT3D = (() => {
     mask = list;
   }
   function maskMove(dt) {
-    if (fallT < 0) masked = maskTo = 0;
+    if (fallT < 0) masked = maskTo = red = 0;
+    red = clamp(red + (maskTo ? dt : -dt) / 1.8); mat.uRed.value = red; mat.uHeart.value.copy(reactor.position).applyMatrix4(robot.matrixWorld);     // silver to red and gold, and back
     masked = clamp(masked + (maskTo ? dt : -dt)); mat.uMask.value = masked ? mix(6.3, 10, ease(masked)) : 0; if (!mask) return;      // how high it has closed
     const head = parts.head; for (const m of mask) { m.visible = masked > 0; m.matrix.compose(head.p, head.q, V1.set(head.s, head.s, head.s)); m.matrixWorldNeedsUpdate = true; }
   }
@@ -635,7 +642,7 @@ window.ROBOT3D = (() => {
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); V3 = va(); ONE = va();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 120);
-    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uShot: { value: new THREE.Vector2() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uMouth: { value: 0 }, uMask: { value: 0 } };
+    mat = { uRed: { value: 0 }, uHeart: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uShot: { value: new THREE.Vector2() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uMouth: { value: 0 }, uMask: { value: 0 } };
     robot = new THREE.SkinnedMesh(geometry(M, M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot); suitBuild();
     // lights: a soft box in front, one behind each shoulder, a big weak one below
     THREE.RectAreaLightUniformsLib.init();
