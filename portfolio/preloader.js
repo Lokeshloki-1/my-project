@@ -263,8 +263,9 @@
       const [ex, ey] = spot2(f, even(head)), len = Math.hypot(ex - x, ey - y) || 1, nx = -(ey - y) / len, ny = (ex - x) / len;      // and the white heart of it
       for (const [s, a] of [[0.8, 0.28], [0.52, 0.45], [0.26, 0.95]]) { g.globalAlpha = a * q.k * live; g.fillStyle = s > 0.6 ? "rgb(70,150,255)" : s > 0.3 ? "rgb(205,235,255)" : "#fff"; g.beginPath(); for (let i = 0; i <= 12; i++) { const v = i / 12 * head, [bx, by] = spot2(f, even(v)), r = size(v) * s; g.lineTo(bx + nx * r, by + ny * r); } for (let i = 12; i >= 0; i--) { const v = i / 12 * head, [bx, by] = spot2(f, even(v)), r = size(v) * s; g.lineTo(bx - nx * r, by - ny * r); } g.fill(); }
     }
-    if (q.k > 0 && q.s > 0.6) {                                   // where they meet
-      const [mx2, my2] = spot2(q.at[0], 1), r = wide * 2.7 * live; glow(mx2, my2, r * 2.2, 0.3 * q.k); glow(mx2, my2, r, 0.9 * q.k); g.lineCap = "round"; g.strokeStyle = "rgb(190,230,255)";
+    const ends = q.at.map((f) => spot2(f, 1)), apart = clamp(Math.hypot(ends[0][0] - ends[1][0], ends[0][1] - ends[1][1]) / (wide * 4));
+    if (q.k > 0 && q.s > 0.6) for (const [mx2, my2] of ends) {      // where they meet, or where each one ends
+      const r = wide * mix(2.7, 2.3, apart) * live, part = mix(0.55, 1, apart); glow(mx2, my2, r * 2.2, 0.3 * q.k * part); glow(mx2, my2, r, 0.9 * q.k * part); g.lineCap = "round"; g.strokeStyle = "rgb(190,230,255)";
       for (let i = 0; i < 18; i++) { const p = (i * 0.618 + now * 2.1) % 1, a = i * 2.4 + Math.floor(i * 0.618 + now * 2.1) * 1.7, r0 = r * (0.4 + 2.1 * p), r1 = r0 + r * 0.45 * (1 - p); g.globalAlpha = 0.65 * (1 - p) * q.k; g.lineWidth = wide * 0.07; g.beginPath(); g.moveTo(mx2 + Math.cos(a) * r0, my2 + Math.sin(a) * r0); g.lineTo(mx2 + Math.cos(a) * r1, my2 + Math.sin(a) * r1); g.stroke(); }
     }
     g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
@@ -437,7 +438,7 @@
     point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
     swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
-    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, stream(on) { const f = R3.stream(on); if (!on) { streamed = false; hum(false); } return f; }, mask, paint, hover: (keep) => (keep ? R3.sky().t >= 0 && R3.hover() : R3.sky().t < 0 && R3.hover()), zoom: (d) => R3.zoom(d),
+    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, stream(on, to) { const f = R3.stream(on, to); if (!on) { streamed = false; hum(false); } return f; }, mask, paint, hover: (keep) => (keep ? R3.sky().t >= 0 && R3.hover() : R3.sky().t < 0 && R3.hover()), zoom: (d) => R3.zoom(d),
   };
   let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
@@ -462,6 +463,7 @@
     // the face looks at the mouse; without one it looks about by itself
     toX = Math.sin(now * 0.6) * 0.22; toY = Math.sin(now * 0.43) * 0.15;
     if (near && ready && shown > 0.05) { const m = R3.at(0, 7.95, 1); toX = clamp((cx / innerWidth - m[0]) / 0.42, -1, 1); toY = clamp((cy / innerHeight - m[1]) / 0.45, -1, 1); }
+    { const q = R3.streaming && R3.streaming(); if (q) { toX = clamp(q.aim[0] * 1.3, -1, 1); toY = clamp(q.aim[1] * 1.1, -1, 1); } }      // he looks where his light goes
     lookX += (toX - lookX) * (1 - Math.exp(-dt * 6)); lookY += (toY - lookY) * (1 - Math.exp(-dt * 6));
     px += (mx - px) * Math.min(1, dt * 4); py += (my - py) * Math.min(1, dt * 4);
     // the scene follows the scroll softly, never faster than a real punch

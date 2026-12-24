@@ -504,14 +504,19 @@ window.ROBOT3D = (() => {
   let dips = 0, inside = false, out = false, wave = false, rest = 0, gun = 0, other = 0, kick = 0;
   const arms = [1, -1].map((s) => ({ s, loaded: false, shot: -1, kick: 0, p: null }));      // each hand has its own shot, one at a time; 1 is the one on the right of the screen
   // both hands together: light streams from both palms for as long as your two open hands are up. s: since when; k: how strong; off: going out
-  const beam = { on: false, s: 0, k: 0 }, CHARGE = 0.45;
-  function stream(on) {
+  // want and aim: where each beam goes, from the middle of the screen (as arms: first the one on the right), in widths and heights of it
+  const beam = { on: false, s: 0, k: 0, want: [[0, 0], [0, 0]], aim: [[0, 0], [0, 0]] }, CHARGE = 0.45;
+  function stream(on, to) {
+    if (on && to) { beam.want = [to.right, to.left].map((p) => [clamp(p[0], -0.47, 0.47), clamp(p[1], -0.62, 0.46)]); }
     if (!on) { beam.on = false; return true; }
     if (beam.on) return true; if (!heart() || sky.t >= 0 || fallT < HIT + 6 + HOLDS) return false;
-    for (const a of arms) { a.loaded = false; a.shot = -1; } if (beam.k <= 0) beam.s = 0; beam.on = true; return true;
+    for (const a of arms) { a.loaded = false; a.shot = -1; } if (beam.k <= 0) { beam.s = 0; beam.aim = [[0, 0], [0, 0]]; } beam.on = true; return true;
   }
   function armStep(dt) {
     if (beam.on && (sky.t >= 0 || fallT < HIT + 6 + HOLDS)) beam.on = false; if (beam.on || beam.k > 0) beam.s += dt;
+    if (beam.on || beam.k > 0) { const slow = 1 - Math.exp(-dt * 8), [a, b] = beam.want, far = Math.hypot(a[0] - b[0], a[1] - b[1]), part = ramp(far, 0.06, 0.24);      // two hands that move together make two beams that meet; well apart, each goes its own way
+      beam.aim.forEach((p, i) => p.forEach((v, j) => { p[j] += (mix((a[j] + b[j]) / 2, beam.want[i][j], part) - v) * slow; })); }
+    else beam.want = beam.aim = [[0, 0], [0, 0]];
     beam.k = clamp(beam.k + (beam.on && beam.s > CHARGE ? dt / 0.12 : beam.on ? 0 : -dt / 0.3)); if (beam.on && me.on < 0.5) out = wave = true;
     if (sky.t >= 0) out = wave = false;
     if (fallT < HIT + 6 + HOLDS) { dips = rest = gun = other = kick = 0; inside = out = wave = false; for (const a of arms) { a.loaded = false; a.shot = -1; a.kick = 0; } return; }
@@ -570,12 +575,12 @@ window.ROBOT3D = (() => {
     const { shot, p: palm } = side ? arms[side === "left" ? 1 : 0] : arms.find((a) => a.shot >= 0) || arms[0]; if (shot < 0 || !palm) return null;
     return { s: shot, fire: FIRE, at: path(palm) };
   }
-  function path(palm) {
+  function path(palm, to = [0, 0]) {
     const far = Math.max(1.5, -palm.clone().applyMatrix4(camera.matrixWorldInverse).z), a = at(palm.x, palm.y, palm.z);
-    return (k) => { const e = 1 - (1 - k) ** 2; return { x: mix(a[0], 0.5, e), y: mix(a[1], 0.5, e), unit: 0.5 / (VIEW.y * far * Math.pow(1.3 / far, k)) }; };      // it ends in the middle of the screen, close to you; unit: one unit there, in heights of the screen
+    return (k) => { const e = 1 - (1 - k) ** 2; return { x: mix(a[0], 0.5 + to[0], e), y: mix(a[1], 0.5 + to[1], e), unit: 0.5 / (VIEW.y * far * Math.pow(1.3 / far, k)) }; };      // it ends in the middle of the screen, close to you; unit: one unit there, in heights of the screen
   }
   // the same for the light that streams from both: load, 0 to 1, while it gathers; k: its strength
-  function streaming() { return (beam.on || beam.k > 0) && arms[0].p && arms[1].p ? { on: beam.on, s: beam.s, k: beam.k, load: beam.on ? clamp(beam.s / CHARGE) : beam.k, at: arms.map((a) => path(a.p)) } : null; }
+  function streaming() { return (beam.on || beam.k > 0) && arms[0].p && arms[1].p ? { on: beam.on, s: beam.s, k: beam.k, load: beam.on ? clamp(beam.s / CHARGE) : beam.k, aim: [0, 1].map((j) => (beam.aim[0][j] + beam.aim[1][j])), at: arms.map((a, i) => path(a.p, beam.aim[i])) } : null; }
   // the arms as he lands: one fist hammers into the floor, the other arm is thrown back; then a hand on the knee, and both hang
   function limpArms(now) {
     const w = fall.limp; if (w <= 0) return;
@@ -592,7 +597,8 @@ window.ROBOT3D = (() => {
       if (hang) target.lerp(V1.copy(shoulder).add(V2.set(s * 0.78, -3.6 + (fall.walk ? 0.22 * Math.abs(fall.walk.wide) * fall.walk.go : 0), 0.45 + sway - (fall.walk ? s * fall.walk.wide * 1.45 * fall.walk.go : 0))), hang);
       const W = place(hand, Wr.clone()).lerp(robot.worldToLocal(target), w), rested = ease(rest), up = ease(s > 0 ? gun : other), last = s > 0 ? ramp(fall.last || 0, 0.1, 0.95) * (1 - rested) * (1 - up) : 0;
       const aim = s > 0 ? Math.max(aimed * (1 - rested), up) : up, { shot, kick: back2 } = arms[s > 0 ? 0 : 1], shut = shot >= 0 ? ramp(shot, 0, 0.35) * (1 - ramp(shot, FIRE - 0.04, FIRE + 0.05)) : 0, grip = s < 0 ? aimed * (1 - up) : 0, from = robot.worldToLocal(shoulder.clone());
-      if (aim) W.lerp(V2.copy(from).add(V3.set(s * 0.95, 0.62, 3.6)), aim); if (up) W.lerp(V2.copy(from).add(V3.set(s * REACH[0], mix(REACH[1], 0.3, clamp((1 - zoomed) / 0.7)), REACH[2]).normalize().multiplyScalar((Sr.distanceTo(Er) + Er.distanceTo(Wr)) * (1 - 0.1 * back2))), up); if (grip) W.lerp(V2.copy(from).add(V3.set(-1.2, -3.35, -0.7)), grip);      // he holds one palm out, the other hand is a fist
+      if (aim) W.lerp(V2.copy(from).add(V3.set(s * 0.95, 0.62, 3.6)), aim); const [ax, ay] = beam.aim[s > 0 ? 0 : 1], high = Math.max(0, -ay) / 0.62; if (up)      // for light that goes up he lifts his arms beside his head, so that it never crosses his face
+        W.lerp(V2.copy(from).add(V3.set(s * (REACH[0] + 0.62 * ramp(high, 0, 0.6)) + ax * 1.3, mix(REACH[1], 0.3, clamp((1 - zoomed) / 0.7)) - ay * 0.95 + 1.1 * high, REACH[2]).normalize().multiplyScalar((Sr.distanceTo(Er) + Er.distanceTo(Wr)) * (1 - 0.1 * back2))), up); if (grip) W.lerp(V2.copy(from).add(V3.set(-1.2, -3.35, -0.7)), grip);      // he holds one palm out, the other hand is a fist
       if (last) W.lerp(V2.set(1.0, 6.62, 3.4), last).add(V2.set(0.5, 0, 1).multiplyScalar(Math.sin(last * Math.PI) * 0.7));      // the raised hand of the last picture
       const m = me[side], cw = me.on * m.arm * (1 - up), here = (v) => v.clone().applyQuaternion(back), bent = V2.set(0, 0, 0).clone();
       if (cw > 0.002) {                                          // your arm: the same two directions, with his own lengths; not through his chest
@@ -601,7 +607,7 @@ window.ROBOT3D = (() => {
       }
       // the hand: open and thrown back, or a fist with the knuckles down; over the knee; at his side with the thumb to the front
       const dir = turnBack(be([mix(s * 0.62, s * 0.92, jet), mix(-0.78, -0.12, jet), 0.1], front ? [s * 0.8, 0.36, -0.5] : [0, -1, 0.12])).lerp(turnBack([-s * 0.1, -0.7, 0.75]), knee).lerp(turnBack([s * 0.06, -1, 0.1]), hang).lerp(V2.set(s * 0.08, 0.97, -0.05), aim).lerp(V2.set(-0.25, -0.95, 0.05), grip).lerp(V2.set(0.18, 0.9, 0.39), last); if (cw > 0.002) dir.normalize().lerp(here(m.fore.clone().lerp(m.dir, m.hand)), cw); dir.normalize();
-      const face = turnBack(be([mix(-s * 0.75, -s * 0.12, jet), mix(-0.6, -1, jet), mix(-0.25, 0, jet)], front ? [-s * 0.55, -0.75, -0.3] : [-s * 0.35, -0.1, -1])).lerp(turnBack([-s * 0.1, -0.7, -0.7]), knee).lerp(turnBack([-s * 0.95, 0, -0.3]), hang).lerp(V2.set(s * 0.1, 0.04, 1), aim).lerp(V2.set(0.85, -0.2, 0.3), grip).lerp(V2.set(-0.02, -0.39, 0.92), last); if (cw > 0.002) { const high = clamp(m.fore.y * 1.5 + 0.6); face.normalize().lerp(here(v3([-s * (1 - high), 0, mix(-0.3, 1, high)]).lerp(m.face, m.hand)), cw); }
+      const face = turnBack(be([mix(-s * 0.75, -s * 0.12, jet), mix(-0.6, -1, jet), mix(-0.25, 0, jet)], front ? [-s * 0.55, -0.75, -0.3] : [-s * 0.35, -0.1, -1])).lerp(turnBack([-s * 0.1, -0.7, -0.7]), knee).lerp(turnBack([-s * 0.95, 0, -0.3]), hang).lerp(V2.set(s * 0.1 + ax * 1.1, 0.04 - ay * 0.8, 1), aim).lerp(V2.set(0.85, -0.2, 0.3), grip).lerp(V2.set(-0.02, -0.39, 0.92), last); if (cw > 0.002) { const high = clamp(m.fore.y * 1.5 + 0.6); face.normalize().lerp(here(v3([-s * (1 - high), 0, mix(-0.3, 1, high)]).lerp(m.face, m.hand)), cw); }
       face.addScaledVector(dir, -face.dot(dir)).normalize();
       const elbow = turnBack(be([s * 0.2, 0.1, -1], front ? [s * 0.25, 1, -0.6] : [s, 0.15, -0.35])).lerp(turnBack([s * 0.8, 0.1, -0.7]), knee).lerp(turnBack([s * 0.35, 0, -1]), hang).lerp(V2.set(s * 0.7, -0.75, 0), aim).lerp(V2.set(-0.6, 0, -1), grip).lerp(V2.set(0.35, -1, 0), last); if (cw > 0.002) elbow.normalize().lerp(bent, cw);
       pose(side, Sr, Er, Wr, W, hand.q.clone().slerp(turnTo(mid, palm, dir, face), w), palm, elbow, w, cw > 0.002 ? { dir, face, k: cw } : null);

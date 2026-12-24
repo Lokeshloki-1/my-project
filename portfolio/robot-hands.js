@@ -3,7 +3,7 @@
 
    While he hangs behind the glass:  your hand moves his; a fast sideways swipe cuts the wires; a fist is a punch
    Once he stands:                   he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
-                                     close either hand and open it: his hand on that side shoots; close both and open them together: light streams from both his palms until you close or lower a hand; two fingers (V): the mask; your hand held on your chest: his colour; both arms down and a little out with the palms to the floor: he lifts off.
+                                     close either hand and open it: his hand on that side shoots; close both and open them together: light streams from both his palms, and goes where you move your hands, until you close or lower one; two fingers (V): the mask; your hand held on your chest: his colour; both arms down and a little out with the palms to the floor: he lifts off.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
   const boot = document.getElementById("boot"), DO = window.ROBOT_HANDS; if (!boot || !DO) return;      // DO: what the hands can do, from preloader.js
@@ -108,8 +108,14 @@
   let flyFrom = 0, flyLast = 0, flying = false, flown = false;
   let touched = 0, toggled = false;                                // since when your hand is on your chest
   let copied = 0;                                                  // when your body was last seen
-  let streams = false, lost = 0;                                  // the light from both hands; since when one of yours is missing
+  let streams = false, lost = 0, aim = null, from = null;                                 // the light from both hands; since when one of yours is missing
   function forget() { DO.copy(null); if (streams) DO.stream(false); streams = false; lost = 0; body = null; seenHands = []; copied = 0; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
+  // where the light goes: as far from the middle of the screen as your hands have moved since it began; a small movement of yours is a large one of his
+  function aimed(got) {
+    if (!from) { from = {}; aim = { left: [0, 0], right: [0, 0] }; }
+    for (const s of ["left", "right"]) { const h = got[s]; if (!h || h.sign === "Closed_Fist") continue; const o = from[s] = from[s] || [h.x, h.y]; aim[s] = [calm(h.x - o[0], 0.012) * 2.6, calm(h.y - o[1], 0.012) * 2.4]; }
+    return aim;
+  }
   function read(hands, now, body) {
     const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Palms to the floor: fly · Fist, then open: shoot · Both together: beam"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
     const V = hands.some((h) => h.sign === "Victory");
@@ -130,7 +136,7 @@
     const pair = ["left", "right"];
     if (streams) {                                              // it lasts while both hands are there; a moment in which the camera loses one does not end it
       const shut = pair.some((s) => got[s] && got[s].sign === "Closed_Fist"), gone = pair.some((s) => !got[s]); lost = shut || gone ? lost || now : 0;
-      if ((lost && now - lost > (shut ? 0.2 : 0.6)) || (you && you.fly) || !DO.stream(true)) { streams = false; lost = 0; DO.stream(false); say("Close both hands, then open: beam"); for (const s of pair) if (side[s]) side[s].ready = 0; }
+      if ((lost && now - lost > (shut ? 0.2 : 0.6)) || (you && you.fly) || !DO.stream(true, aimed(got))) { streams = false; lost = 0; DO.stream(false); say("Close both hands, then open: beam"); for (const s of pair) if (side[s]) side[s].ready = 0; }
     }
     for (const s of pair) {
       const h = got[s], k = side[s] = side[s] || { open: 0, gone: 0, fist: 0, up: false };
@@ -143,7 +149,7 @@
       if (h) k.gone = 0; else if (k.up) { k.gone = k.gone || now; if (now - k.gone > 1) { k.up = false; DO.lift(s, false); } }
     }
     if (!streams) {                                             // a hand that has opened: with the other one it is the stream, alone it is one shot
-      const [a, b] = pair.map((s) => side[s]); if (a.ready && b.ready) { a.ready = b.ready = 0; if (DO.stream(true)) { streams = true; lost = 0; say("Beam"); } }
+      const [a, b] = pair.map((s) => side[s]); if (a.ready && b.ready) { a.ready = b.ready = 0; from = aim = null; if (DO.stream(true, aimed(got))) { streams = true; lost = 0; say("Beam · Move to aim"); } }
       else for (const [k, o, s] of [[a, b, "left"], [b, a, "right"]]) if (k.ready && (!o.fist || now - k.ready > 0.4)) { k.ready = 0; if (DO.shoot(s, !!copied)) say("Shoot"); }      // while the other is still closed he waits a moment for it
     }
     if (V) { vSince = vSince || now; vLast = now; if (!vDone && now - vSince > 0.35 && now > quietMask) { vDone = true; quietMask = now + 1.5; DO.mask(); say("Mask"); } } else if (now - vLast > 0.4) { vSince = 0; vDone = false; }      // one sign, one change: lower the fingers before the next
