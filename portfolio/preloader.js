@@ -236,7 +236,14 @@
     if (!over && ready && (x !== held[0] || y !== held[1])) R3.slash(held[0] / innerWidth, held[1] / innerHeight, x / innerWidth, y / innerHeight);
     held = [x, y];
   }
-  addEventListener("pointermove", (e) => { if (e.pointerType !== "touch" && e.buttons & 1) cut(e.clientX, e.clientY); else if (e.pointerType !== "touch") held = null; }, { passive: true });
+  let hover = null;                                                 // where the mouse was last: moving it sideways across a wire cuts it
+  addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch") return; const x = e.clientX, y = e.clientY;
+    if (held) dragged += Math.hypot(x - held[0], y - held[1]), held = [x, y];
+    if (hover && !over && ready && shown > 0.3 && Math.abs(x - hover[0]) > Math.abs(y - hover[1])) R3.slash(hover[0] / innerWidth, hover[1] / innerHeight, x / innerWidth, y / innerHeight);
+    hover = [x, y];
+  }, { passive: true });
+  document.documentElement.addEventListener("pointerleave", () => { hover = null; });
   addEventListener("touchmove", (e) => cut(e.touches[0].clientX, e.touches[0].clientY), { passive: true, capture: true });
   addEventListener("pointerup", () => { held = null; });
   addEventListener("pointermove", (e) => { cx = e.clientX; cy = e.clientY; near = true; if (e.pointerType !== "touch") { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
