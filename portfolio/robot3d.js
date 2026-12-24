@@ -322,7 +322,7 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the fall: with both thick wires gone his weight takes him down; he hits, bounces, and slumps ---------- */
-  const BASE = 0.975, DEEP = 28, FLOOR = -9.3 - DEEP, LOW = 4.18, DROP = BASE - (FLOOR + LOW), GRAV = 16, HIT = 2.9, HOLDS = 0.5, RISE = HIT + 1.55 + HOLDS, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls
+  const BASE = 0.975, DEEP = 28, FLOOR = -9.3 - DEEP, LOW = 4.18, DROP = BASE - (FLOOR + LOW), GRAV = 16, HIT = 2.9, HOLDS = 1.6, RISE = HIT + 1.55 + HOLDS, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls
   // the way down: he drops, the lights in his hands and feet come on and hold him to a steady fall, he turns over once as he comes down, and hits hard
   const turnOver = new THREE.Quaternion(), TURN = [1.2, 2.5];     // when the turn starts and ends
   const WAY = [[0, 0, 0], [0.45, 1.62, 7.2], [1.1, 8.4, 13], [2.5, 27.2, 13.5], [HIT, DROP, 20]];      // time, how far down, how fast: always downward
@@ -403,7 +403,7 @@ window.ROBOT3D = (() => {
     fall.u = u; fall.drop = u < 0 ? dropAt(fallT) : BASE - (FLOOR + k[1] - 0.45 * jar);      // the knees and the arm take the blow
     if (me.legs > 0.002) { const long = (m) => -(m.thigh.y * THIGH + m.shin.y * SHIN), high = clamp(Math.max(long(me.L), long(me.R)) + M.legs.ankle - (M.legs.hip[1] - BASE), 3.4, 8.9); fall.drop = mix(fall.drop, BASE - (FLOOR + high), me.legs); }      // your knees bend: his hips go down with them
     fall.slump = 0; fall.lag = 0; fall.limp = ramp(fallT, 0, 0.55);
-    const over = clamp((fallT - TURN[0]) / (TURN[1] - TURN[0])), spin = over + 0.09 * Math.sin(over * Math.PI * 2) * -1, turned = over < 1 ? Math.PI * 2 * spin : 0;
+    const over = clamp((fallT - TURN[0]) / (TURN[1] - TURN[0])), spin = over + 0.09 * Math.sin(over * Math.PI * 2) * -1, turned = over < 1 ? -Math.PI * 2 * spin : 0;      // a back flip
     fall.tuck = Math.sin(over * Math.PI) ** 1.5; turnOver.setFromAxisAngle(V1.set(1, 0, 0), turned); if (sky.on > 0.002) turnOver.premultiply(T1.setFromAxisAngle(V1.set(0, 0, 1), sky.late * 0.85 * sky.on)); fall.jets = Math.max(sky.power > 0.02 ? sky.power : 0, ramp(fallT, 0.35, 0.6) * (1 - ramp(fallT, 2.2, 2.5)));
     fall.pitch = turned + k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
     const v = u - HOLDS; fall.rise = ramp(v, 2.0, 3.5); fall.lift = ramp(v, 1.6, 3.0); fall.last = ramp(v, 8.4, 10.3); fall.aim = ramp(v, 4.5, 5.5) * (1 - ramp(v, 8.4, 9.4));
@@ -418,13 +418,13 @@ window.ROBOT3D = (() => {
     [0.00, 4.18, 0.0, 1.07, 0, -10, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
     [0.75, 4.18, 0.0, 1.07, 0, -12, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
     [1.70, 4.18, 0.0, 1.07, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
-    [2.40, 4.18, 0.0, 1.07, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
-    [3.00, 5.45, 1.6, 0.76, 0, -30, 3.0, 0.8, 4.9, 1.4, 1.5, -3.0, 1.0, 0.8, 0.1, 0.55, 3.0, 3.9, 0.45, 0.25, 0.10, 0.10],
-    [3.50, 7.50, 3.2, 0.32, 0, -14, 2.7, 0.8, 4.9, 1.5, 1.5, 0.9, 0.7, 0.3, 0.7, 1, 3.0, 4.3, 0.30, 0.20, 0.02, 0.03],
-    [3.85, 8.20, 4.0, 0.08, 0, -6, 2.4, 0.85, 4.8, 1.55, 0.82, 4.2, 0.05, 0, 1, 1, 3.0, 4.3, 0.24, 0.18, 0, 0],
-    [4.12, 8.42, 4.3, -0.01, 0, -3, 1.9, 1.15, 4.7, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.18, 0.18, 0, 0],
-    [4.45, 8.52, 4.4, -0.03, 0, -2, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0],
-    [4.80, 8.50, 4.35, 0, 0, 0, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0]];
+    [3.50, 4.18, 0.0, 1.07, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [4.10, 5.45, 1.6, 0.76, 0, -30, 3.0, 0.8, 4.9, 1.4, 1.5, -3.0, 1.0, 0.8, 0.1, 0.55, 3.0, 3.9, 0.45, 0.25, 0.10, 0.10],
+    [4.60, 7.50, 3.2, 0.32, 0, -14, 2.7, 0.8, 4.9, 1.5, 1.5, 0.9, 0.7, 0.3, 0.7, 1, 3.0, 4.3, 0.30, 0.20, 0.02, 0.03],
+    [4.95, 8.20, 4.0, 0.08, 0, -6, 2.4, 0.85, 4.8, 1.55, 0.82, 4.2, 0.05, 0, 1, 1, 3.0, 4.3, 0.24, 0.18, 0, 0],
+    [5.22, 8.42, 4.3, -0.01, 0, -3, 1.9, 1.15, 4.7, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.18, 0.18, 0, 0],
+    [5.55, 8.52, 4.4, -0.03, 0, -2, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0],
+    [5.90, 8.50, 4.35, 0, 0, 0, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0]];
   function getUp(s) {                                             // a smooth line through the poses, without a stop at each one
     const n = UP.length; if (s >= UP[n - 1][0]) return UP[n - 1];
     let i = 0; while (i < n - 2 && UP[i + 1][0] <= s) i++;
