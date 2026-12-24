@@ -45,17 +45,17 @@
   let ready = false;
   R3.start(cv3).then((ok) => { ok ? ready = true : finish(); }, (e) => { console.error(e); finish(); });
   cv3.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (!over) finish(); });
-  let lookX = 0, lookY = 0, near = false, cx = 0, cy = 0, warmth = 0, sx = 0, sy = 0, tapping = 0, tapAt = 0, on = false; const curl = { L: 0, R: 0 };   // where it looks, -1 to 1; the mouse on the screen; orange behind; how far each hand has folded
+  let lookX = 0, lookY = 0, near = false, cx = 0, cy = 0, warmth = 0; const curl = { L: 0, R: 0 };   // where it looks, -1 to 1; the mouse on the screen; orange behind; how far each hand has folded
 
   /* ---------- later: the words and the sparks ---------- */
-  const T = { near: 4.75, hello: 5.75, cut: 7.35, blue: 8.75, wake: 9.55, here: 10.05, word: 11.35, warm: 11.4, end: 12.7 };   // moments, in seconds
+  const T = { near: 4.75, hello: 5.75, cut: 7.35, blue: 8.75, wake: 9.55, word: 10.1, warm: 10.6, end: 11.4 };   // moments, in seconds
   // sparks from the torn cables; each one is a small throw, so they also fly backwards
-  const sparks = Array.from({ length: 150 }, (_, i) => { const j = i % 2, a = rr(-2.7, -0.4), v = rr(40, 300); return { t: 7.3 + j * 0.22 + rr(0, 0.28) + (i % 7 === 0 ? 0.5 : 0), j, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(0.35, 1), w: rr(0.6, 1.9) }; });
+  const sparks = Array.from({ length: 150 }, (_, i) => { const j = i % 3, a = rr(-2.7, -0.4), v = rr(40, 300); return { t: 7.3 + j * 0.16 + rr(0, 0.28) + (i % 7 === 0 ? 0.5 : 0), j, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rr(0.35, 1), w: rr(0.6, 1.9) }; });
   function drawSparks(t) {
     if (t < 7.2 || t > 9.4) return;
     const w = W / U, h = H / U, from = R3.ends().map(([x, y]) => [x - 0.5, y - 0.5]);
     g.globalCompositeOperation = "lighter";
-    from.forEach(([x, y], j) => { const k = t - 7.3 - j * 0.22, b = k > 0 ? Math.exp(-k * 5) : 0; if (b < 0.02) return; const r = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, 95); r.addColorStop(0, `rgba(255,240,190,${b})`); r.addColorStop(0.2, `rgba(255,190,80,${0.5 * b})`); r.addColorStop(1, "rgba(255,140,40,0)"); g.fillStyle = r; g.fillRect(x * w - 95, y * h - 95, 190, 190); });
+    from.forEach(([x, y], j) => { const k = t - 7.3 - j * 0.16, b = k > 0 ? Math.exp(-k * 5) : 0; if (b < 0.02) return; const r = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, 95); r.addColorStop(0, `rgba(255,240,190,${b})`); r.addColorStop(0.2, `rgba(255,190,80,${0.5 * b})`); r.addColorStop(1, "rgba(255,140,40,0)"); g.fillStyle = r; g.fillRect(x * w - 95, y * h - 95, 190, 190); });
     for (const s of sparks) {
       const k = t - s.t; if (k < 0 || k > s.life) continue;
       const at = (q) => [from[s.j][0] * w + s.vx * q, from[s.j][1] * h + s.vy * q + 330 * q * q], a = at(k), b = at(Math.max(0, k - 0.035)), al = 1 - k / s.life;
@@ -108,12 +108,12 @@
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
-    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), handX: 0.56, handY: 0.1, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
+    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
-    word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); word("COME IN", t, T.word, 0, 215, 0.42, true);
+    word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
   }
 
@@ -144,7 +144,6 @@
     const y = e.touches[0].clientY, n = performance.now(), d = ty - y; tv = tv * 0.6 + (d / Math.max(8, n - tt)) * 0.4; ty = y; tt = n; go(d * 0.0062);
   }, { passive: false });
   boot.addEventListener("touchend", () => { if (ty !== null && performance.now() - tt < 80) go(clamp(tv, -3, 3) * 0.5); ty = null; });
-  addEventListener("pointerdown", (e) => { cx = e.clientX; cy = e.clientY; near = true; }, { passive: true });
   addEventListener("pointermove", (e) => { cx = e.clientX; cy = e.clientY; near = true; if (e.pointerType !== "touch") { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
 
   document.documentElement.addEventListener("pointerleave", () => { near = false; });
@@ -169,11 +168,6 @@
     let touched = null;
     if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (Math.hypot(cx - h.x * innerWidth, cy - h.y * innerHeight) < reach && !(h.side === "R" && t > 0.25 && t < 4.1)) touched = h.side; }     // not while it punches with it
     for (const s of ["L", "R"]) curl[s] = clamp(curl[s] + (touched === s ? dt * 3 : -dt * 3));
-    // the raised hand leans a little with the mouse; on the middle of its palm the first finger taps
-    sx += ((near ? (cx / innerWidth - 0.5) * 0.35 : Math.sin(now * 0.7) * 0.05) - sx) * Math.min(1, dt * 5); sy += ((near ? (cy / innerHeight - 0.5) * 0.25 : Math.sin(now * 0.9) * 0.04) - sy) * Math.min(1, dt * 5);
-    const palm = ready ? R3.held() : null, was_on = on; on = !!(palm && near && Math.hypot(cx - palm.x * innerWidth, cy - palm.y * innerHeight) < Math.min(innerWidth, innerHeight) * 0.13);
-    if (on && !was_on) tapAt = now; if (on) touched = "free";
-    tapping += ((on ? Math.pow(Math.abs(Math.sin((now - tapAt) * 5.2)), 0.6) : 0) - tapping) * Math.min(1, dt * 18);
     warmth = clamp(warmth + (touched ? dt : -dt) * 2);
     // the face looks at the mouse; without one it looks about by itself
     toX = Math.sin(now * 0.6) * 0.22; toY = Math.sin(now * 0.43) * 0.15;
