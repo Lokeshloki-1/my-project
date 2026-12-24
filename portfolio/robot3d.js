@@ -337,7 +337,7 @@ window.ROBOT3D = (() => {
      there the jets choke, now on one side, now on the other, he tips over to that side and falls in jerks, and the last burst catches him above the floor ---------- */
   // when each side is out, in seconds from the first fault: 1 is the side on the right of the screen, 0 both
   const FAULTS = [[0, 0.3, 1], [0.62, 1.08, 1], [1.22, 1.36, 0], [1.6, 2.12, -1], [2.24, 2.36, 1], [2.52, 2.86, 0], [3.02, 3.2, -1], [3.4, 3.55, 1], [3.8, 3.95, -1]];
-  const TOP = 6.4;                                                 // how high he gets
+  const TOP = 9;                                                   // how high he gets
   const sky = { t: -1, h: 0, v: 0, dip: 0, dv: 0, power: 0, sway: 0, roll: 0, x: 0, down: -1, asked: -9, falls: 0, on: 0, rv: 0, xv: 0, late: 0, L: 1, R: 1, pops: 0, cuts: 0, bad: 0 };
   function hover(ask) {                                             // ask: how long he should stay up if nobody holds him there
     if (sky.t >= 0) { if (!ask && sky.down < 0) sky.held = sky.t; return true; }
@@ -348,12 +348,12 @@ window.ROBOT3D = (() => {
     if (fallT < STANDS) { Object.assign(sky, { t: -1, h: 0, v: 0, dip: 0, dv: 0, power: 0, roll: 0, rv: 0, x: 0, xv: 0, late: 0, on: 0, bad: 0, L: 1, R: 1 }); return; }
     const flying = sky.t >= 0; let want = 0, push = 0;
     if (flying) {
-      const t = (sky.t += dt), up = t - 0.75; if (sky.down < 0 && ((up > 4 && t - sky.held > 0.7) || up > 8)) sky.down = t;
+      const t = (sky.t += dt), up = t - 0.75; if (sky.down < 0 && ((up > 4.5 && t - sky.held > 0.7) || up > 8.5)) sky.down = t;
       const land = sky.down < 0 ? -1 : t - sky.down, cut = land < 0 ? null : FAULTS.find((c) => land >= c[0] && land < c[1]), side = cut ? cut[2] : 2, saved = land > 0.8 && sky.h < 1.5 && sky.v < -1.5;      // saved: near the floor both sides catch once more
       if (up < 0) push = 0.25 + 0.25 * ramp(t, 0.1, 0.7) + 0.2 * Math.sin(t * 47) * (t < 0.5 ? 1 : 0);      // the jets cough and catch
       else {
         if (land < 0) {
-          want = 2.4 * ramp(up, 0, 0.6) - 1.5 * Math.exp(-(((up - 1.35) / 0.38) ** 2)) + (TOP - 2.4) * ramp(up, 1.6, 3.7) + 0.35 * Math.sin(up * 1.9); sky.v += ((want - sky.h) * 16 - sky.v * 5) * dt; push = clamp(0.72 + sky.v * 0.12 + 0.08 * Math.sin(t * 31) * Math.sin(t * 7));
+          want = 2.4 * ramp(up, 0, 0.6) - 1.5 * Math.exp(-(((up - 1.35) / 0.38) ** 2)) + (TOP - 2.4) * ramp(up, 1.6, 4.1) + 0.35 * Math.sin(up * 1.9); sky.v += ((want - sky.h) * 16 - sky.v * 5) * dt; push = clamp(0.72 + sky.v * 0.12 + 0.08 * Math.sin(t * 31) * Math.sin(t * 7));
         } else { const on = saved ? 1.5 : side === 2 ? 1.5 - 0.12 * land : side === 0 ? 0 : 0.5; sky.v = clamp(sky.v + ((saved ? 13 : 9.5) * (on - 1) - sky.v * 0.5) * dt, -5.5, 1.4); push = 0.85; }
         sky.h += sky.v * dt; if (sky.h <= 0) { sky.h = 0; if (up > 0.5) { sky.dv = 4 + 1.3 * Math.abs(sky.v); sky.v = 0; sky.t = -1; sky.falls++; } }      // down: his knees take it
       }
