@@ -1,5 +1,5 @@
 // Try the look: a line of women you scroll through; each piece of her look, shown where she wears it.
-import { WORN as SAREES, PIECES, rupees, lookPrice } from './catalogue.js'
+import { SAREES, PIECES, rupees, lookPrice } from './catalogue.js'
 import { $, $$, pic, worn, add } from './shop.js'
 
 export function initLook(still) {

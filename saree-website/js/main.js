@@ -1,4 +1,4 @@
-import { SHOP, COLLECTIONS, SAREES, WORN, byId, rupees } from './catalogue.js'
+import { SHOP, COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
 import { Silk, rgb } from './silk.js'
 import { $, $$, pic, worn, add, openDetail, initShop, BODIES, BORDERS, MOTIFS, ownWeave } from './shop.js'
 import { initLook } from './look.js'
@@ -15,7 +15,7 @@ const go = id => $(id).scrollIntoView({ behavior: still ? 'auto' : 'smooth' })
 initShop(still)
 // a window: the curtain, and behind it the woman wearing the same colour
 const win = (a, low) => `<span class="win"><span style="--c:${a.card}"><img class="in" src="${worn(a)}" alt="" loading="lazy"><img class="cur l" src="img/curtain-${a.id}.webp" alt=""><img class="cur r" src="img/curtain-${a.id}.webp" alt=""><em>From ${rupees(low)}</em></span></span>`
-$('.arches').innerHTML = COLLECTIONS.map(c => { const two = WORN.filter(s => s.in === c.id); return `<button class="arch" data-coll="${c.id}">${win(two[0], Math.min(...two.map(s => s.price)))}${c.name}<small>${c.line}</small></button>` }).join('')
+$('.arches').innerHTML = COLLECTIONS.map(c => { const two = SAREES.filter(s => s.in === c.id); return `<button class="arch" data-coll="${c.id}">${win(two[0], Math.min(...two.map(s => s.price)))}${c.name}<small>${c.line}</small></button>` }).join('')
 $('.swatches').innerHTML = SAREES.map((s, i) => `<button class="sw" data-i="${i}" aria-label="${s.name}" aria-pressed="${!i}" style="background-image:url(img/sw-${s.id}.webp)"></button>`).join('')
 const hook = '<svg viewBox="0 0 200 78" fill="none"><path d="M100 40V27c0-7 13-8 13-17a12 12 0 0 0-24-2" stroke="#8d8388" stroke-width="4" stroke-linecap="round"/><path d="M14 72 Q60 40 100 38 Q140 40 186 72" stroke="#7a431f" stroke-width="13" stroke-linecap="round"/><path d="M16 69 Q60 37 100 35 Q140 37 184 69" stroke="#b77643" stroke-width="3" stroke-linecap="round"/></svg>'
 $('.rack').insertAdjacentHTML('beforeend', `<div class="line2" style="display:flex">${SAREES.map(s => `<button class="hang" data-id="${s.id}" data-in="${s.in}"><span class="sway">${hook}<span class="fold"><img src="${pic(s)}" alt="" width="340" height="560" loading="lazy"></span></span><span class="tag">${s.name}<small>${rupees(s.price)}</small></span></button>`).join('')}</div>`)
@@ -45,7 +45,6 @@ const girlA = $('.girl.a'), girlB = $('.girl.b'), stage = $('#stage')
 girlA.src = worn(heroNow)
 function show(s) {
   heroNow = s
-  $('#heroLook').hidden = !!s.drape
   $$('.sw').forEach(b => b.setAttribute('aria-pressed', SAREES[+b.dataset.i] === s))
   $('.silkname').textContent = `${s.name}, ${rupees(s.price)}`
 }

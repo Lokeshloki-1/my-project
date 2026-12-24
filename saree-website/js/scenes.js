@@ -1,5 +1,5 @@
 // The endless saree, the arc of all sarees and the bridal lamps.
-import { COLLECTIONS, SAREES, WORN, byId, rupees } from './catalogue.js'
+import { COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
 import { $, $$, worn, add, openDetail } from './shop.js'
 
 // run a frame only while the section is on screen
@@ -15,7 +15,7 @@ const drag = (el, move, end) => {
 
 /* ---------- one saree without an end, with photographs woven into it ---------- */
 export function initEndless(still) {
-  const sec = $('#endless'), cv = $('#ribbon'), g = cv.getContext('2d'), CW = 560, SH = 760, N = WORN.length, len = CW * N
+  const sec = $('#endless'), cv = $('#ribbon'), g = cv.getContext('2d'), CW = 560, SH = 760, N = SAREES.length, len = CW * N
   const strip = document.createElement('canvas'); strip.width = len; strip.height = SH
   const s = strip.getContext('2d')
   const border = y => {
@@ -27,7 +27,7 @@ export function initEndless(still) {
   s.fillStyle = silk; s.fillRect(0, 0, len, SH); border(0); border(SH - 70)
   s.fillStyle = '#e0ac4c'
   for (let x = 40; x < len; x += 80) for (let y = 130; y < SH - 100; y += 110) { s.save(); s.translate(x + (y % 220 ? 40 : 0), y); s.rotate(Math.PI / 4); s.fillRect(-6, -6, 12, 12); s.restore() }
-  WORN.forEach((x, i) => {
+  SAREES.forEach((x, i) => {
     const px = i * CW + 80, py = 100, w = 400, h = 560
     s.fillStyle = '#f3d38a'; s.fillRect(px - 10, py - 10, w + 20, h + 20)
     const bg = s.createRadialGradient(px + w / 2, py + 200, 40, px + w / 2, py + 280, 420); bg.addColorStop(0, '#fff3'); bg.addColorStop(1, '#0007')
@@ -66,7 +66,7 @@ export function initEndless(still) {
       u += du
     }
     const pick = Math.floor((((at % len) + len) % len) / CW)
-    if (pick !== now) { now = pick; const x = WORN[pick]; $('.now h3').textContent = x.name; $('.now p').textContent = rupees(x.price); if (!still) gsap.fromTo('.now', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: .4, overwrite: true }) }
+    if (pick !== now) { now = pick; const x = SAREES[pick]; $('.now h3').textContent = x.name; $('.now p').textContent = rupees(x.price); if (!still) gsap.fromTo('.now', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: .4, overwrite: true }) }
   }
   size(); new ResizeObserver(size).observe(cv)
   const span = CW * (N - 1), perPx = () => st ? (st.end - st.start) / span : 0
@@ -74,7 +74,7 @@ export function initEndless(still) {
   $('#endless .arrows').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return
     if (!st) return man += b.dataset.go * CW
     scrollTo({ top: st.start + Math.max(0, Math.min(N - 1, now + +b.dataset.go)) * CW * perPx(), behavior: 'smooth' }) }
-  $('#endAdd').onclick = () => add(WORN[now].id)
+  $('#endAdd').onclick = () => add(SAREES[now].id)
   whileSeen(sec, (t, dt) => {
     const goal = CW / 2 + (st ? st.progress * span : man)
     at = last === null || still ? goal : at + (goal - at) * Math.min(1, dt / 130)
