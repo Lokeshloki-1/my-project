@@ -2,6 +2,7 @@
 import { COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
 import { $, $$, worn, add, openDetail } from './shop.js'
 import { makeRibbon } from './ribbon.js'
+import { paintGarland } from './garland.js'
 
 // run a frame only while the section is on screen
 const whileSeen = (el, frame) => { let on = false; new IntersectionObserver(([e]) => on = e.isIntersecting).observe(el); gsap.ticker.add((t, dt) => on && frame(t, dt)) }
@@ -89,7 +90,7 @@ function paintPanel(g, W, H, saree, photo) {
 export function initForever(still) {
   const arc = $('.arc')
   const BACK = { maroon: '#e9a81c', blue: '#8a63cf', green: '#1fa394', coral: '#f0b41f', turquoise: '#3c8fdc', purple: '#8a63cf' }
-  arc.innerHTML = SAREES.map(s => `<div class="fcard" role="button" data-id="${s.id}" style="--c:${BACK[s.in]};--foot:${s.card}"><i class="art"></i><span class="who"><img src="${worn(s)}" alt="" loading="lazy" draggable="false"></span><i class="band" style="background-image:url(img/cloth-${s.id}.webp)"></i><span class="foot">${s.name}<small>${rupees(s.price)}</small></span><button class="plus" aria-label="Add ${s.name} to bag">+</button></div>`).join('')
+  arc.innerHTML = SAREES.map(s => `<div class="fcard" role="button" data-id="${s.id}" style="--c:${BACK[s.in]};--foot:${s.card}"><i class="art"></i><span class="who"><img src="${worn(s)}" alt="" loading="lazy" draggable="false"></span><span class="foot">${s.name}<small>${rupees(s.price)}</small></span><button class="plus" aria-label="Add ${s.name} to bag">+</button></div>`).join('')
   const cards = $$('.fcard'), colour = $('.chips.colour'), cost = $('#cost')
   const COST = [['', 'Any price', () => true], ['low', 'Under ₹25,000', s => s.price < 25000], ['high', '₹25,000 and up', s => s.price >= 25000]]
   colour.innerHTML = [{ id: '', name: 'All' }, ...COLLECTIONS].map(c => `<button data-f="${c.id}" aria-pressed="${!c.id}">${c.name}</button>`).join('')
@@ -127,12 +128,7 @@ export function initForever(still) {
 /* ---------- seven lamps: touch one and its bride steps out ---------- */
 export function initBridal(still) {
   const sec = $('#bridal'), BRIDES = ['maroon', 'magenta', 'wine', 'violet', 'bottle', 'emerald', 'navy'].map(i => byId[i])
-  // marigold arch
-  let dots = ''
-  const flower = (x, y, i) => dots += `<circle cx="${x}" cy="${y}" r="${11 + i % 3}" fill="${['#ff9f1c', '#ffbf2e', '#f2780c'][i % 3]}"/><circle cx="${x}" cy="${y}" r="4" fill="#ffd76a"/>`
-  for (let i = 0; i <= 18; i++) { flower(20, 520 - i * 18, i); flower(380, 520 - i * 18, i + 1) }
-  for (let i = 0; i <= 36; i++) { const a = Math.PI * (1 - i / 36); flower(200 + Math.cos(a) * 180, 196 - Math.sin(a) * 180, i) }
-  $('.garland').innerHTML = dots
+  paintGarland($('.garland'))
   const lamp = '<svg viewBox="0 0 80 110" fill="#c9932f"><ellipse cx="40" cy="14" rx="30" ry="9" fill="#f0c56a"/><path d="M14 16q26 20 52 0l-14 14H28z"/><rect x="35" y="28" width="10" height="56"/><circle cx="40" cy="46" r="10"/><path d="M28 84h24l18 22H10z"/></svg>'
   const lamps = $('.lamps')
   lamps.innerHTML = BRIDES.map((s, i) => `<button class="lamp" data-i="${i}" aria-label="Light the lamp for ${s.name}" aria-pressed="false"><i></i>${lamp}</button>`).join('')
