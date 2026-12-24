@@ -239,29 +239,62 @@ window.ROBOT3D = (() => {
   /* ---------- his legs: hips, thighs, shins and feet, seen when he comes down ---------- */
   let legs = null;
   const THIGH = 3.2, SHIN = 3.2;
-  function turned(profile, m) {                                   // a solid turned on a lathe: [radius, height] from bottom to top
-    const S = 24, pos = [], ix = [], g = new THREE.BufferGeometry();
+  function turned(profile, m, S = 24) {                                   // a solid turned on a lathe: [radius, height] from bottom to top
+    const pos = [], ix = [], g = new THREE.BufferGeometry();
     profile.forEach(([r, y]) => { for (let j = 0; j <= S; j++) { const q = j / S * 6.2832; pos.push(Math.cos(q) * r, y, Math.sin(q) * r); } });
     for (let i = 0; i < profile.length - 1; i++) for (let j = 0; j < S; j++) { const a = i * (S + 1) + j, b = a + S + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix); g.computeVertexNormals();
     const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o;
   }
+  // an armour plate: a flat outline (x, y), pushed out to a given thickness, its face a little smaller than its back
+  function plate(outline, z0, z1, m, inset = 0.86) {
+    const n = outline.length, cx = outline.reduce((a, p) => a + p[0], 0) / n, cy = outline.reduce((a, p) => a + p[1], 0) / n;
+    const back = outline.map(([x, y]) => [x, y, z0]), face = outline.map(([x, y]) => [cx + (x - cx) * inset, cy + (y - cy) * inset, z1]), pos = [];
+    for (let i = 0; i < n; i++) { const k = (i + 1) % n; pos.push(...back[i], ...back[k], ...face[k], ...back[i], ...face[k], ...face[i]); }
+    for (let i = 1; i < n - 1; i++) pos.push(...face[0], ...face[i], ...face[i + 1], ...back[0], ...back[i + 1], ...back[i]);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals();
+    const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o;
+  }
   function legsBuild() {
-    const steel = new THREE.MeshStandardMaterial({ color: 0x9aa2a4, roughness: 0.3, metalness: 0.95, side: THREE.DoubleSide }), black = new THREE.MeshStandardMaterial({ color: 0x0b0f11, roughness: 0.25, metalness: 0.85 });
-    const group = new THREE.Group(), add = (o) => { group.add(o); return o; };
-    const ball = (r, m) => { const o = add(new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m)); o.castShadow = true; return o; };
-    const side = (s) => ({
-      s, hip: ball(0.55, black), knee: ball(0.45, black), ankle: ball(0.3, black),
-      thigh: add(turned([[0, 0.2], [0.34, 0.25], [0.56, 0.6], [0.64, 1.2], [0.57, 2.0], [0.42, 2.7], [0.34, 2.9], [0, 3.0]], steel)),
-      shin: add(turned([[0, 0.2], [0.3, 0.26], [0.46, 0.7], [0.5, 1.2], [0.38, 2.0], [0.24, 2.75], [0.22, 2.95], [0, 3.0]], steel)),
-      cap: ball(0.36, steel), band: add(turned([[0.66, 1.05], [0.68, 1.1], [0.68, 1.22], [0.66, 1.27]], black)), foot: ball(1, steel), sole: ball(1, black) });
-    const pelvis = add(turned([[0, 1.15], [0.55, 1.25], [1.15, 1.75], [1.3, 2.3], [1.12, 3.0], [0.9, 3.5], [0, 3.6]], steel)), belt = add(turned([[1.2, 2.0], [1.34, 2.12], [1.34, 2.38], [1.22, 2.5]], black));
+    const metal = (color, roughness) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.95, side: THREE.DoubleSide, flatShading: true });
+    const steel = metal(0x9aa2a4, 0.28), gun = metal(0x3c464c, 0.32), pale = metal(0xc3cbcd, 0.4), black = metal(0x0b0f11, 0.3);
+    const group = new THREE.Group(), add = (o) => { group.add(o); return o; }, part = (...list) => { const g = new THREE.Group(); for (const o of list) g.add(o); return g; };
+    const squash = (o, x, z) => { o.scale.set(x, 1, z); return o; };
+    const ball = (r, m) => { const o = add(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10), m)); o.castShadow = true; return o; };
+    const smooth = new Map(), lathe = (profile, m) => { if (!smooth.has(m)) { const c = m.clone(); c.flatShading = false; smooth.set(m, c); } return turned(profile, smooth.get(m), 20); };
+    const side = (s) => {
+      const x = (list) => list.map(([a, b]) => [a * s, b]);      // the same plate, mirrored for the other leg
+      // thigh: hip at 0, knee at 3
+      const thigh = part(squash(lathe([[0, 0.25], [0.42, 0.3], [0.66, 0.6], [0.72, 1.3], [0.62, 2.0], [0.56, 2.45], [0.4, 2.75], [0, 2.8]], steel), 1, 0.9),
+        plate(x([[-0.42, 0.55], [0.5, 0.5], [0.6, 1.5], [0.36, 2.45], [-0.3, 2.45], [-0.52, 1.6]]), 0.4, 0.78, steel),
+        plate(x([[0.56, 0.45], [0.9, 0.7], [0.86, 1.6], [0.62, 2.15], [0.52, 1.4]]), -0.2, 0.3, gun),
+        plate(x([[-0.26, 2.15], [0.3, 2.15], [0.24, 2.6], [-0.2, 2.6]]), 0.45, 0.72, gun));
+      // shin: knee at 0, ankle at 3; a calf that swells and a flared cuff over the boot
+      const shin = part(squash(lathe([[0, 0.15], [0.36, 0.2], [0.52, 0.6], [0.58, 1.15], [0.42, 1.95], [0.33, 2.35], [0.4, 2.45], [0, 2.5]], steel), 1, 0.95),
+        squash(lathe([[0.3, 2.25], [0.46, 2.35], [0.6, 2.85], [0.56, 2.95], [0.3, 2.95]], pale), 1.05, 1),
+        plate(x([[-0.36, 0.3], [0.36, 0.3], [0.44, 0.85], [0.1, 2.05], [-0.1, 2.05], [-0.44, 0.85]]), 0.3, 0.68, gun),
+        plate([[-0.06, 1.95], [0.06, 1.95], [0.06, 2.4], [-0.06, 2.4]], 0.25, 0.47, pale),
+        plate(x([[0.42, 0.45], [0.74, 0.6], [0.7, 1.5], [0.46, 1.8]]), -0.35, 0.18, steel),
+        plate([[-0.035, 0.9], [0.035, 0.9], [0.035, 1.25], [-0.035, 1.25]], 0.66, 0.71, black, 1));
+      for (let i = 0; i < 3; i++) for (const y of [0.5, 1.05]) shin.add(plate(x([[0.56, y + i * 0.13], [0.8, y + 0.05 + i * 0.13], [0.8, y + 0.11 + i * 0.13], [0.56, y + 0.06 + i * 0.13]]), 0.18, 0.26, pale, 1));
+      // the knee cap: a pale surround with a raised dark boss, facing forward
+      const cap = part(plate([[-0.5, -0.1], [-0.34, 0.46], [0.34, 0.46], [0.5, -0.1], [0.24, -0.5], [-0.24, -0.5]], -0.15, 0.22, pale),
+        plate([[-0.3, -0.12], [-0.2, 0.24], [0.2, 0.24], [0.3, -0.12], [0.16, -0.42], [-0.16, -0.42]], 0.2, 0.42, gun, 0.78));
+      // the boot: ankle at the origin, toes toward +z
+      const slab = (outline, half, m, inset) => { const o = plate(outline, -half, half, m, inset); o.rotation.y = -Math.PI / 2; return o; };     // outline is (z, y)
+      const boot = part(slab([[-0.55, -0.34], [1.15, -0.34], [1.15, -0.08], [0.62, 0.14], [0.2, 0.4], [-0.45, 0.4]], 0.5, steel, 0.9),
+        slab([[0.82, -0.3], [1.42, -0.3], [1.38, -0.06], [0.9, 0.08]], 0.44, gun, 0.9), slab([[-0.72, -0.34], [-0.36, -0.34], [-0.36, 0.18], [-0.66, 0.08]], 0.44, gun, 0.92),
+        slab([[-0.72, -0.46], [1.42, -0.46], [1.46, -0.32], [-0.74, -0.32]], 0.53, black, 0.98));
+      return { s, hip: ball(0.55, black), knee: ball(0.42, black), ankle: ball(0.3, black), thigh: add(thigh), shin: add(shin), cap: add(cap), boot: add(boot) };
+    };
+    const pelvis = add(lathe([[0, 1.15], [0.55, 1.25], [1.15, 1.75], [1.3, 2.3], [1.12, 3.0], [0.9, 3.5], [0, 3.6]], steel)), belt = add(lathe([[1.2, 2.0], [1.34, 2.12], [1.34, 2.38], [1.22, 2.5]], black));
     group.visible = false; scene.add(group); legs = { group, pelvis, belt, L: side(1), R: side(-1) };
   }
   function legsMove() {
     legs.group.visible = fallT >= 0; if (fallT < 0) return;
     for (const o of [legs.pelvis, legs.belt]) { o.position.copy(robot.position); o.quaternion.copy(robot.quaternion); o.scale.set(1, 1, 0.68); }
-    const up = v3([0, 1, 0]), lay = (o, a, b, len) => { const d = b.clone().sub(a); o.position.copy(a); o.scale.set(1, d.length() / len, 1); o.quaternion.setFromUnitVectors(up, d.normalize()); };
+    const facing = (y, front) => { const z = front.clone().addScaledVector(y, -front.dot(y)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); };
+    const lay = (o, a, b, len, front) => { const d = b.clone().sub(a); o.position.copy(a); o.scale.set(1, d.length() / len, 1); o.quaternion.copy(facing(d.normalize(), front)); };
     const p = ramp(fallT, HIT * 0.35, HIT + 0.15);
     for (const g of [legs.L, legs.R]) {
       const s = g.s, hip = robot.localToWorld(v3([s * 0.85, BASE, 0.1]));
@@ -271,11 +304,11 @@ window.ROBOT3D = (() => {
       const to = foot.clone().sub(hip), dist = clamp(to.length(), 0.5, THIGH + SHIN - 0.02); to.normalize(); foot.copy(hip).addScaledVector(to, dist);
       const a = (THIGH * THIGH - SHIN * SHIN + dist * dist) / (2 * dist), out = v3([s * 0.45, 0.8, 0.6]).lerp(v3([s * 0.12, 0, 1]), rise); out.addScaledVector(to, -out.dot(to)).normalize();
       const knee = hip.clone().addScaledVector(to, a).addScaledVector(out, Math.sqrt(Math.max(0, THIGH * THIGH - a * a)));
-      lay(g.thigh, hip, knee, THIGH); lay(g.shin, knee, foot, SHIN); lay(g.band, hip, knee, THIGH);
-      g.hip.position.copy(hip); g.knee.position.copy(knee); g.ankle.position.copy(foot); g.cap.position.copy(knee).addScaledVector(out, 0.3);
-      const ahead = v3([s * 0.4, 0.25 * p, 1]).lerp(v3([s * 0.2, 0, 1]), rise).normalize(), turn = new THREE.Quaternion().setFromUnitVectors(v3([0, 0, 1]), ahead);
-      g.foot.quaternion.copy(turn); g.foot.scale.set(0.46, 0.3, 0.95); g.foot.position.copy(foot).addScaledVector(ahead, 0.55); g.foot.position.y -= 0.08;
-      g.sole.quaternion.copy(turn); g.sole.scale.set(0.5, 0.11, 1.0); g.sole.position.copy(g.foot.position); g.sole.position.y -= 0.24;
+      lay(g.thigh, hip, knee, 3, out); lay(g.shin, knee, foot, 3, out);
+      g.hip.position.copy(hip); g.knee.position.copy(knee); g.ankle.position.copy(foot);
+      g.cap.position.copy(knee).addScaledVector(out, 0.42); g.cap.quaternion.copy(facing(hip.clone().sub(foot).normalize(), out));
+      const ahead = v3([s * 0.4, 0.25 * p, 1]).lerp(v3([s * 0.2, 0, 1]), rise).normalize();
+      g.boot.quaternion.copy(facing(v3([0, 1, 0]).addScaledVector(ahead, -ahead.y).normalize(), ahead)); g.boot.position.copy(foot); g.boot.position.y += 0.04;
     }
   }
   // the arms lose their strength: they float up as he drops, then fall and rest on the floor
