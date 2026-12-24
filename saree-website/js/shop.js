@@ -42,8 +42,8 @@ function drawBag() {
 }
 
 let shown
-function look(on) { const b = $('.worn'), img = $('.dpic img'); img.src = on ? worn(shown) : pic(shown); img.alt = on ? `A woman wearing the ${shown.name} saree` : `${shown.name} saree cloth`
-  $('.dpic').classList.toggle('on', on); gsap.killTweensOf(img); gsap.set(img, { scale: 1, transformOrigin: '50% 50%' }); b.setAttribute('aria-pressed', on); b.textContent = on ? 'See the cloth' : 'See it worn' }
+function look(on) { const b = $('.worn'), img = $('.dpic img'); img.src = on ? worn(shown) : pic(shown); img.alt = on ? `${shown.drape ? 'The draped' : 'A woman wearing the'} ${shown.name} saree` : `${shown.name} saree cloth`
+  $('.dpic').classList.toggle('on', on); gsap.killTweensOf(img); gsap.set(img, { scale: 1, transformOrigin: '50% 50%' }); b.setAttribute('aria-pressed', on); b.textContent = on ? 'See the cloth' : shown.drape ? 'See it draped' : 'See it worn' }
 export function openDetail(id, from, still) {
   const s = shown = byId[id], d = $('#detail')
   look(false)

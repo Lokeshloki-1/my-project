@@ -1,4 +1,4 @@
-import { SHOP, COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
+import { SHOP, COLLECTIONS, SAREES, WORN, byId, rupees } from './catalogue.js'
 import { Silk, rgb } from './silk.js'
 import { $, $$, pic, worn, add, openDetail, initShop, BODIES, BORDERS, MOTIFS, ownWeave } from './shop.js'
 import { initLook } from './look.js'
@@ -15,7 +15,7 @@ const go = id => $(id).scrollIntoView({ behavior: still ? 'auto' : 'smooth' })
 initShop(still)
 // a window: the curtain, and behind it the woman wearing the same colour
 const win = (a, low) => `<span class="win"><span style="--c:${a.card}"><img class="in" src="${worn(a)}" alt="" loading="lazy"><img class="cur l" src="img/curtain-${a.id}.webp" alt=""><img class="cur r" src="img/curtain-${a.id}.webp" alt=""><em>From ${rupees(low)}</em></span></span>`
-$('.arches').innerHTML = COLLECTIONS.map(c => { const two = SAREES.filter(s => s.in === c.id); return `<button class="arch" data-coll="${c.id}">${win(two[0], Math.min(...two.map(s => s.price)))}${c.name}<small>${c.line}</small></button>` }).join('')
+$('.arches').innerHTML = COLLECTIONS.map(c => { const two = WORN.filter(s => s.in === c.id); return `<button class="arch" data-coll="${c.id}">${win(two[0], Math.min(...two.map(s => s.price)))}${c.name}<small>${c.line}</small></button>` }).join('')
 $('.swatches').innerHTML = SAREES.map((s, i) => `<button class="sw" data-i="${i}" aria-label="${s.name}" aria-pressed="${!i}" style="background-image:url(img/sw-${s.id}.webp)"></button>`).join('')
 const hook = '<svg viewBox="0 0 200 78" fill="none"><path d="M100 40V27c0-7 13-8 13-17a12 12 0 0 0-24-2" stroke="#8d8388" stroke-width="4" stroke-linecap="round"/><path d="M14 72 Q60 40 100 38 Q140 40 186 72" stroke="#7a431f" stroke-width="13" stroke-linecap="round"/><path d="M16 69 Q60 37 100 35 Q140 37 184 69" stroke="#b77643" stroke-width="3" stroke-linecap="round"/></svg>'
 $('.rack').insertAdjacentHTML('beforeend', `<div class="line2" style="display:flex">${SAREES.map(s => `<button class="hang" data-id="${s.id}" data-in="${s.in}"><span class="sway">${hook}<span class="fold"><img src="${pic(s)}" alt="" width="340" height="560" loading="lazy"></span></span><span class="tag">${s.name}<small>${rupees(s.price)}</small></span></button>`).join('')}</div>`)
@@ -28,8 +28,9 @@ $('#ticker p').textContent = `✦ Try the look: fourteen women, head to toe ✦ 
 const make = (id, o) => new Silk($(id), o)
 const home = make('#silkHome', { fold: 11, seed: .4, maxWidth: 1400 }), foot = make('#silkFoot', { fold: 13, seed: .9, maxWidth: 1400 }), loom = make('#silkLoom', { mode: 2, maxWidth: 900 })
 const silks = [home, foot, loom]
+const cloth = s => ({ ...s.weave, motif: s.design })
 let heroNow = SAREES[0]
-home.set(heroNow.weave); foot.set(byId.emerald.weave, { ...byId.maroon.weave, body: '#6d0a1e', motif: 0, border: '#4b0614', borderW: .16 })
+home.set(cloth(heroNow)); foot.set(byId.emerald.weave, { ...byId.maroon.weave, body: '#6d0a1e', motif: 0, border: '#4b0614', borderW: .16 })
 
 function wipe(silk, next, dur = 1.7, end = () => {}) {
   if (silk.tw) { silk.tw.kill(); silk.set(silk.b) }
@@ -44,6 +45,7 @@ const girlA = $('.girl.a'), girlB = $('.girl.b'), stage = $('#stage')
 girlA.src = worn(heroNow)
 function show(s) {
   heroNow = s
+  $('#heroLook').hidden = !!s.drape
   $$('.sw').forEach(b => b.setAttribute('aria-pressed', SAREES[+b.dataset.i] === s))
   $('.silkname').textContent = `${s.name}, ${rupees(s.price)}`
 }
@@ -54,11 +56,11 @@ async function dress(i) {
   show(s)
   const ready = new Image(); ready.src = worn(s); await ready.decode().catch(() => {})
   if (s !== heroNow) return // another one was picked meanwhile
-  if (still) { girlA.src = worn(s); home.set(s.weave); home.draw(); return }
+  if (still) { girlA.src = worn(s); home.set(cloth(s)); home.draw(); return }
   if (girlB.dataset.on) girlA.src = girlB.src
   girlB.src = ready.src; girlB.dataset.on = 1
   girlB.style.clipPath = 'inset(0 100% 0 0)'; girlB.style.visibility = 'visible'
-  wipe(home, s.weave, 1.5, () => { girlA.src = worn(s); girlA.decode().catch(() => {}).then(() => { if (s === heroNow) { girlB.style.visibility = 'hidden'; delete girlB.dataset.on } }) })
+  wipe(home, cloth(s), 1.5, () => { girlA.src = worn(s); girlA.decode().catch(() => {}).then(() => { if (s === heroNow) { girlB.style.visibility = 'hidden'; delete girlB.dataset.on } }) })
 }
 // same edge as the fold in the silk shader
 function girlEdge() {

@@ -14,7 +14,9 @@ Everything is in `js/catalogue.js`:
   `soft-<id>.webp` (the same, out of focus), `cloth-<id>.webp`, `sw-<id>.webp` and `piece-<id>-*.webp` (blouse,
   necklace, earrings, bangles). `AT` in the catalogue says where she wears each piece, and `PIECES` holds their prices.
 - The layout follows the public build guide at github.com/alagappan567/aruvi-saree; the code, name and pictures are our own.
-- All sarees appear as colour circles on the landing page. 
+- All 24 sarees appear as colour circles on the landing page. Ten are draped sarees with no model (`drape` in the
+  catalogue); "Try the look", the endless saree and the arches use only the fourteen a model wears.
+- `DESIGNS` in the catalogue picks the pattern on the hanging silk behind each saree.
 - Loom colours, patterns and prices are at the top of `js/shop.js`.
 
 After changing the `weave` colours of the first saree in a colour group, run `node tools/make-pictures.mjs`

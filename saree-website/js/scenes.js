@@ -1,5 +1,5 @@
 // The endless saree, the arc of all sarees and the bridal lamps.
-import { COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
+import { COLLECTIONS, SAREES, WORN, byId, rupees } from './catalogue.js'
 import { $, $$, worn, add, openDetail } from './shop.js'
 
 // run a frame only while the section is on screen
@@ -15,7 +15,7 @@ const drag = (el, move, end) => {
 
 /* ---------- one saree without an end, with photographs woven into it ---------- */
 export function initEndless(still) {
-  const sec = $('#endless'), cv = $('#ribbon'), g = cv.getContext('2d'), CW = 560, SH = 760, N = SAREES.length, len = CW * N
+  const sec = $('#endless'), cv = $('#ribbon'), g = cv.getContext('2d'), CW = 560, SH = 760, N = WORN.length, len = CW * N
   const strip = document.createElement('canvas'); strip.width = len; strip.height = SH
   const s = strip.getContext('2d')
   const border = y => {
@@ -27,46 +27,58 @@ export function initEndless(still) {
   s.fillStyle = silk; s.fillRect(0, 0, len, SH); border(0); border(SH - 70)
   s.fillStyle = '#e0ac4c'
   for (let x = 40; x < len; x += 80) for (let y = 130; y < SH - 100; y += 110) { s.save(); s.translate(x + (y % 220 ? 40 : 0), y); s.rotate(Math.PI / 4); s.fillRect(-6, -6, 12, 12); s.restore() }
-  SAREES.forEach((x, i) => {
+  WORN.forEach((x, i) => {
     const px = i * CW + 80, py = 100, w = 400, h = 560
     s.fillStyle = '#f3d38a'; s.fillRect(px - 10, py - 10, w + 20, h + 20)
     const bg = s.createRadialGradient(px + w / 2, py + 200, 40, px + w / 2, py + 280, 420); bg.addColorStop(0, '#fff3'); bg.addColorStop(1, '#0007')
     s.fillStyle = x.card; s.fillRect(px, py, w, h); s.fillStyle = bg; s.fillRect(px, py, w, h)
-    const im = new Image(); im.onload = () => { s.save(); s.beginPath(); s.rect(px, py, w, h); s.clip(); s.drawImage(im, px - 30, py + 14, 460, 690); s.restore(); dirty = true }; im.dataset.src = worn(x); strip.imgs ||= []; strip.imgs.push(im)
+    const im = new Image(); im.onload = () => { s.save(); s.beginPath(); s.rect(px, py, w, h); s.clip(); s.drawImage(im, px - 30, py + 14, 460, 690); s.restore(); last = null }; im.dataset.src = worn(x); strip.imgs ||= []; strip.imgs.push(im)
   })
   // the photographs load when the section is near
   new IntersectionObserver(([e], o) => { if (e.isIntersecting) { strip.imgs.forEach(i => i.src = i.dataset.src); o.disconnect() } }, { rootMargin: '900px' }).observe(sec)
 
-  let at = 0, push = 0, dirty = true, now = -1, W = 0, H = 0
-  const size = () => { const d = Math.min(1.5, devicePixelRatio); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); dirty = true }
-  function draw(t = 0) {
+  // scrolling pulls the saree through; drag and the arrows scroll the page too
+  let man = 0, at = 0, last = null, now = -1, W = 0, H = 0
+  const size = () => { const d = Math.min(1.5, devicePixelRatio); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); last = null }
+  const st = still ? null : ScrollTrigger.create({ trigger: sec, start: 'top top', end: () => '+=' + innerHeight * 3, pin: true, invalidateOnRefresh: true })
+  const smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v) }
+  function draw() {
     g.clearRect(0, 0, W, H)
-    let u = at, best = 1e9, pick = 0
+    const phase = at / 420, H0 = Math.min(H * .56, W * 1.05), cols = []
     for (let x = 0; x < W; x += 3) {
-      const near = Math.pow(x / W, 1.3), h = H * (.2 + .5 * near) * (W < H ? .72 : 1), du = 3 * SH / h
-      const y = H * .53 + Math.sin(x / W * 5 + t * .7) * H * .08 * (1 - near * .4) - near * H * .03
-      const src = ((u % len) + len) % len, w = Math.min(du + 1, len - src)
-      g.drawImage(strip, src, 0, w, SH, x, y - h / 2, 4, h)
-      const fold = Math.sin(u / 130 + t)
-      g.fillStyle = fold > 0 ? `rgba(20,2,6,${fold * .28 + (1 - near) * .3})` : `rgba(255,225,160,${-fold * .07})`
-      g.fillRect(x, y - h / 2, 3, h)
-      const i = Math.floor(src / CW), off = Math.abs(x - W * (W < H ? .5 : .62)) + Math.abs(src % CW - CW / 2) * h / SH
-      if (off < best) { best = off; pick = i }
+      const t = x / W - .5, end = smooth((Math.abs(t) - .27) / .23), turn = Math.cos(end * (t < 0 ? 2.5 : 2.2))
+      const swell = 1 + .1 * Math.sin(t * 7 + phase) - .14 * end
+      const h = Math.max(H0 * .05, H0 * swell * Math.abs(turn))
+      const y = H * .53 - t * H * .13 + Math.sin(t * 6.5 + phase) * H * .055 + Math.sin(x / 34 - phase * 3) * 3 + end * end * (t < 0 ? 1 : -1) * H * .1
+      cols.push({ x, t, end, turn, h, y, du: 3 * SH / Math.max(h, H0 * .45) })
+    }
+    let mid = 0; for (const c of cols) { if (c.x >= W / 2) break; mid += c.du }
+    let u = at - mid
+    for (const c of cols) {
+      const { x, h, y, turn, du, end } = c, top = y - h / 2
+      const src = ((u % len) + len) % len, w = Math.min(du, len - src)
+      if (turn < 0) { g.save(); g.translate(0, 2 * y); g.scale(1, -1) } // the back of the cloth
+      g.drawImage(strip, src, 0, w, SH, x, top, 3.7, h)
+      if (turn < 0) g.restore()
+      const fold = Math.sin(x / 34 - phase * 3 + 1.2), dark = Math.max(0, fold) * .2 + end * .45 + (turn < 0 ? .3 : 0)
+      g.fillStyle = `rgba(20,2,6,${Math.min(.82, dark)})`; g.fillRect(x, top, 3, h)
+      if (fold < 0) { g.fillStyle = `rgba(255,224,160,${-fold * .09})`; g.fillRect(x, top, 3, h) }
       u += du
     }
-    if (pick !== now) { now = pick; const x = SAREES[pick]; $('.now h3').textContent = x.name; $('.now p').textContent = rupees(x.price); if (!still) gsap.fromTo('.now', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: .4, overwrite: true }) }
+    const pick = Math.floor((((at % len) + len) % len) / CW)
+    if (pick !== now) { now = pick; const x = WORN[pick]; $('.now h3').textContent = x.name; $('.now p').textContent = rupees(x.price); if (!still) gsap.fromTo('.now', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: .4, overwrite: true }) }
   }
   size(); new ResizeObserver(size).observe(cv)
-  let held = false
-  cv.addEventListener('pointerdown', () => held = true); addEventListener('pointerup', () => held = false); addEventListener('pointercancel', () => held = false)
-  drag(cv, d => { at -= d * 2.4; dirty = true })
-  $('#endless .arrows').onclick = e => { const b = e.target.closest('[data-go]'); if (b) still ? (at += b.dataset.go * CW, dirty = true) : push += b.dataset.go * CW }
-  $('#endAdd').onclick = () => add(SAREES[now].id)
+  const span = CW * (N - 1), perPx = () => st ? (st.end - st.start) / span : 0
+  drag(cv, d => st ? scrollBy(0, -d * 2.4 * perPx()) : (man -= d * 2.4))
+  $('#endless .arrows').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return
+    if (!st) return man += b.dataset.go * CW
+    scrollTo({ top: st.start + Math.max(0, Math.min(N - 1, now + +b.dataset.go)) * CW * perPx(), behavior: 'smooth' }) }
+  $('#endAdd').onclick = () => add(WORN[now].id)
   whileSeen(sec, (t, dt) => {
-    if (still) { if (dirty) { draw(); dirty = false } return }
-    const step = push * Math.min(1, dt / 220); push -= step
-    at += step + (held ? 0 : dt * .06)
-    draw(t)
+    const goal = CW / 2 + (st ? st.progress * span : man)
+    at = last === null || still ? goal : at + (goal - at) * Math.min(1, dt / 130)
+    if (last === null || Math.abs(at - last) > .4) { draw(); last = at }
   })
 }
 
