@@ -6,7 +6,9 @@ uniform vec2 uRes; uniform float uTime,uMode,uWipe,uSeed,uHasText,uFold;
 uniform vec3 uPtr;
 uniform vec3 uBody[2],uSecond[2],uBorder[2],uZari[2]; uniform vec3 uStyle[2]; // motif,borderW,scale
 uniform sampler2D uText;
-float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+// whole-number hash: tablets and phones round the usual fract() hash differently on each side of a cell, which shows as thin lines
+float perm(float x){return mod((34.*x+1.)*x,289.);}
+float hash(vec2 p){p=mod(floor(p+.5),289.);return fract(perm(perm(p.x)+p.y)/41.);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.55+noise(p*2.03+7.1)*.3+noise(p*4.1+3.7)*.15;}

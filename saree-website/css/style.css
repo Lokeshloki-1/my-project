@@ -77,6 +77,8 @@ h1 div{will-change:transform,opacity}
 .m-nav b{font:400 1.8cqw Rozha;color:var(--zari)}.m-nav u{background:#fff;color:var(--ink);text-decoration:none;border-radius:9cqw;padding:.5cqw 1.5cqw;font-weight:600}
 .m-say{position:absolute;left:5cqw;top:17cqh;font-weight:800;font-stretch:75%;font-size:9.6cqw;line-height:.84;letter-spacing:-.025em;text-shadow:0 .4cqw 2cqw #0005}
 .m-say.r{left:66cqw}
+.m-say,.m-price{transition:color .8s .3s}
+.pale .m-say,.pale .m-price{color:var(--ink);text-shadow:0 0 1.4cqw #fff8}
 .girls,.girl{position:absolute;inset:0}
 .girls{filter:drop-shadow(1cqw .6cqw 1.4cqw #1a0207cc)}
 .girls::before{content:"";position:absolute;left:29%;width:42%;top:-6%;bottom:-10%;background:radial-gradient(closest-side,#fff1d480,#ffe2b040 45%,transparent)}

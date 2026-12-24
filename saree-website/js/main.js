@@ -1,5 +1,5 @@
 import { SHOP, COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
-import { Silk } from './silk.js'
+import { Silk, rgb } from './silk.js'
 import { $, $$, pic, worn, add, openDetail, initShop, BODIES, BORDERS, MOTIFS, ownWeave } from './shop.js'
 
 gsap.registerPlugin(ScrollTrigger, SplitText, Flip)
@@ -47,6 +47,7 @@ function showSilk(i) {
   $$('.sw,.m-sw button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === i))
   $('.silkname').textContent = `${heroNow.name}, ${rupees(heroNow.price)}`
   $('.m-price').innerHTML = `${heroNow.name}<br>${rupees(heroNow.price)}`
+  const [r, g, b] = rgb(heroNow.weave.body); $('.home').classList.toggle('pale', .3 * r + .59 * g + .11 * b > .62)
 }
 showSilk(0)
 // Touch a colour: one wave of silk crosses the screen and dresses her as it passes.
