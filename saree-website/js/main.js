@@ -40,9 +40,9 @@ function wipe(silk, next, dur = 1.7, end = () => {}) {
   silk.tw = gsap.to(silk, { wipe: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => silk.dirty = 1, onComplete: done })
 }
 
-/* ---------- hero: one fold, two silks ---------- */
-const girlA = $('.girl.a'), girlB = $('.girl.b'), stage = $('#stage')
-girlA.src = worn(heroNow)
+/* ---------- hero ---------- */
+const girl = $('.girl'), stage = $('#stage')
+girl.src = worn(heroNow)
 function show(s) {
   heroNow = s
   $$('.sw').forEach(b => b.setAttribute('aria-pressed', SAREES[+b.dataset.i] === s))
@@ -55,19 +55,10 @@ async function dress(i) {
   show(s)
   const ready = new Image(); ready.src = worn(s); await ready.decode().catch(() => {})
   if (s !== heroNow) return // another one was picked meanwhile
-  if (still) { girlA.src = worn(s); home.set(cloth(s)); home.draw(); return }
-  if (girlB.dataset.on) girlA.src = girlB.src
-  girlB.src = ready.src; girlB.dataset.on = 1
-  girlB.style.clipPath = 'inset(0 100% 0 0)'; girlB.style.visibility = 'visible'
-  wipe(home, cloth(s), 1.5, () => { girlA.src = worn(s); girlA.decode().catch(() => {}).then(() => { if (s === heroNow) { girlB.style.visibility = 'hidden'; delete girlB.dataset.on } }) })
-}
-// same edge as the fold in the silk shader
-function girlEdge() {
-  const asp = home.canvas.width / home.canvas.height, ln = home.wipe * (asp + .5) - .25, t = home.time, box = girlB.getBoundingClientRect(), all = stage.getBoundingClientRect(), pts = []
-  for (let i = 0; i <= 20; i++) { const y = i / 20, py = 1 - (box.top - all.top + y * box.height) / all.height
-    const x = (ln - .07 * Math.sin(py * 5 + t * .8) - .03 * Math.sin(py * 13 - t)) / asp * all.width - (box.left - all.left)
-    pts.push(`${x.toFixed(1)}px ${(y * 100).toFixed(1)}%`) }
-  girlB.style.clipPath = `polygon(0% 0%,${pts.join()},0% 100%)`
+  // the girl and the silk change in the same instant, so nothing of the last saree stays behind
+  girl.src = ready.src
+  home.set(cloth(s)); home.draw(); home.dirty = 1
+  if (!still) gsap.fromTo(girl, { opacity: .4 }, { opacity: 1, duration: .25, overwrite: 'auto' })
 }
 let auto
 {
@@ -89,7 +80,7 @@ function sizeSilks() {
 }
 let slow = 0
 function tick(t, dt) {
-  if (home.live) { home.time = t; home.draw(); if (home.tw) girlEdge() }
+  if (home.live) { home.time = t; home.draw() }
   if (foot.live) { foot.time = t; foot.draw() }
   if (loom.live && loom.dirty) { loom.draw(); loom.dirty = 0 }
   if (dt > 26 && dt < 200) slow++; else slow = Math.max(0, slow - .5) // drop silk resolution on slow devices
@@ -101,7 +92,7 @@ function story() {
   const says = SplitText.create('.say', { type: 'words,chars', tag: 'div', wordsClass: 'w' })
   const inT = gsap.timeline({ paused: true })
     .from('#silkHome', { yPercent: -100, duration: 1.3, ease: 'power3.out' }, 0)
-    .from('.girl.a', { yPercent: 10, opacity: 0, duration: 1.3, ease: 'expo.out', clearProps: 'all' }, .25)
+    .from('.girl', { yPercent: 10, opacity: 0, duration: 1.3, ease: 'expo.out', clearProps: 'all' }, .25)
     .from(says.chars, { yPercent: 115, rotationX: -80, opacity: 0, stagger: .035, duration: 1, ease: 'power4.out' }, .45)
     .from('.sw', { scale: 0, rotation: -120, stagger: .03, duration: .6, ease: 'back.out(1.6)', clearProps: 'transform' }, .8)
     // until someone touches it, the hero shows its silks by itself
