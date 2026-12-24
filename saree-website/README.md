@@ -22,6 +22,6 @@ After changing the `weave` colours of the first saree in a colour group, run `no
 (needs Playwright) to redraw that curtain.
 
 ## Files
-`js/main.js` hero, arches, rail, loom, menu · `js/look.js` Try the Look · `js/scenes.js` endless saree, arc of sarees, bridal lamps · `js/ribbon.js` the 3D strip of the endless saree · `js/temple.js` + `img/temple/` the temple intro at sunrise, dropping in three parts (uses `vendor/three.*`) · `img/garland.webp` the flower arch · `img/bride-<id>.webp` the pale bridal sarees (names in `js/catalogue.js`, `PALE`) · `js/silk.js` live silk shader · `js/shop.js` bag, product window, WhatsApp order.
+`js/main.js` hero, arches, rail, loom, menu · `js/look.js` Try the Look · `js/scenes.js` endless saree, arc of sarees, bridal lamps · `js/ribbon.js` the 3D strip of the endless saree · `js/temple.js` + `img/temple/` the temple intro on black, dropping in three parts (uses `vendor/three.*`) · `img/garland.webp` the flower arch · `img/bride-<id>.webp` the pale bridal sarees (names in `js/catalogue.js`, `PALE`) · `js/silk.js` live silk shader · `js/shop.js` bag, product window, WhatsApp order.
 
 Visitors who ask their device for reduced motion get a still version.

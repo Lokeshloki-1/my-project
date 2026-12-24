@@ -289,18 +289,12 @@ dl{margin:16px 0 26px;display:flex;gap:10px}dt{font-weight:600}dd{margin:0}
 }
 
 /* the temple on the way in */
-#templeSpace{height:420vh;height:420svh}
-#temple{position:fixed;inset:0;z-index:78;overflow:hidden;background:#131a28;transition:opacity .7s,visibility 0s}
+#templeSpace{height:520vh;height:520svh}
+#temple{position:fixed;inset:0;z-index:78;overflow:hidden;background:#000;transition:opacity .7s,visibility 0s}
 #temple.done{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .7s,visibility 0s .7s}
 html.intro #loader{display:none}
 #temple>*{position:absolute}
-#temple canvas,#temple .inside,#temple .dawn,#temple .gold-sky,#temple .beams,#temple .shine{inset:0;width:100%;height:100%}
-.inside{opacity:0;background:#2a1408}
-.dawn{background:linear-gradient(#27315c,#6a5a86 45%,#e8957a 75%,#ffc98a)}
-.gold-sky{opacity:0;background:radial-gradient(ellipse 90% 70% at 50% 0,#fff3c4,#ffd27a66 45%,transparent 70%),linear-gradient(#f4a94a,#ffd08a 50%,#ffe8bd)}
-.sun{opacity:0;left:14%;top:14%;width:min(11vmin,84px);aspect-ratio:1;border-radius:50%;background:#fffbe6;box-shadow:0 0 30px 14px #fff0b8,0 0 120px 70px #ffb43aaa}
-.sun::after{content:'';position:absolute;inset:-420%;border-radius:50%;background:repeating-conic-gradient(#fff3c455 0 3deg,transparent 3deg 14deg);mask:radial-gradient(#000 8%,transparent 62%)}
-.beams{opacity:0;pointer-events:none;mix-blend-mode:screen;background:repeating-conic-gradient(from 150deg at 16% -8%,#ffdf9a2e 0 3deg,transparent 3deg 9deg);mask:linear-gradient(#000,transparent 80%)}
+#temple canvas,#temple .shine{inset:0;width:100%;height:100%}
 #temple .shine{opacity:0;background:radial-gradient(circle at 50% 56%,#fffdf2,#ffe3a0 40%,#e0a23c 100%)}
 .down{left:50%;bottom:26px;width:18px;height:18px;margin-left:-9px;border:solid #fff;border-width:0 3px 3px 0;rotate:45deg;animation:nudge 1.1s ease-in-out infinite alternate}
 @keyframes nudge{to{translate:6px 6px}}

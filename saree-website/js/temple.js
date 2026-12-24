@@ -12,11 +12,11 @@ function start() {
   const space = document.createElement('div'); space.id = 'templeSpace'
   document.querySelector('#stage').before(space)
   const ui = document.createElement('div'); ui.id = 'temple'
-  ui.innerHTML = `<div class="dawn"></div><div class="gold-sky"></div><div class="sun"></div><div class="inside"></div><canvas class="scene"></canvas><div class="beams"></div><div class="shine"></div><span class="down" aria-hidden="true"></span><button class="past">Skip to the shop ›</button>`
+  ui.innerHTML = `<canvas class="scene"></canvas><div class="shine"></div><span class="down" aria-hidden="true"></span><button class="past">Skip to the shop ›</button>`
   document.body.append(ui)
   ui.querySelector('.past').onclick = () => scrollTo({ top: space.offsetHeight, behavior: 'instant' })
   const end = () => space.offsetHeight
-  // until the stones arrive, at least the sky responds
+  // if the 3D cannot start, go straight to the shop
   run(ui, end).catch(e => { console.error(e); ui.remove(); space.remove(); root.classList.remove('intro') })
 }
 
@@ -31,8 +31,7 @@ async function run(ui, end) {
   const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' })
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, .1, 80)
   const X = px => (px - 545) / 100, Y = py => (915 - py) / 100
-  const tinted = []   // materials that brighten with the sunrise: [material, strength, own colour]
-  const mat = (map, k = 1, o = {}) => { const m = new THREE.MeshBasicMaterial({ map, alphaTest: .4, side: THREE.DoubleSide, ...o }); tinted.push([m, k, m.color.clone()]); return m }
+  const mat = (map, k = 1, o = {}) => { const m = new THREE.MeshBasicMaterial({ map, alphaTest: .4, side: THREE.DoubleSide, ...o }); m.color.multiplyScalar(k); return m }
   const mesh = (geo, m, x, y, z, into = scene) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); into.add(o); return o }
 
   // a rectangle of the photograph, W x H pixels of its texture
@@ -115,11 +114,11 @@ async function run(ui, end) {
   mesh(new THREE.PlaneGeometry(2.2, 3.86), new THREE.MeshBasicMaterial({ map: inner }), CX, 1.86, -9.6, hall)
   women.forEach((t, i) => mesh(new THREE.PlaneGeometry(1.7, 2.55), new THREE.MeshBasicMaterial({ map: t, alphaTest: .5 }), CX + (i % 2 ? .56 : -.56), 1.25, -1.1 - i * .95, hall))
 
-  /* ---------- the frame and the sunrise ---------- */
+  /* ---------- the frame and the walk ---------- */
   let W = 0, H = 0, view = 11.4, horizon = .73
   function size() {
     W = ui.clientWidth; H = ui.clientHeight
-    gl.setPixelRatio(Math.min(devicePixelRatio, 1.75)); gl.setSize(W, H, false)
+    gl.setPixelRatio(Math.min(devicePixelRatio, 1.5)); gl.setSize(W, H, false)
     // wide screens fit the height, tall ones the width; the temple stands in the middle
     view = Math.max(10.4, 11.2 * H / W)
     horizon = (825 - (450 - view * 50)) / (view * 100)
@@ -127,42 +126,37 @@ async function run(ui, end) {
   size(); addEventListener('resize', size)
 
   const clamp = v => Math.min(1, Math.max(0, v)), span = (p, a, b) => clamp((p - a) / (b - a)), soft = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t
-  const early = new THREE.Color(.6, .52, .62), day = new THREE.Color(1, 1, 1), tint = new THREE.Color()
-  const beams = ui.querySelector('.beams'), inside = ui.querySelector('.inside'), sky = ui.querySelector('.gold-sky'), sun = ui.querySelector('.sun'), shine = ui.querySelector('.shine'), down = ui.querySelector('.down'), past = ui.querySelector('.past')
+  const shine = ui.querySelector('.shine'), down = ui.querySelector('.down'), past = ui.querySelector('.past')
   const D = 14
   let p = -1, done = false
+  // everything is sent to the graphics chip now, so nothing stutters as it first appears
+  for (const t of [front, inner, walk, guardL, guardR, ...women]) gl.initTexture(t)
+  gl.compile(scene, cam)
 
   function frame(q) {
-    const rise = soft(span(q, 0, .68)), near = soft(span(q, .66, .8)), walkIn = soft(span(q, .8, .985))
-    tint.copy(early).lerp(day, rise)
-    for (const [m, k, own] of tinted) m.color.copy(own).multiply(tint).multiplyScalar(k)
+    // one unbroken walk from the road to the far end of the corridor
+    const walked = soft(span(q, .64, .99)), z = mix(D, -7.4, walked), near = soft(clamp((D - z) / (D - 3)))
     for (const b of parts) {
-      // falls faster and faster, then settles with one small bounce
-      const t = span(q, b.t0, b.t0 + b.dur), fall = 1 - (t / .85) ** 2, hop = t > .85 ? Math.sin((t - .85) / .15 * Math.PI) * .09 : 0
+      // comes down and eases into its place
+      const t = span(q, b.t0, b.t0 + b.dur)
       b.g.visible = t > 0
-      b.g.position.y = t < .85 ? DROP * fall : hop
+      b.g.position.y = DROP * (1 - t) ** 3
       const d = span(q, b.t0 + b.dur * .85, b.t0 + b.dur * 1.5)
       b.dust.forEach((s, k) => { s.material.opacity = d > 0 && d < 1 ? Math.sin(d * Math.PI) * .7 : 0; s.scale.set(.8 + d * (1.6 + k % 3 * .4), .45 + d * .8, 1) })
     }
     // the doors come down with the walls, and swing inwards as we arrive
-    const open = soft(span(q, .72, .85))
+    const open = soft(span(q, .69, .83))
     hall.visible = q > parts[0].t0 + parts[0].dur
     for (const d of doors) { d.hinge.visible = parts[0].g.visible; d.hinge.position.y = parts[0].g.position.y; d.hinge.rotation.y = d.side * open * 1.52 }
-    // the camera: square on, then straight up to the door and through
-    const z = mix(mix(D, 4.6, near), -7.4, walkIn), y = mix(.9, 1.75, near)
-    cam.position.set(CX * near, y, z)
+    // the camera walks: a small rise and sway with every step, only while it is moving forward
+    const stride = Math.sin(walked * Math.PI) ** .5 || 0, steps = (D - z) * 3.4
+    cam.position.set(CX * near + Math.sin(steps / 2) * .035 * stride, mix(.9, 1.75, near) + Math.abs(Math.sin(steps / 2)) * .07 * stride, z)
     cam.aspect = W / H
     cam.fov = mix(2 * Math.atan(view / 2 / D) * 180 / Math.PI, Math.min(64, 2 * Math.atan(view / 2 / D) * 180 / Math.PI), near)
     cam.setViewOffset(W, H, 0, mix(H / 2 - horizon * H, 0, near), W, H)
     cam.updateProjectionMatrix()
     gl.render(scene, cam)
 
-    // sunrise: the sun comes into the sky from above, and its light pours down
-    sky.style.opacity = rise
-    sun.style.opacity = soft(span(q, 0, .12))
-    sun.style.transform = `translateY(${(rise - 1) * H * .22}px) scale(${mix(.7, 1.1, rise)})`
-    beams.style.opacity = rise * (1 - near)
-    inside.style.opacity = soft(span(q, .7, .8))      // indoors, the sky is left behind
     const light = soft(span(q, .93, .99))
     shine.style.opacity = light
     down.style.opacity = 1 - span(q, 0, .04)
@@ -174,7 +168,7 @@ async function run(ui, end) {
     if (arrived !== done) { done = arrived; ui.classList.toggle('done', done); document.documentElement.classList.toggle('intro', !done) }
     if (done && ui.dataset.gone) return
     ui.dataset.gone = done && getComputedStyle(ui).visibility === 'hidden' ? '1' : ''
-    const next = p < 0 ? goal : p + (goal - p) * Math.min(1, dt / 90)
-    if (Math.abs(next - p) > .0002 || ui.dataset.size !== `${W}x${H}`) { p = next; frame(p); ui.dataset.size = `${W}x${H}` }
+    const next = p < 0 ? goal : p + (goal - p) * (1 - Math.exp(-dt / 160))   // glides after the finger
+    if (Math.abs(next - p) > .00005 || ui.dataset.size !== `${W}x${H}`) { p = next; frame(p); ui.dataset.size = `${W}x${H}` }
   })
 }
