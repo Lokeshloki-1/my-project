@@ -5,7 +5,7 @@ precision highp float;
 uniform vec2 uRes; uniform float uTime,uMode,uWipe,uSeed,uHasText,uFold;
 uniform vec3 uPtr;
 uniform vec3 uBody[2],uSecond[2],uBorder[2],uZari[2]; uniform vec3 uStyle[2]; // motif,borderW,scale
-uniform sampler2D uText;
+uniform sampler2D uText,uArt; uniform float uHasArt;
 // whole-number hash: tablets and phones round the usual fract() hash differently on each side of a cell, which shows as thin lines
 float perm(float x){return mod((34.*x+1.)*x,289.);}
 float hash(vec2 p){p=mod(floor(p+.5),289.);return fract(perm(perm(p.x)+p.y)/41.);}
@@ -19,42 +19,6 @@ float mango(vec2 q){q.x+=.55*q.y*abs(q.y)-.05;float t=clamp(q.y+.42,0.,1.);
 float mangoLine(vec2 q,float e){float o=mango(q),i=mango(q*1.45+vec2(0,.05));
   float dotc=.09-length(q+vec2(0,.12));
   return clamp(smoothstep(-e,e,o)-smoothstep(-e,e,i)+smoothstep(-e,e,dotc)*1.,0.,1.);}
-// the other patterns, one for each saree
-vec2 drop(vec2 q){q.x+=mod(floor(q.y),2.)*.5;return fract(q)-.5;}
-float design(float m,vec2 g,float e){
-  float w=e*6.;
-  if(m<10.5){
-    if(m<7.5){vec2 f=drop(g*3.8);float r=length(f),a=atan(f.y,f.x);return max(aa(abs(r-.23-.11*abs(cos(a*4.)))-.028,w),aa(r-.09,w));} // lotus
-    if(m<8.5){vec2 f=drop(g*3.8);vec2 h=f-vec2(0,.07);float o=length(h*vec2(1.45,1.))-.33;
-      return max(max(aa(abs(o)-.028,w),aa(length(h*vec2(1.3,1.))-.13,w)),aa(abs(f.x)-.022,w)*step(f.y,-.26));} // peacock eye
-    if(m<9.5){vec2 f=drop(g*4.6);float r=length(f),a=atan(f.y,f.x);return aa(r-.1-.26*pow(abs(cos(a*4.)),5.),w);} // star
-    float y=g.y*8.+abs(fract(g.x*4.)-.5)*2.2;return max(aa(abs(fract(y)-.5)-.09,w*1.6),aa(abs(fract(y+.5)-.5)-.025,w*1.6)*.8);} // zigzag
-  if(m<14.5){
-    if(m<11.5){vec2 q=g*vec2(3.6,7.2);q.x+=mod(floor(q.y),2.)*.5;vec2 f=vec2(fract(q.x)-.5,fract(q.y)*.5);float r=length(f);
-      return aa(abs(fract(r*7.)-.5)-.17,w*5.)*step(r,.56);} // waves
-    if(m<12.5){vec2 f=drop(g*3.6);float d=abs(floor(f.x*13.+.5))/13.+abs(floor(f.y*13.+.5))/13.;return max(step(.27,d)*step(d,.4),step(d,.1));} // ikat diamond
-    if(m<13.5){vec2 q=g*3.4;float x=q.x+.17*sin(q.y*6.283);float z=aa(abs(fract(x)-.5)-.028,w);
-      vec2 f=vec2(fract(x)-.5,fract(q.y*2.)-.5);f.x+=mod(floor(q.y*2.),2.)<1.?.23:-.23;return max(z,aa(length(f*vec2(1.,1.9))-.2,w*1.5));} // creeper
-    vec2 f=drop(g*3.4);float r=length(f),a=atan(f.y,f.x);
-    return max(max(aa(abs(r-.34)-.035,w),aa(r-.08,w)),aa(abs(sin(a*4.))*r-.022,w)*step(r,.34));} // chakra
-  if(m<18.5){
-    if(m<15.5){vec2 f=drop(g*4.);float r=length(f),a=atan(f.y,f.x),s=mod(a,.785398)-.3927;
-      return max(aa(length(vec2(cos(s),sin(s))*r-vec2(.3,0))-.065,w),aa(r-.12,w));} // dotted ring
-    if(m<16.5){vec2 q=g*3.4;vec2 f=fract(q)-.5;vec2 k=abs(f);float p=min(length(k-vec2(.17,0))-.13,length(k-vec2(0,.17))-.13);
-      vec2 c=fract(q+.5)-.5;return max(max(aa(p,w),aa(abs(c.x)+abs(c.y)-.09,w)),0.);} // jasmine cross
-    if(m<17.5){vec2 f=drop(g*3.8);float t=(f.y+.3)/.62;float x=floor(t*4.)/4.;
-      return max(aa(abs(f.x)-.36*(1.-x),w)*step(0.,t)*step(t,1.),aa(length(f-vec2(0,.4))-.05,w));} // temple tower
-    vec2 q=g*vec2(3.4,3.9);vec2 f=abs(drop(q));float h=max(f.x*.866+f.y*.5,f.y);return max(aa(abs(h-.4)-.025,w),aa(h-.1,w));} // honeycomb
-  if(m<21.5){
-    if(m<19.5){vec2 f=drop(g*3.2);vec2 q=vec2(abs(f.x)-.2,f.y);q.x=-q.x;return mangoLine(q*2.1,w*1.6);} // paired mangoes
-    if(m<20.5){vec2 f=drop(g*3.8);float o=length(f)-.34,i=length(f-vec2(0,.13))-.28;
-      return max(aa(max(o,-i),w),aa(length(f-vec2(0,.12))-.085,w));} // crescent
-    vec2 f=abs(drop(g*5.5));return max(aa(f.x-.045,w)*step(f.y,.24),aa(f.y-.045,w)*step(f.x,.24));} // cross stitch
-  if(m<22.5){vec2 f=abs(drop(g*3.2));float d=max(f.x,f.y);return max(max(aa(abs(d-.37)-.028,w),aa(abs(d-.22)-.025,w)),aa(d-.07,w));} // nested squares
-  if(m<23.5){float d=(g.x+g.y)*5.;float z=aa(abs(fract(d)-.5)-.05,w*3.);vec2 k=vec2(fract((g.x-g.y)*7.)-.5,fract(d+.5)-.5);
-    return max(z,aa(length(k)-.14,w*4.));} // diagonal
-  vec2 f=drop(g*3.6);float c=min(min(length(f-vec2(0,.17))-.12,length(f-vec2(-.16,-.1))-.12),length(f-vec2(.16,-.1))-.12);
-  return max(aa(c,w),0.);} // three petals
 // body colour + zari mask. p.x runs along the saree, p.y up from the border edge.
 vec4 weave(vec2 p,vec3 body,vec3 second,vec3 border,vec3 zari,vec3 st,float e){
   float m=st.x,bw=st.y; vec3 c=body; float z=0.;
@@ -65,7 +29,6 @@ vec4 weave(vec2 p,vec3 body,vec3 second,vec3 border,vec3 zari,vec3 st,float e){
   else if(m>3.5&&m<4.5){vec2 f=fract(g*2.6);float a=step(.5,f.x),b=step(.5,f.y);c=mix(body,second,(a+b)*.5);
     vec2 l=abs(fract(g*2.6+.25)-.5);float ln=max(aa(l.x-.022,e*3.),aa(l.y-.022,e*3.));c=mix(c,zari*1.05,ln*.85);}
   else if(m>4.5&&m<5.5){vec2 q=g*5.5;q.x+=mod(floor(q.y),2.)*.5;vec2 f=fract(q)-.5;float r=length(f);z=aa(abs(r-.17)-.025,e*6.)+aa(r-.085,e*6.);}
-  else if(m>6.5){z=design(m,g,e);}
   else if(m>5.5){vec2 q=g*3.6;vec2 d=vec2(q.x+q.y,q.x-q.y);vec2 f=abs(fract(d)-.5);z=aa(.5-max(f.x,f.y)-.035,e*5.);
     vec2 k=fract(d)-.5;k=vec2(k.x+k.y,k.x-k.y)*.7;float fl=length(k)-.16-.06*cos(atan(k.y,k.x)*8.);z=max(z,aa(abs(fl)-.022,e*4.));z=max(z,aa(length(k)-.07,e*4.));}
   c=mix(c,second,.18*fbm(p*vec2(3.,60.))); // slubs in the yarn
@@ -83,9 +46,6 @@ vec4 weave(vec2 p,vec3 body,vec3 second,vec3 border,vec3 zari,vec3 st,float e){
     float band=aa(abs(y-bw*.55)-bw*.245,e);
     float s=bw*.33;vec2 q=vec2(p.x/s,(y-bw*.55)/s);float id=floor(q.x);vec2 f=vec2(fract(q.x)-.5,q.y);f.x*=mod(id,2.)<1.?1.:-1.;
     float cut=mangoLine(f*1.02,e/s*1.2);
-    float kind=mod(m,3.); // each pattern also gets one of three borders
-    if(kind<.5){float a=atan(f.y,f.x),r=length(f);cut=max(aa(abs(r-.27-.06*cos(a*6.))-.035,e/s),aa(r-.09,e/s));}
-    else if(kind>1.5){float d=abs(f.x)+abs(f.y)*.85;cut=max(aa(abs(d-.33)-.04,e/s),aa(d-.13,e/s));}
     vec2 k=vec2(fract(q.x+.5)-.5,abs(q.y)-.5);cut=max(cut,aa(abs(k.x)+abs(k.y)-.1,e/s));
     cut=max(cut,aa(abs(abs(q.y)-.67)-.022,e/s));
     bz=max(bz,band*(1.-cut));
@@ -118,7 +78,10 @@ void main(){
   float e=1.4/uRes.y,alpha=1.;
   float E=.004;float h=H(p);vec2 g=vec2(H(p+vec2(E,0))-h,H(p+vec2(0,E))-h)/E;
   vec4 c;float k=0.,wedge=0.,txt=0.;vec3 zari=uZari[0];float shadeK=1.;
-  if(uMode<.5){
+  if(uMode<.5&&uHasArt>.5){ // a picture of the saree's own design, hung as cloth; the border stays at the foot
+    float A=20./11.;vec2 a=asp>A?vec2(uv.x,uv.y*A/asp):vec2(.5+(uv.x-.5)*asp/A,uv.y);
+    c=vec4(texture2D(uArt,a+vec2(g.x*.0016,h*.008)).rgb,0.);
+  }else if(uMode<.5){
     float ln=uWipe*(asp+.5)-.25;float ed=p.x-ln+.07*sin(p.y*5.+uTime*.8)+.03*sin(p.y*13.-uTime);
     k=smoothstep(.004,-.004,ed)*step(.0001,uWipe);
     vec2 q=vec2(p.x+g.x*.0022,p.y-.015+h*.01);
@@ -197,6 +160,15 @@ export class Silk {
       gl.uniform3fv(u(n), [...rgb(a[k]), ...rgb(b[k])])
     gl.uniform3fv(u('uStyle'), [a.motif, a.borderW, a.scale, b.motif, b.borderW, b.scale])
   }
+  // Hang a picture on the silk in place of the woven pattern.
+  art(img) {
+    const { gl, u } = this; if (!gl) { this.canvas.style.background = `url(${img.src}) center bottom / cover`; return }
+    gl.activeTexture(gl.TEXTURE1); this.artTex ??= gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.artTex)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+    gl.uniform1i(u('uArt'), 1); gl.activeTexture(gl.TEXTURE0); this.hasArt = 1
+  }
   // Weave words into the cloth. draw(ctx, w, h) paints them.
   text(draw) {
     const { gl } = this; if (!gl) return
@@ -219,7 +191,7 @@ export class Silk {
     gl.viewport(0, 0, c.width, c.height)
     gl.uniform2f(u('uRes'), c.width, c.height)
     gl.uniform1f(u('uTime'), this.time); gl.uniform1f(u('uMode'), this.mode); gl.uniform1f(u('uWipe'), this.wipe)
-    gl.uniform1f(u('uSeed'), this.seed); gl.uniform1f(u('uFold'), this.fold); gl.uniform1f(u('uHasText'), this.hasText || 0)
+    gl.uniform1f(u('uSeed'), this.seed); gl.uniform1f(u('uFold'), this.fold); gl.uniform1f(u('uHasText'), this.hasText || 0); gl.uniform1f(u('uHasArt'), this.hasArt || 0)
     gl.uniform3fv(u('uPtr'), this.ptr)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }

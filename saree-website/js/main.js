@@ -28,9 +28,11 @@ $('#ticker p').textContent = `✦ Try the look: fourteen women, head to toe ✦ 
 const make = (id, o) => new Silk($(id), o)
 const home = make('#silkHome', { fold: 11, seed: .4, maxWidth: 1400 }), foot = make('#silkFoot', { fold: 13, seed: .9, maxWidth: 1400 }), loom = make('#silkLoom', { mode: 2, maxWidth: 900 })
 const silks = [home, foot, loom]
-const cloth = s => ({ ...s.weave, motif: s.design })
+// each saree's own design, taken from her photograph, hangs behind her
+const bgs = {}, backdrop = s => { const i = bgs[s.id] ??= Object.assign(new Image(), { src: `img/bg-${s.id}.webp` }); return i.decode().then(() => i) }
 let heroNow = SAREES[0]
-home.set(cloth(heroNow)); foot.set(byId.emerald.weave, { ...byId.maroon.weave, body: '#6d0a1e', motif: 0, border: '#4b0614', borderW: .16 })
+home.set(heroNow.weave)
+backdrop(heroNow).then(i => { if (heroNow === SAREES[0]) { home.art(i); home.draw() } }).catch(() => {}); foot.set(byId.emerald.weave, { ...byId.maroon.weave, body: '#6d0a1e', motif: 0, border: '#4b0614', borderW: .16 })
 
 function wipe(silk, next, dur = 1.7, end = () => {}) {
   if (silk.tw) { silk.tw.kill(); silk.set(silk.b) }
@@ -54,10 +56,11 @@ async function dress(i) {
   if (s === heroNow) return
   show(s)
   const ready = new Image(); ready.src = worn(s); await ready.decode().catch(() => {})
+  const art = await backdrop(s).catch(() => null)
   if (s !== heroNow) return // another one was picked meanwhile
   // the girl and the silk change in the same instant, so nothing of the last saree stays behind
   girl.src = ready.src
-  home.set(cloth(s)); home.draw(); home.dirty = 1
+  home.set(s.weave); if (art) home.art(art); home.draw(); home.dirty = 1
   if (!still) gsap.fromTo(girl, { opacity: .4 }, { opacity: 1, duration: .25, overwrite: 'auto' })
 }
 let auto
@@ -68,7 +71,7 @@ let auto
   box.onpointerover = e => { if (e.pointerType !== 'mouse') return; const i = at(e); if (i >= 0) wait = setTimeout(() => { touched(); dress(i) }, 140) }
   box.onpointerleave = () => clearTimeout(wait)
 }
-addEventListener('load', () => SAREES.forEach(s => { new Image().src = worn(s) }))
+addEventListener('load', () => SAREES.forEach(s => { new Image().src = worn(s); backdrop(s).catch(() => {}) }))
 $('#heroAdd').onclick = () => add(heroNow.id)
 
 /* ---------- sizes and the frame loop ---------- */

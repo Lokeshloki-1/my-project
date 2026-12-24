@@ -23,7 +23,7 @@ export const COLLECTIONS = [
 
 // photo: the model wearing it (1024x1536). wall: the colour behind her in that photo.
 // Pictures: img/cut-<id>.webp (her, background removed, 1024x1536), img/soft-<id>.webp (the same, out of focus),
-// img/cloth-<id>.webp (the cloth), img/sw-<id>.webp (colour circle) and img/piece-<id>-*.webp (what she wears).
+// img/bg-<id>.webp (its own design, hung behind her), img/cloth-<id>.webp (the cloth), img/sw-<id>.webp (colour circle) and img/piece-<id>-*.webp (what she wears).
 // AT: where she wears the necklace, earrings, blouse and bangles, as [x, y] in her picture.
 const AT = { wine: [[478,265],[405,198],[314,374],[390,573]], royal: [[465,260],[403,202],[295,400],[388,560]], emerald: [[459,268],[394,207],[298,378],[386,548]],
   coral: [[463,266],[400,198],[294,376],[392,583]], forest: [[393,252],[330,200],[258,374],[292,546]], turquoise: [[456,262],[398,215],[285,385],[378,575]],
@@ -57,8 +57,5 @@ export const SAREES = [
   s('violet', 'Violet zari', 30800, 'purple', '#541a26', w('#4a1458', '#602070', '#b0205c', 6, .22, .8), 'Violet brocade with a rose gold border.'),
   s('bottle', 'Bottle green floral', 34500, 'green', '#1d3d34', w('#06382e', '#0b4a3c', '#a88c4c', 6, .2), 'Bottle green with woven flowers and an antique gold border.'),
 ]
-// every saree has its own pattern on the hanging silk
-const DESIGNS = { wine: 1, royal: 7, emerald: 9, coral: 8, forest: 14, turquoise: 11, plum: 12, navy: 5, indigo: 13, maroon: 6, magenta: 10, rose: 16, violet: 18, bottle: 4 }
-for (const x of SAREES) x.design = DESIGNS[x.id]
 export const byId = Object.fromEntries(SAREES.map(s => [s.id, s]))
 export const rupees = n => '₹' + n.toLocaleString('en-IN')

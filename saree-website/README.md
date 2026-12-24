@@ -15,7 +15,7 @@ Everything is in `js/catalogue.js`:
   necklace, earrings, bangles). `AT` in the catalogue says where she wears each piece, and `PIECES` holds their prices.
 - The layout follows the public build guide at github.com/alagappan567/aruvi-saree; the code, name and pictures are our own.
 - All sarees appear as colour circles on the landing page.
-- `DESIGNS` in the catalogue picks the pattern on the hanging silk behind each saree.
+- `img/bg-<id>.webp` is the background on the landing page: the flower and pallu panel cut from that saree's photo.
 - Loom colours, patterns and prices are at the top of `js/shop.js`.
 
 After changing the `weave` colours of the first saree in a colour group, run `node tools/make-pictures.mjs`
