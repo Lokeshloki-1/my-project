@@ -93,6 +93,31 @@
     for (let i = 0; i < 10; i++) hiss(n + 0.03 + Math.pow(Math.random(), 1.5) * 0.4, "highpass", rr(5000, 9000), rr(0.06, 0.22), rr(0.006, 0.02));
   }
   let snapped = 0;
+  // his weight on the floor: a deep blow, the metal ringing, and loose parts rattling
+  function crash(power) {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime;
+    tone(n, 95, 28, 0.9 * power, 0.5); hiss(n, "lowpass", 380, 0.9 * power, 0.3); hiss(n, "bandpass", 1100, 0.4 * power, 0.1);
+    for (const f0 of [212, 347, 586, 911]) tone(n + rr(0, 0.02), f0, f0 * 0.96, 0.09 * power, rr(0.25, 0.6));
+    for (let i = 0; i < 9; i++) { const at = n + 0.06 + Math.pow(Math.random(), 1.4) * 0.6; hiss(at, "bandpass", rr(1800, 4200), rr(0.08, 0.25) * power, rr(0.01, 0.035)); if (i % 3 === 0) tone(at, rr(900, 1700), 700, 0.05 * power, 0.09); }
+  }
+  // dust thrown up where he lands, rolling outward and settling
+  let landedAt = -9, dust = [];
+  function thump() {
+    landedAt = now; dust = [];
+    for (let i = 0; i < 70; i++) { const side = i % 2 ? 1 : -1; dust.push({ x: rr(-3, 3), z: rr(0.5, 2.6), v: side * rr(0.6, 4.2), up: rr(0.1, 1.5), r: rr(14, 46), a: rr(0.05, 0.14) }); }
+  }
+  function drawDust() {
+    const age = now - landedAt; if (age > 1.8 || R3.fallen() < 0) return;
+    const go = (1 - Math.exp(-age * 3.2)) / 3.2 * 2.2, fade = 1 - age / 1.8;
+    for (const d of dust) {
+      const p = R3.at(d.x + d.v * go, R3.floorY + 0.15 + d.up * go * (1 - age * 0.4), d.z), x = (p[0] - 0.5) * W / U, y = (p[1] - 0.5) * H / U, r = d.r * (0.6 + age * 1.6);
+      const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(150,185,215,${d.a * fade})`); c.addColorStop(1, "rgba(150,185,215,0)"); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+  let fellFor = -1;
+  const down = () => (R3.fallen ? R3.fallen() : -1);
+  function lift() { R3.mend(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
+  const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
   function word(text, t, on, off, at, size, left) {               // a big word lands, and goes
     const k = clamp((t - on) / 0.3), a = k * (off ? 1 - ramp(t, off, off + 0.35) : 1); if (!a) return;
@@ -171,6 +196,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) drawDust();
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -181,8 +207,8 @@
   const fit = () => { size(); shards = snap = null; };
   fit(); addEventListener("resize", () => { fit(); if (!over) wake(); });
   if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").then(() => { shards = null; }, () => {});
-  const go = (d) => { quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, TOTAL); };
-  const skip = () => { t = Math.max(t, END); want = TOTAL; quick = true; };
+  const go = (d) => { if (down() >= 0) { if (down() > 2) lift(); return; } quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, TOTAL); };
+  const skip = () => { if (down() >= 0) lift(); t = Math.max(t, END); want = TOTAL; quick = true; };
 
   addEventListener("wheel", (e) => {
     const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1);
@@ -193,7 +219,7 @@
   }, { passive: false, capture: true });
   const atTop = () => { topSince = scrollY < 1 ? topSince || performance.now() : 0; };
   addEventListener("scroll", atTop, { passive: true });
-  function back() { R3.mend(); over = false; t = want = TOTAL - 0.01; boot.classList.remove("done"); document.body.classList.add("locked"); wake(); }
+  function back() { lift(); over = false; t = want = TOTAL - 0.01; boot.classList.remove("done"); document.body.classList.add("locked"); wake(); }
 
   // a finger drags the scene like a page, and it glides on a little after you let go
   let ty = null, tv = 0, tt = 0;
@@ -228,6 +254,7 @@
   skipBtn.addEventListener("click", skip);
   addEventListener("click", (e) => {
     if (over || !ready || e.target === skipBtn || dragged > 14) return; cx = e.clientX; cy = e.clientY;
+    if (down() >= 0) { if (down() > 1.5) lift(); return; }
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; hear(); tink(); }
   });
@@ -259,6 +286,15 @@
     if (t > END && now - moved > 0.45 && !quick) { want = away > 0 ? TOTAL : END - 0.1; quick = true; }   // never leave the glass half fallen
     const was = t, step = (want - t) * (1 - Math.exp(-dt * 9)), top = (quick ? 1.1 : 2.6) * dt;
     if (ready) t = Math.abs(want - t) < 0.002 ? want : t + clamp(step, -top, top);
+    // once he is falling the story waits
+    const fell = ready ? down() : -1;
+    if (fell >= 0) {
+      t = want = was; blow = null; due = []; lit = false;
+      if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
+      if (fellFor < R3.landsAt + 0.18 && fell >= R3.landsAt + 0.18) crash(0.3);
+      if (fell > 1.6 && !boot.classList.contains("down")) { boot.classList.add("down"); hint.textContent = "He is down · Click to lift him up"; }
+    }
+    fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
     HITS.forEach((h, i) => { const from = h - 0.55; if (was < from && t >= from && !due.includes(i)) due.push(i); if (t < from) { due = due.filter((q) => q !== i); if (!blow || blow.i !== i) landed[i] = null; } });
     if (t > 4.3) due = [];
