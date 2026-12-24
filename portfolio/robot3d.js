@@ -249,8 +249,8 @@ window.ROBOT3D = (() => {
     // two thick wires that are never cut: they run into the shoulders and hold him up
     HOLD.length = 0;
     for (const x of [-1, 1]) {
-      const A = [3.7 * x, 13.2, -2.2], B = [0.85 * x, 5.2, -0.55], p = [], N = 24;
-      for (let i = 0; i <= N; i++) { const k = i / N; for (let a = 0; a < 3; a++) p.push(mix(A[a], B[a], k) + (a === 0 ? 0.3 * x * Math.sin(k * Math.PI) : 0)); }
+      const A = [1.7 * x, 13.2, -2.2], B = [0.3 * x, 5.4, -0.7], p = [], N = 24;
+      for (let i = 0; i <= N; i++) { const k = i / N; for (let a = 0; a < 3; a++) p.push(mix(A[a], B[a], k)); }
       const m = tube(p, 0.16); HOLD.push({ m, p, y: 0 }); scene.add(m);
     }
     J = {}; for (const k in M.joints) J[k] = new THREE.Vector3(...M.joints[k]);
@@ -367,7 +367,7 @@ window.ROBOT3D = (() => {
   }
   /* ---------- his own arm comes up at the end: shoulder, elbow and hand in one piece, and it moves as if
      he is still alive: it rises shaking, the closed fingers open one by one, then they keep stirring ---------- */
-  let armUp = 0;
+  let armUp = 0; const opened = [0, 0, 0, 0, 0];                     // how far each finger has opened
   const v3 = (a) => new THREE.Vector3(...a);
   const turnTo = (a, an, b, bn) => {                                  // the turn that lays direction a on b, with a's side an toward bn
     const m = (d, n) => { const x = d.clone().normalize(), z = x.clone().cross(n).normalize(); return new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z); };
@@ -384,18 +384,18 @@ window.ROBOT3D = (() => {
   }
   function raise(t, T, now, o) {
     const up = ramp(t, T.wake + 0.05, T.wake + 0.75); armUp = up; mat.uRaise.value = up;
-    if (up <= 0) return;
+    if (up <= 0) { opened.fill(0); return; }
     const bone = (n) => robot.pose8[M.bones.indexOf(n)], Sr = v3(M.joints.shoulder), Er = v3(M.joints.elbow), Wr = v3(M.joints.wrist), Pr = v3(M.joints.palm);
     const fingers = M.fold.L.fingers, mid = v3(fingers[2][1][1]).sub(v3(fingers[2][0][1])).normalize(), palm = v3(fingers[2][0][2]).cross(mid).normalize();
     // where the palm should be, seen from the camera, and how the hand stands there
     const d = 6.5, want = v3([o.handX * VIEW.x * d, -(o.handY - 0.1) * VIEW.y * d, -d]).applyMatrix4(camera.matrixWorld);
     robot.updateMatrixWorld(true); robot.worldToLocal(want);
     const eye = robot.worldToLocal(camera.position.clone()).sub(want).normalize();
-    const lean = Math.sin(now * 1.5) * 0.07 + o.swayX * 0.6, fingerUp = v3([0.12 + lean, 1, 0.05 + o.swayY]).normalize();
+    const lean = Math.sin(now * 0.8) * 0.05 + o.swayX * 0.6, fingerUp = v3([0.12 + lean, 1, 0.05 + o.swayY]).normalize();
     const face = eye.clone().addScaledVector(fingerUp, -eye.dot(fingerUp)).normalize(), qh = turnTo(mid, palm, fingerUp, face);
     const wrist = want.clone().sub(Pr.clone().sub(Wr).applyQuaternion(qh));
-    const shake = 4 * up * (1 - up) * 0.09;                          // unsteady on the way up
-    wrist.x += Math.sin(now * 37) * shake; wrist.y += Math.sin(now * 29) * shake + Math.sin(now * 1.8) * 0.05;
+    const shake = 4 * up * (1 - up) * 0.035;                          // unsteady on the way up
+    wrist.x += Math.sin(now * 11) * shake; wrist.y += Math.sin(now * 8) * shake + Math.sin(now * 1.1) * 0.04;
     const hand = bone("wrist.L"), now_at = place(hand, Wr.clone()), W = now_at.lerp(wrist, up);
     // the elbow follows from the two lengths of the arm, bent down and outward
     const S = place(bone("upperarm01.L"), Sr.clone()), L1 = Sr.distanceTo(Er), L2 = Er.distanceTo(Wr), to = W.clone().sub(S), dist = clamp(to.length(), Math.abs(L1 - L2) + 0.05, L1 + L2 - 0.01);
@@ -409,8 +409,9 @@ window.ROBOT3D = (() => {
     M.bones.forEach((n) => { if (/^(wrist|metacarpal|finger).*\.L$/.test(n)) set(n, rest, Wr, W); });
     // fingers: a fist on the way up that opens one finger after another, then small movements; the first one taps
     fingers.forEach((finger, i) => {
-      const shut = 1 - ramp(t, T.wake + 0.35 + i * 0.09, T.wake + 0.75 + i * 0.09), stir = (0.5 + 0.5 * Math.sin(now * 2.1 - i * 0.8)) * up, tap = i === 1 ? o.tap : 0;
-      curlFinger(finger, [0, 1, 2].map((j) => shut * (i ? [70, 80, 50] : [25, 35, 40])[j] + stir * (i ? [7, 10, 7] : [3, 6, 6])[j] + tap * [48, 42, 25][j]));
+      if (t > T.wake + 0.35 + i * 0.12) opened[i] = Math.min(1, opened[i] + o.dt * (opened[0] > 0.2 * i || !i ? 0.75 : 0)); else opened[i] = Math.max(0, opened[i] - o.dt * 0.75);
+      const shut = 1 - ease(opened[i]), stir = (0.5 + 0.5 * Math.sin(now * 0.8 - i * 0.8)) * up, tap = i === 1 ? o.tap : 0;
+      curlFinger(finger, [0, 1, 2].map((j) => shut * (i ? [70, 80, 50] : [25, 35, 40])[j] + stir * (i ? [5, 7, 5] : [2, 4, 4])[j] + tap * [48, 42, 25][j]));
     });
   }
   // the raised hand's palm on the screen, or null when it is down

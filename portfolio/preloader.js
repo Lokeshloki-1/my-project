@@ -168,12 +168,12 @@
     // the mouse in the middle of a palm: that hand folds its fingers and the background turns orange
     let touched = null;
     if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (Math.hypot(cx - h.x * innerWidth, cy - h.y * innerHeight) < reach && !(h.side === "R" && t > 0.25 && t < 4.1) && !(h.side === "L" && R3.held())) touched = h.side; }     // not while it punches with it
-    for (const s of ["L", "R"]) curl[s] = clamp(curl[s] + (touched === s ? dt * 3 : -dt * 3));
+    for (const s of ["L", "R"]) curl[s] = clamp(curl[s] + (touched === s ? dt * 1.2 : -dt * 1.2));
     // the raised hand leans a little with the mouse; on the middle of its palm the first finger taps
     sx += ((near ? (cx / innerWidth - 0.5) * 0.35 : Math.sin(now * 0.7) * 0.05) - sx) * Math.min(1, dt * 5); sy += ((near ? (cy / innerHeight - 0.5) * 0.25 : Math.sin(now * 0.9) * 0.04) - sy) * Math.min(1, dt * 5);
     const palm = ready ? R3.held() : null, was_on = on; on = !!(palm && near && Math.hypot(cx - palm.x * innerWidth, cy - palm.y * innerHeight) < Math.min(innerWidth, innerHeight) * 0.13);
     if (on && !was_on) tapAt = now; if (on) touched = "free";
-    tapping += ((on ? Math.pow(Math.abs(Math.sin((now - tapAt) * 5.2)), 0.6) : 0) - tapping) * Math.min(1, dt * 18);
+    tapping += ((on ? Math.pow(Math.abs(Math.sin((now - tapAt) * 2.2)), 0.6) : 0) - tapping) * Math.min(1, dt * 7);
     warmth = clamp(warmth + (touched ? dt : -dt) * 2);
     // the face looks at the mouse; without one it looks about by itself
     toX = Math.sin(now * 0.6) * 0.22; toY = Math.sin(now * 0.43) * 0.15;
