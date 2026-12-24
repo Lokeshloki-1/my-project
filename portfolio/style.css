@@ -589,3 +589,8 @@ html, body { height: 100%; }
 
 /* voice on/off and the voice choice, side by side */
 .voicebar { display: flex; gap: 18px; align-items: center; }
+
+/* the credit the armour model asks for */
+.boot__credit { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); margin: 0; font: 400 10px/1.4 "JetBrains Mono", monospace; color: #7f9391; white-space: nowrap; z-index: 3; }
+.boot__credit a { color: inherit; }
+@media (max-width: 640px) { .boot__credit { white-space: normal; width: 60vw; text-align: center; font-size: 9px; } }

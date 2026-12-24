@@ -117,8 +117,8 @@
   // the motors as he gets up
   function servo() {
     if (!ac || ac.state !== "running") return; const n = ac.currentTime;
-    for (const [at, from, to, long] of [[0.05, 150, 240, 0.35], [0.5, 90, 220, 0.6], [1.2, 110, 280, 0.8], [2.4, 95, 340, 1.1]]) { tone(n + at, from, to, 0.08, long); tone(n + at, from * 3.02, to * 3.02, 0.025, long); hiss(n + at, "bandpass", 900, 0.06, long); }
-    for (const [at, power] of [[0.95, 0.25], [1.95, 0.4], [3.8, 0.45]]) { tone(n + at, 125, 50, power, 0.18); hiss(n + at, "lowpass", 480, power * 0.8, 0.1); }          // a hand, the knee, the last step
+    for (const [at, from, to, long] of [[0.05, 150, 240, 0.35], [0.45, 90, 260, 0.6], [1.0, 95, 340, 0.9]]) { tone(n + at, from, to, 0.08, long); tone(n + at, from * 3.02, to * 3.02, 0.025, long); hiss(n + at, "bandpass", 900, 0.06, long); }
+    for (const [at, power] of [[0.6, 0.2], [2.05, 0.45]]) { tone(n + at, 125, 50, power, 0.18); hiss(n + at, "lowpass", 480, power * 0.8, 0.1); }          // the fist leaves the floor, the last step
   }
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
@@ -298,7 +298,6 @@
     if (fell >= 0) {
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
-      if (fellFor < R3.landsAt + 0.18 && fell >= R3.landsAt + 0.18) crash(0.3);
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
       if (fell > R3.upAt) { boot.classList.add("down"); hint.textContent = alone ? "He is up" : "He is up · Scroll to enter the site"; }
     }

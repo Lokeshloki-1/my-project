@@ -23,3 +23,7 @@ The key stays on the server, in `../netlify/functions/`. Never write it in these
 The `[ Voice 1 ]` button then goes through Gemini's voices (Charon, Algenib, Orus, Fenrir) and the device's own.
 Without a key, or if Gemini is busy, the device's voice and the saved answers in `data.js` step in.
 Every answer uses your Gemini quota, so set a spending limit in Google if you turn billing on.
+
+## Credit
+
+The robot's silver armour is based on ["Iron Man mark 7"](https://sketchfab.com/3d-models/iron-man-mark-7-6913c1ef4e62485f8d206f6ebafe34f6) by [codyc2228](https://sketchfab.com/codyc2228), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Changed: joints added, recoloured to silver, own head. Keep this credit on the page.
