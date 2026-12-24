@@ -1,0 +1,120 @@
+/* A normal AI chat with the robot: once he stands, speak or type to him and he answers out loud.
+   The answers come from Claude (when this page is opened on claude.ai) or from Gemini (on your own site with
+   server.mjs or Netlify and a key). In armour and without it he has two voices. What he is told: robot-chat.js.
+   robot3d.js moves his mouth with ROBOT_TALK.level(). */
+window.ROBOT_TALK = (() => {
+  const boot = document.getElementById("boot"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const form = document.createElement("form"); form.className = "talk"; form.autocomplete = "off";
+  form.innerHTML = '<div class="talk__log" role="log" aria-label="Chat" tabindex="0"></div><p class="talk__s" role="status"></p><div class="talk__bar"><button type="button" class="talk__mic" aria-pressed="false">Talk</button><input class="talk__in" type="text" maxlength="500" aria-label="Message" placeholder="Message" /><button class="talk__go">Send</button></div>';
+  boot.append(form); const [log, stateEl] = form.children, mic = form.querySelector(".talk__mic"), input = form.querySelector(".talk__in");
+  // the chat scrolls and is touched by itself: the scene behind does not zoom or move with it
+  for (const k of ["wheel", "touchstart", "touchmove", "touchend"]) form.addEventListener(k, (e) => e.stopPropagation(), { passive: true });
+  function line(who, text) { const p = document.createElement("p"); p.className = "msg msg--" + who; p.textContent = text; log.append(p); while (log.children.length > 60) log.firstChild.remove(); log.scrollTop = log.scrollHeight; }
+
+  // the two of him: how the device's own voice is bent, and which of Claude's stands in for it
+  const LOOKS = { armour: { pitch: 0.4, rate: 0.92, claude: "rounded", gem: "Charon", hello: "Armour on." }, bare: { pitch: 0.75, rate: 0.98, claude: "buttery", gem: "Orus", hello: "Armour off." } };
+  let look = "armour", up = false, run = 0, talkingOn = false, misses = 0; const history = [], caps = { ai: null, tts: null, dict: null, gem: false };
+  const status = (s) => { stateEl.textContent = s; };
+
+  /* ---------- what is there to use ---------- */
+  let asked = Promise.resolve();
+  if (window.claude && typeof window.claude.use === "function") {
+    const use = (n) => window.claude.use(n).catch(() => null);
+    asked = Promise.all([use("sample").then((x) => { caps.ai = x; }), use("tts").then((x) => { caps.tts = x; if (x) x.onState(({ state }) => { sound.on = state === "speaking"; }); }), use("dictation").then((x) => { caps.dict = x; if (x) wire(x); })]);
+  } else if (/^http/.test(location.protocol)) asked = fetch("/api/ask").then((r) => (r.ok ? r.json() : {})).then((r) => { caps.gem = !!r.ready; }).catch(() => {});
+
+  /* ---------- speaking ---------- */
+  const sound = { on: false, pulse: 0, level: -1 }; let turn = 0, ac = null, src = null;
+  function hush() { turn++; sound.on = false; sound.level = -1; try { caps.tts && caps.tts.stop(); } catch (_) {} try { src && src.stop(); } catch (_) {} if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+  function man() {
+    const all = speechSynthesis.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang));
+    for (const re of [/(guy|andrew|brian|christopher|eric|roger|davis).*(natural|online)/i, /google uk english male/i, /microsoft (guy|david|mark|ryan|james)/i, /\bdaniel\b/i, /en-(us-x-(iol|iom|tpd)|gb-x-(rjs|gbb|gbd)|in-x-(end|ene))/i, /\b(alex|aaron|arthur|fred|tom|rishi)\b/i, /\bmale\b/i]) { const v = all.find((x) => re.test(x.name)); if (v) return v; }
+    return all.find((v) => /US/i.test(v.lang)) || all[0] || null;
+  }
+  // the device's own voice, made deep; false if it has none
+  function device(text, my) {
+    if (!("speechSynthesis" in window)) return Promise.resolve(false);
+    speechSynthesis.cancel(); const tamil = /[\u0B80-\u0BFF]/.test(text), voice = tamil ? speechSynthesis.getVoices().find((v) => /^ta\b/i.test(v.lang)) : man(), parts = text.split(/(?<=[.!?])\s+/).filter(Boolean), L = LOOKS[look];
+    return new Promise((res) => {
+      let left = parts.length, began = false, done = false; const end = () => { if (done) return; done = true; clearTimeout(guard); if (my === turn) sound.on = false; res(began); }, guard = setTimeout(end, text.length * 95 + 4000);
+      setTimeout(() => { if (!began) { if (my === turn) speechSynthesis.cancel(); end(); } }, 2500);
+      for (const part of parts) {
+        const u = new SpeechSynthesisUtterance(part); u.lang = tamil ? "ta-IN" : voice ? voice.lang : "en-US"; if (voice) u.voice = voice; u.pitch = L.pitch; u.rate = L.rate;
+        u.onstart = () => { began = true; if (my === turn) sound.on = true; }; u.onboundary = () => { sound.pulse = performance.now(); };
+        u.onend = () => { if (my === turn) sound.on = false; if (--left === 0) end(); }; u.onerror = end; speechSynthesis.speak(u);
+      }
+    });
+  }
+  async function gemini(text, my) {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") await Promise.race([ac.resume(), wait(600)]); if (ac.state !== "running") return false;
+    const r = await fetch("/api/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1700), voice: LOOKS[look].gem }) }); if (!r.ok) return false;
+    const buf = await ac.decodeAudioData(await r.arrayBuffer()); if (my !== turn) return true;
+    await new Promise((res) => {
+      src = ac.createBufferSource(); const an = ac.createAnalyser(), wave = new Uint8Array(an.fftSize = 512); src.buffer = buf; src.connect(an).connect(ac.destination);
+      const tick = setInterval(() => { if (my !== turn) return end(); an.getByteTimeDomainData(wave); let s = 0; for (const x of wave) s += (x - 128) ** 2; sound.level = Math.min(1, Math.sqrt(s / wave.length) / 22); }, 40), guard = setTimeout(() => end(), buf.duration * 1000 + 1500);
+      const end = () => { clearInterval(tick); clearTimeout(guard); if (my === turn) { sound.level = -1; sound.on = false; } res(); }; src.onended = end; src.start(); sound.on = true;
+    }); return true;
+  }
+  let deaf = false;                                               // the device has no voice: no need to wait for it each time
+  async function speak(text) {
+    hush(); const my = turn;
+    if (caps.gem && await gemini(text, my).catch(() => false)) return true; if (my !== turn) return true;
+    if (!deaf) { if (await device(text, my)) return true; if (my !== turn) return true; deaf = true; }
+    if (caps.tts) try { await caps.tts.speak(text.slice(0, 2000), { voice: LOOKS[look].claude, rate: look === "armour" ? 0.9 : 0.97, language: "en" }); return true; } catch (e) { if (e && e.code === "not_granted") caps.tts = null; }
+    return my !== turn;
+  }
+  // how open his mouth is now, 0 to 1
+  function level() {
+    if (!sound.on) return 0; if (sound.level >= 0) return sound.level;
+    const t = performance.now() / 1000, word = Math.exp(-(performance.now() - sound.pulse) / 140); return Math.max(word * 0.9, (0.15 + 0.7 * Math.abs(Math.sin(t * 11))) * (0.55 + 0.45 * Math.sin(t * 3.1)));
+  }
+
+  /* ---------- answering ---------- */
+  async function ask(q) {
+    q = q.trim(); if (!q) return; const my = ++run; ear(false); hush(); boot.classList.add("talked"); line("me", q); input.value = ""; status("Thinking");
+    let text = ""; await Promise.race([asked, wait(4000)]); if (my !== run) return;
+    if (caps.ai) try { const r = await caps.ai(window.buildPrompt(q, history), { modelTier: "default", cache: false }); text = ((r && r.text) || "").trim(); } catch (e) { if (e && e.code === "not_granted") caps.ai = null;  }
+    else if (caps.gem) try { const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, history }) }); if (r.ok) text = ((await r.json()).text || "").trim(); } catch (_) { /* told below */ }
+    if (my !== run) return;
+    if (!text) return say(caps.ai || caps.gem ? "Sorry, I couldn't answer just now. Please send it again." : "I can't answer here yet, because no AI is connected to this page.", my);
+    history.push([q, text]); if (history.length > 6) history.shift(); await say(text, my);
+  }
+  async function say(text, my = ++run) {
+    line("ai", text); status("Speaking"); const ok = await speak(text); if (my !== run) return;
+    status(ok ? "" : "No voice on this browser"); if (talkingOn) listen();
+  }
+
+  /* ---------- listening: press Talk once, and he listens again after each answer ---------- */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, hearing = false, words = "", settled = "", quiet = 0;
+  function talk(on) { talkingOn = on; misses = 0; mic.textContent = on ? "Stop" : "Talk"; mic.classList.toggle("on", on); mic.setAttribute("aria-pressed", on); if (!on) { ear(false); if (/^(Listening|Tap)/.test(stateEl.textContent)) status(""); } }
+  function ear(on) { clearTimeout(quiet); if (on) return; words = settled = ""; if (hearing) { hearing = false; try { caps.dict && caps.dict.stop().catch(() => {}); } catch (_) {} } if (rec) { const r = rec; rec = null; try { r.abort(); } catch (_) {} } }
+  function none(why) { talk(false); status(why); input.focus(); }
+  function heard(q) { if (q) { misses = 0; return ask(q); } if (!talkingOn) return; if (++misses > 1) { talk(false); return status("I heard nothing. Press Talk and speak"); } setTimeout(() => talkingOn && listen(), 300); }
+  function wire(d) {
+    const send = () => { if (!hearing) return; const q = words; hearing = false; words = settled = ""; input.value = ""; clearTimeout(quiet); d.stop().catch(() => {}); heard(q); };
+    const got = (t, pause) => { if (!hearing) return; words = t.trim(); input.value = words; clearTimeout(quiet); if (words) quiet = setTimeout(send, pause); };
+    d.onPartial(({ text }) => got(settled + " " + text, 1500)); d.onFinal(({ text }) => { settled = (settled + " " + text).trim(); got(settled, 900); });
+    d.onState(({ state, reason }) => { if (state === "listening") { if (talkingOn) { hearing = true; status("Listening"); } } else if (reason === "viewer_stopped") talk(false); else setTimeout(send, 80); });
+  }
+  function listen() {
+    hush(); run++; ear(false);
+    if (caps.dict) { caps.dict.start().catch((e) => { if (e && e.code === "not_granted") { caps.dict = null; none("The mic is not allowed. Type to me instead"); } else { talk(false); status("Press Talk and speak"); } }); return; }
+    if (!SR) return none("The mic doesn't work here. Open me in Chrome, or type");
+    const r = rec = new SR(); let final = "", bad = false; r.lang = "en-IN"; r.interimResults = true;
+    r.onstart = () => status("Listening"); r.onresult = (e) => { let now = ""; for (let i = e.resultIndex; i < e.results.length; i++) e.results[i].isFinal ? final += e.results[i][0].transcript + " " : now += e.results[i][0].transcript; input.value = (final + now).trim(); };
+    r.onerror = (e) => { if (/not-allowed|service-not-allowed|audio-capture/.test(e.error) && rec === r) { bad = true; rec = null; none("The mic doesn't work here. Open me in Chrome, or type"); } };
+    r.onend = () => { if (rec !== r || bad) return; rec = null; input.value = ""; heard(final.trim()); };
+    try { r.start(); } catch (_) { none("The mic doesn't work here. Type to me instead"); }
+  }
+  mic.addEventListener("click", () => { if (talkingOn) { run++; hush(); return talk(false); } talk(true); listen(); });
+  input.addEventListener("input", (e) => { if (e.isTrusted && talkingOn) talk(false); });
+  form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
+
+  return {
+    level,
+    // he has got up: he says hello and the bar comes
+    stand() { if (up) return; up = true; boot.classList.add("talks"); say(`Hi! What would you like to talk about?`); },
+    rest() { up = false; run++; hush(); talk(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
+    change(bare) { look = window.ROBOT_LOOK = bare ? "bare" : "armour"; if (up) { ear(false); say(LOOKS[look].hello); } },
+  };
+})();

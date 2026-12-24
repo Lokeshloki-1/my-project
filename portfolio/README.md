@@ -3,6 +3,7 @@
 A plain website: no build step. Edit your details and the clone's saved answers in `data.js`.
 
 - `index.html`, `style.css`: the page. `app.js`: the clone, voice and mic. `prompt.js`: what the AI is told.
+- `robot.html`, `robot3d.js`, `robot-voice.js`, `robot-chat.js`: the robot on its own page, and the voice chat with him (`robot-chat.js` is what the AI is told).
 - `face3d.js`: the face and its liquid effect. `story.js`: the scroll story.
 
 ## Gemini voice on your own device

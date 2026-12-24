@@ -131,10 +131,19 @@ window.ROBOT3D = (() => {
     m.customProgramCacheKey = () => (bare ? "bare" : "own");
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms);
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 a1; attribute vec4 a2; varying vec4 v1; varying vec4 v2; varying vec3 vRest, vRoom; varying float vHigh;")
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uMouth; varying vec2 vJaw; attribute vec4 a1; attribute vec4 a2; varying vec4 v1; varying vec4 v2; varying vec3 vRest, vRoom; varying float vHigh;")
+        // speaking: everything under the line between the lips goes down with the jaw, less and less toward the cheeks
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vJaw = vec2(0.);
+        if (uMouth > 0. && position.y > 6.9 && position.y < 7.8 && position.z > .5) {
+          float wide = .33 + max(0., 7.5085 - position.y) * 1.1, w = (1. - smoothstep(wide * .25, wide, abs(position.x))) * smoothstep(.6, 1.15, position.z);
+          vJaw = vec2(position.y < 7.4975 || (position.y < 7.515 && normal.y > 0.) ? 1. : 0., w);
+          transformed.y -= .15 * uMouth * w * vJaw.x; transformed.z -= .05 * uMouth * w * vJaw.x;
+        }`)
         .replace("#include <project_vertex>", "#include <project_vertex>\nv1 = a1; v2 = a2; vRest = position; vRoom = (modelMatrix * vec4(transformed, 1.)).xyz; vHigh = vRoom.y;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-        varying vec4 v1; varying vec4 v2; varying vec3 vRest, vRoom; varying float vHigh; uniform vec3 uHeart; uniform float uWipe;
+      // what was stretched between the lips is left out, so the mouth is open there
+      s.fragmentShader = s.fragmentShader.replace("void main() {", "void main() {\nif (uMouth > 0. && vJaw.y > .06 && vJaw.x > .02 && vJaw.x < .98) discard;").replace("#include <common>", `#include <common>
+        varying vec4 v1; varying vec4 v2; varying vec3 vRest, vRoom; varying float vHigh; uniform vec3 uHeart; varying vec2 vJaw; uniform float uWipe, uMouth;
         uniform vec3 uGlow; uniform float uEye, uTime, uPower, uRaise, uDown;
         float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -228,7 +237,7 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the change: a press on the light in his chest takes the armour off, and puts it back ---------- */
-  let bare = null, wipe = 0, wipeTo = 0;                          // his own body; how far the change has run, 0 armour to 1 bare
+  let said = 0, bare = null, wipe = 0, wipeTo = 0;                          // his own body; how far the change has run, 0 armour to 1 bare
   function wiped(m) {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uWipe: mat.uWipe, uHeart: mat.uHeart });
@@ -585,7 +594,7 @@ window.ROBOT3D = (() => {
   }
   function reactorMove(now, off, since) {
     const o = parts.chest; const w = ramp(wipe, 0, 0.25); place(o, reactor.position.set(mix(HEART[0], HEART0[0], w), mix(HEART[1], HEART0[1], w), mix(HEART[2], HEART0[2], w))); reactor.quaternion.copy(o.q).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), -0.38)); reactor.scale.setScalar(o.s * mix(0.8, 0.95, w));
-    const beat = 0.85 + 0.15 * Math.sin(now * 3.2), power = mix(1, 0.1 + 0.08 * Math.max(0, Math.sin(now * 19)), off) * beat + Math.exp(-since * 7) * 0.6;
+    const beat = 0.85 + 0.15 * Math.sin(now * 3.2), power = mix(1, 0.1 + 0.08 * Math.max(0, Math.sin(now * 19)), off) * beat + Math.exp(-since * 7) * 0.6 + said * 0.9;
     reactor.glow.uniforms.col.value.set(0.25 * power, 2.1 * power, 2.6 * power); reactor.core.uniforms.col.value.set(2.4 * power, 3.6 * power, 4 * power); reactor.lamp.intensity = 2.2 * power * (1 - 0.6 * (fall.aim || 0));
     if (fall.aim) { reactor.core.uniforms.col.value.multiplyScalar(1 + 1.2 * fall.aim); reactor.glow.uniforms.col.value.multiplyScalar(1 + 0.8 * fall.aim); }
   }
@@ -631,7 +640,7 @@ window.ROBOT3D = (() => {
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); V3 = va(); ONE = va();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 60);
-    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uWipe: { value: -1 }, uHeart: { value: new THREE.Vector3() } };
+    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uWipe: { value: -1 }, uMouth: { value: 0 }, uHeart: { value: new THREE.Vector3() } };
     robot = new THREE.SkinnedMesh(geometry(M, M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot); suitBuild();
     // lights: a soft box in front, one behind each shoulder, a big weak one below
     THREE.RectAreaLightUniformsLib.init();
@@ -931,7 +940,7 @@ window.ROBOT3D = (() => {
     const b = blow(o.punch); work(b); punch(o.punch); fold("R", o.foldR, clamp(menace * 1.6)); fold("L", o.foldL);
     const free0 = 1 - (fallT >= 0 ? fall.limp : 0), hang = ramp(t, T.cut + 0.15, T.cut + 0.85) * (1 - ramp(t, T.wake, T.word + 0.1)) * free0,      // once he falls his head never hangs
       tired = Math.max(hang, clamp((t - 3.75) / 0.6) * (1 - ramp(t, T.near, 5.4))), free1 = 1 - 0.55 * tired;
-    const alive = 1 - fall.limp * (1 - (fall.rise || 0)), yaw = lookX * 30 * free1 * alive * RAD - b.turn * 0.5, lift = ramp(t, T.wake + 0.1, T.wake + 1.05), bow = (lookY * 15 * free1 * (1 - 0.6 * lift) * (1 - 0.8 * menace) - 13 * lift + hang * 36 + 10 * menace + Math.sin(now * 1.1) * 0.7) * RAD * (1 - 0.7 * fall.limp) + b.whip * (1 - 0.6 * menace) + (fall.bow || 0) * RAD , tilt = -lookX * 3 * alive * RAD + b.hit * 6 * RAD + (4 * lift - 4 * menace) * RAD - (22 * fall.side * fall.slump + 9 * lean) * RAD - 0.9 * (fall.roll || 0) * fall.side;      // he holds his head level, however the body leans
+    const alive = 1 - fall.limp * (1 - (fall.rise || 0)), yaw = lookX * 30 * free1 * alive * RAD - b.turn * 0.5, lift = ramp(t, T.wake + 0.1, T.wake + 1.05), bow = (lookY * 15 * free1 * (1 - 0.6 * lift) * (1 - 0.8 * menace) - 13 * lift + hang * 36 + 10 * menace + Math.sin(now * 1.1) * 0.7) * RAD * (1 - 0.7 * fall.limp) + b.whip * (1 - 0.6 * menace) + (fall.bow || 0) * RAD + said * 1.6 * RAD, tilt = -lookX * 3 * alive * RAD + b.hit * 6 * RAD + (4 * lift - 4 * menace) * RAD - (22 * fall.side * fall.slump + 9 * lean) * RAD - 0.9 * (fall.roll || 0) * fall.side;      // he holds his head level, however the body leans
     const q = (k) => T1.setFromAxisAngle(V1.set(0, 1, 0), yaw * k).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), bow * k)).multiply(T2.setFromAxisAngle(V1.set(0, 0, 1), tilt * k)).clone();
     const { neck, head, eyeL, eyeR } = parts, top = [head, eyeL, eyeR], base = place(neck[0], V2.copy(J.neck)).clone();
     neck.forEach((n, i) => turnAbout([n], base, q(0.1 * (i + 1)))); turnAbout(top, base, q(0.3)); turnAbout(top, place(head, V2.copy(J.head)).clone(), q(0.7));
@@ -945,6 +954,7 @@ window.ROBOT3D = (() => {
     const down = fallT >= 0 ? Math.min(fall.drop, DEEP) + Math.max(0, fall.drop - DEEP) * 0.85 : 0; for (const k in lights) { const l = lights[k]; if (!l || !l.position) continue; if (l.userData.y === undefined) l.userData.y = l.position.y; l.position.y = l.userData.y - down; }
     if (lights.spot) { lights.spot.target.position.y = 7 - (fallT >= 0 ? fall.drop : 0); lights.spot.target.updateMatrixWorld(); }
     const off = Math.max(ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)) * free0, fall.dead * (fall.dead < 1 ? 0.75 + 0.25 * Math.sign(Math.sin(now * 37)) : 1)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
+    said += ((o.voice || 0) - said) * Math.min(1, dt * 22); mat.uMouth.value = said > 0.01 ? said : 0;      // his mouth, and the light in his chest, go with his voice
     neckMove(); reactorMove(now, off, since); bareMove(o.dt); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
     mat.uTime.value = now; mat.uPalm.value.set(mix(0.05, 1.5, o.warm), mix(0.85, 0.42, o.warm), mix(0.78, 0.03, o.warm)); if (fall.aim) { const g = fall.aim * (0.92 + 0.08 * Math.sin(now * 9)); mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); }     // the palm lamps turn orange with the light

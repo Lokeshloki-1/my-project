@@ -12,6 +12,7 @@
 ========================================================= */
 (() => {
   const boot = document.getElementById("boot"), cv = document.getElementById("bootCv"), cv3 = document.getElementById("boot3d"), R3 = window.ROBOT3D, nEl = document.getElementById("bootN"), skipBtn = document.getElementById("bootSkip");
+  const talker = window.ROBOT_TALK, onBar = (e) => !!(e.target.closest && e.target.closest(".talk"));      // robot-voice.js: he speaks and listens once he stands
   const TITLE = ((window.PROFILE || {}).name || "Hello").toUpperCase();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const TEAL = "95,240,228";
@@ -123,7 +124,7 @@
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
   function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); } }
-  function lift() { R3.mend(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
+  function lift() { R3.mend(); if (talker) talker.rest(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
   function word(text, t, on, off, at, size, left) {               // a big word lands, and goes
@@ -199,7 +200,7 @@
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
-    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i }, handX: 0.5, handY: 0.22, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
+    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i }, handX: 0.5, handY: 0.22, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, voice: talker ? talker.level() : 0, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
@@ -220,6 +221,7 @@
   const skip = () => { if (alone) return; if (down() >= 0) lift(); t = Math.max(t, END); want = TOTAL; quick = true; };
 
   addEventListener("wheel", (e) => {
+    if (onBar(e)) return;                                            // the chat scrolls by itself
     const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1);
     const fresh = performance.now() - lastWheel > 350; lastWheel = performance.now();
     if (!over) { e.preventDefault(); e.stopPropagation(); return e.ctrlKey ? (down() >= 0 ? R3.zoom(clamp(d, -60, 60) * 0.008) : undefined) : go(clamp(d, -240, 240) * 0.0038); }
@@ -240,7 +242,7 @@
   }, { passive: false });
   boot.addEventListener("touchend", () => { if (ty !== null && performance.now() - tt < 80) go(clamp(tv, -3, 3) * 0.5); ty = null; });
   let held = null, dragged = 0;                                     // where the pressed mouse or finger was last
-  addEventListener("pointerdown", (e) => { cx = e.clientX; cy = e.clientY; near = true; held = [cx, cy]; dragged = 0; if (!over && e.pointerType === "mouse" && e.target !== skipBtn) e.preventDefault(); }, { passive: false });
+  addEventListener("pointerdown", (e) => { cx = e.clientX; cy = e.clientY; near = true; held = [cx, cy]; dragged = 0; if (!over && e.pointerType === "mouse" && e.target !== skipBtn && !onBar(e)) e.preventDefault(); }, { passive: false });
   function cut(x, y) {
     if (!held || down() >= 0) return; dragged += Math.hypot(x - held[0], y - held[1]);
     if (!over && ready && Math.abs(x - held[0]) > Math.abs(y - held[1])) R3.slash(held[0] / innerWidth, held[1] / innerHeight, x / innerWidth, y / innerHeight);
@@ -256,7 +258,7 @@
 
   const KEYS = { ArrowDown: 0.4, PageDown: 1.2, " ": 1.2, ArrowUp: -0.4, PageUp: -1.2, Home: -TOTAL };
   addEventListener("keydown", (e) => {
-    if (over || e.ctrlKey || e.metaKey || e.altKey || e.key === "Tab") return;
+    if (over || e.ctrlKey || e.metaKey || e.altKey || e.key === "Tab" || onBar(e)) return;
     if (e.target === skipBtn && (e.key === "Enter" || e.key === " ")) return;
     if (e.key in KEYS) go(KEYS[e.key]); else if (e.key === "Escape" || e.key === "End" || e.key === "Enter") skip(); else return;
     e.preventDefault(); e.stopImmediatePropagation();
@@ -266,8 +268,8 @@
   // the armour going, or coming back
   function turn(to) { if (!ac || ac.state !== "running" || to === null) return; const n = ac.currentTime; tink(); tone(n, to ? 520 : 130, to ? 130 : 560, 0.14, 1.1); tone(n, to ? 1040 : 262, to ? 262 : 1120, 0.05, 1.1); hiss(n, "bandpass", 2600, 0.12, 1); for (let i = 0; i < 12; i++) hiss(n + 0.08 + i * 0.085, "bandpass", rr(1800, 4200), rr(0.08, 0.2), 0.03); }
   addEventListener("click", (e) => {
-    if (over || !ready || e.target === skipBtn || dragged > 14) return; cx = e.clientX; cy = e.clientY;
-    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); turn(R3.change()); } return; }      // standing: the light in his chest changes him
+    if (over || !ready || e.target === skipBtn || onBar(e) || dragged > 14) return; cx = e.clientX; cy = e.clientY;
+    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); const to = R3.change(); turn(to); if (talker && to !== null) talker.change(to === 1); } return; }      // standing: the light in his chest changes him
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; hear(); tink(); }
   });
@@ -307,7 +309,7 @@
       if (fellFor < 0) wind();
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.upAt) { boot.classList.add("down"); hint.textContent = alone ? "Click the light on his chest to change him · Mouse wheel to zoom" : "He is up · Scroll to enter the site"; }
+      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click the light on his chest to change him · Mouse wheel to zoom" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
