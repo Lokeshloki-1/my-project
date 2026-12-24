@@ -50,21 +50,18 @@ window.ROBOT3D = (() => {
     if (!img) { img = document.createElement("canvas"); img.width = img.height = 4; const c = img.getContext("2d"); c.fillStyle = "#b8b8b8"; c.fillRect(0, 0, 4, 4); }
     window.ROBOT_SKIN = null; const Texture = THREE.Texture || new THREE.WebGLRenderTarget(1, 1).texture.constructor; skin = new Texture(img); skin.flipY = false; skin.generateMipmaps = true; skin.minFilter = 1008; skin.anisotropy = 4; skin.needsUpdate = true;
   }
-  function silver(helm = 0) {                                     // helm 1: the helmet, 2: the lights behind its eyes
+  function silver() {
     const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.25, metalness: 1, side: 2 });
-    m.customProgramCacheKey = () => "silver" + helm;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, mat, { skin: { value: skin } });
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 at2; varying vec2 vAt; varying vec3 vRest; varying float vHigh;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvAt = at2; vRest = position; vHigh = (modelMatrix * vec4(transformed, 1.)).y;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform float uHelm, uEye, uPower, uRaise, uDown; varying vec2 vAt; varying vec3 vRest; varying float vHigh;")
-        .replace("#include <color_fragment>", (helm ? "if (vRest.y > uHelm) discard;\n" : "") + "float look = texture2D(skin, vAt).r; diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));")
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform float uEye, uPower, uRaise, uDown; varying vec2 vAt; varying vec3 vRest; varying float vHigh;")
+        .replace("#include <color_fragment>", "float look = texture2D(skin, vAt).r; diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = .34 - .1 * look;")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .92;")
         .replace("#include <opaque_fragment>", `float r = length(vec3(abs(vRest.x), vRest.yz) - PALM); outgoingLight += uPalm * (smoothstep(.2, .13, r) * .7 + smoothstep(.035, .02, abs(r - .225)) * 1.6) * uPower;      // the lamp in each palm
        
-        ${helm ? "outgoingLight += vec3(.15, 1.6, 3.2) * smoothstep(.12, .0, uHelm - vRest.y);" : ""}      // the bright edge as it closes
-        ${helm === 2 ? "{ float x = abs(vRest.x), on = smoothstep(.13, .17, x) * smoothstep(.56, .52, x); outgoingLight = mix(outgoingLight * .3, vec3(.5, 2.2, 4.2) * (.1 + uEye * .45), on); }" : ""}
         outgoingLight *= max(max(smoothstep(3., 5.6, vHigh), uRaise * smoothstep(2.3, 2.7, vRest.x)), uDown);                       // below the chest he sinks into the dark
         #include <opaque_fragment>`.replace("PALM", `vec3(${M.joints.palm.map((v) => v.toFixed(4)).join(", ")})`));
     };
@@ -84,12 +81,10 @@ window.ROBOT3D = (() => {
     const put = (k, a, size, unit) => g.setAttribute(k, new THREE.BufferAttribute(a, size, unit));
     put("position", pos, 3); put("normal", nor, 4, true); put("at2", uv, 2); if (skinned) { put("skinIndex", idx, 4); put("skinWeight", wgt, 4, true); } g.setIndex(new THREE.BufferAttribute(ix, 1)); return g;
   }
-  let suitMat, suit, helmet;
+  let suitMat, suit;
   function suitBuild() {
     suitMat = silver(); suit = new THREE.SkinnedMesh(suitPart(["skin", "arm"], ["arm"], true), suitMat); suit.castShadow = suit.receiveShadow = true; suit.frustumCulled = false;
     robot.add(suit); suit.bind(robot.skeleton, new THREE.Matrix4());
-    helmet = ["helm", "eyes"].map((n, i) => { const m = new THREE.SkinnedMesh(suitPart([n], null, true), silver(i + 1)); m.castShadow = m.receiveShadow = true; m.frustumCulled = m.visible = false; if (i) { const j = m.geometry.attributes.skinIndex; j.array.fill(j.array[0]); }      // the eyes go with the head, every corner of them
-      robot.add(m); m.bind(robot.skeleton, new THREE.Matrix4()); return m; });
   }
   // the shoulder guards and the elbow joints go halfway with the arm
   function halfway() {
@@ -129,7 +124,7 @@ window.ROBOT3D = (() => {
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 a1; attribute vec4 a2; varying vec4 v1; varying vec4 v2; varying vec3 vRest; varying float vHigh;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nv1 = a1; v2 = a2; vRest = position; vHigh = (modelMatrix * vec4(transformed, 1.)).y;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-        uniform float uHelm; varying vec4 v1; varying vec4 v2; varying vec3 vRest; varying float vHigh;
+        varying vec4 v1; varying vec4 v2; varying vec3 vRest; varying float vHigh;
         uniform vec3 uGlow; uniform float uEye, uTime, uPower, uRaise, uDown;
         float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -180,7 +175,6 @@ window.ROBOT3D = (() => {
         }
 `)
         .replace("#include <color_fragment>", `
-        if (vRest.y < uHelm) discard;                                                  // the helmet has closed up to here
         int kind = int(floor(v2.w * 8. + .5)); float shell = smoothstep(.55, .72, v1.x), worn = n3(vRest * 2.2) * .5 + n3(vRest * 5.1) * .3 + n3(vRest * 11.) * .2;
         diffuseColor.rgb = mix(mix(vec3(.018, .022, .024), vec3(.36, .37, .37), shell), vec3(.006, .008, .009), v1.y);
         float ro = .12 + shell * .13 + worn * .12, me = .9 - shell * .25;
@@ -518,7 +512,7 @@ window.ROBOT3D = (() => {
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); V3 = va(); ONE = va();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 60);
-    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uHelm: { value: 0 } };
+    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 } };
     robot = new THREE.SkinnedMesh(geometry(M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot); suitBuild();
     // lights: a soft box in front, one behind each shoulder, a big weak one below
     THREE.RectAreaLightUniformsLib.init();
@@ -839,7 +833,6 @@ window.ROBOT3D = (() => {
     const off = Math.max(ramp(t, T.cut, T.cut + 0.12) * (1 - ramp(t, T.wake + 0.35, T.wake + 0.6)) * free0, fall.dead * (fall.dead < 1 ? 0.75 + 0.25 * Math.sign(Math.sin(now * 37)) : 1)); mat.uEye.value = mix(3 + 9 * Math.exp(-since * 8), 0, off); mat.uPower.value = 1 - 0.85 * off;
     neckMove(); reactorMove(now, off, since); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
-    const shut = fallT >= 0 ? ramp(fallT - HIT, 0.7, 1.7) : 0; mat.uHelm.value = shut ? mix(6.3, 10, shut) : 0; for (const m of helmet) m.visible = shut > 0;      // after the landing the helmet closes, from the neck up
     mat.uTime.value = now; mat.uPalm.value.set(mix(0.05, 1.5, o.warm), mix(0.85, 0.42, o.warm), mix(0.78, 0.03, o.warm)); if (fall.aim) { const g = fall.aim * (0.92 + 0.08 * Math.sin(now * 9)); mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); }     // the palm lamps turn orange with the light
     R.setRenderTarget(post.main); R.render(scene, camera);
     const { bright, blur, back, last } = post, focus = camera.position.distanceTo(V1.set(0, 7.9 - (fallT >= 0 ? fall.drop : 0), 1 + (fallT >= 0 && fall.ahead || 0)));
