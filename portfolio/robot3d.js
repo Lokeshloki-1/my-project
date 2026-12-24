@@ -66,6 +66,28 @@ window.ROBOT3D = (() => {
         // fine machining, drawn on the shape itself, so it stays sharp however near the camera comes
         float seg(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0., 1.)); }
         float cut(float d, float w) { float aa = fwidth(d) + 1e-4; return 1. - smoothstep(w - aa, w + aa, d); }
+        float box(vec2 p, vec2 c, vec2 h, float round_) { vec2 q = abs(p - c) - h + round_; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - round_; }
+        // open: where the casing is away and the works show; plate: the darker armour; gap: the wide joints between pieces
+        void frame3(out float open, out float plate, out float gap, out float gear) {
+          vec3 p = vRest; vec2 f = vec2(abs(p.x), p.y); float o = 9., a = 9., g = 9.; gear = 0.;
+          if (abs(p.x) > .5 && p.y > 7.6 && p.y < 8.6) {                  // a round motor at each temple
+            vec2 e = vec2(p.z - .25, p.y - 8.1); float r = length(e); o = min(o, r - .24); g = min(g, abs(r - .3) - .012);
+            if (r < .24) gear = sin(atan(e.y, e.x) * 14.) * step(.12, r) * step(r, .21) + step(r, .06) - cut(abs(r - .09), .012) - cut(abs(r - .225), .01);
+          }
+          if (p.y > 7.15 && p.z > .55) {                                   // face plates: cheek and jaw darker, open slots beside the mouth
+            o = min(o, box(f, vec2(.47, 7.6), vec2(.045, .17), .04));
+            a = min(a, box(f, vec2(0., 7.2), vec2(.2, .1), .05)); a = min(a, box(f, vec2(.62, 7.86), vec2(.11, .26), .08)); a = min(a, box(f, vec2(0., 9.08), vec2(.09, .28), .05));
+          }
+          if (p.y > 8.35 && p.z < .35) { a = min(a, box(f, vec2(0., 8.95), vec2(.34, .45), .15)); o = min(o, box(vec2(p.x, p.y), vec2(0., 8.62), vec2(.3, .07), .05)); }
+          if (p.y < 6.75 && p.y > 4.2 && p.z > 0.) {                      // chest: the breast plates open down the middle and at the sides
+            o = min(o, box(f, vec2(0., 6.12), vec2(.085, .34), .05)); o = min(o, box(f, vec2(0., 5.02), vec2(.2, .34), .08));
+            o = min(o, seg(f, vec2(1.02, 6.3), vec2(1.3, 5.45)) - .075);
+            a = min(a, box(f, vec2(.62, 6.38), vec2(.3, .11), .08)); a = min(a, box(f, vec2(.62, 5.02), vec2(.3, .3), .1));
+            g = min(g, seg(f, vec2(.09, 5.72), vec2(.02, 5.72)) - .01); g = min(g, seg(f, vec2(.12, 5.38), vec2(1.3, 5.2)) - .016); g = min(g, seg(f, vec2(.34, 6.62), vec2(1.12, 6.34)) - .014);
+          }
+          float aa = .006; open = 1. - smoothstep(-aa, aa, o); plate = 1. - smoothstep(-aa, aa, a);
+          g = min(g, abs(o) - .014); g = min(g, abs(a) - .005); gap = 1. - smoothstep(-aa, aa, g);
+        }
         void detail(out float groove, out float screw) {
           vec3 p = vRest; vec2 f = vec2(abs(p.x), p.y); float d = 9., s = 9.;
           if (p.y > 7.15 && p.z > .65) {                                   // face: forehead seam, cheek plates, jaw, chin
@@ -90,14 +112,21 @@ window.ROBOT3D = (() => {
         .replace("#include <color_fragment>", `
         int kind = int(floor(v2.w * 8. + .5)); float shell = smoothstep(.55, .72, v1.x), worn = n3(vRest * 2.2) * .5 + n3(vRest * 5.1) * .3 + n3(vRest * 11.) * .2;
         diffuseColor.rgb = mix(mix(vec3(.018, .022, .024), vec3(.36, .37, .37), shell), vec3(.006, .008, .009), v1.y);
-        float ro = .12 + shell * .2 + worn * .25, me = .9 - shell * .65;
+        float ro = .12 + shell * .13 + worn * .12, me = .9 - shell * .25;
         vec3 lit = uGlow * (v1.z * 4. + v1.w * .35 + smoothstep(.62, .86, v2.x) * .9) * uPower;
         float groove, sd; detail(groove, sd); float hgt = 0., scr = 0.;
         if (kind == 0) {
-          groove *= shell; scr = cut(sd, .022) * shell; float slot = cut(sd, .009) * shell, grain = n3(vRest * 38.) - .5;
-          diffuseColor.rgb *= 1. - .82 * groove - .7 * slot; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .22, .23), scr); me = mix(me, 1., scr); ro = mix(ro, .22, scr) + grain * .09 * shell;
+          groove *= shell; scr = cut(sd, .022) * shell; float slot = cut(sd, .009) * shell, grain = n3(vec3(vRest.x * 90., vRest.y * 6., vRest.z * 90.)) - .5;      // brushed metal
+          float open, plate, gap, gear; frame3(open, plate, gap, gear); open *= shell; plate *= shell * (1. - open); gap *= shell;
+          diffuseColor.rgb *= 1. - .82 * groove - .7 * slot; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .22, .23), scr); me = mix(me, 1., scr); ro = mix(ro, .22, scr) + grain * .07 * shell;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.055, .065, .072), plate); me = mix(me, 1., plate); ro = mix(ro, .24, plate);
+          float wire = sin(vRest.x * 120. + sin(vRest.y * 9.) * 2.), rung = smoothstep(.3, .8, sin(vRest.y * 75.));     // the works inside: leads and ribs
+          float works = abs(vRest.x) > .5 && vRest.y > 7.6 ? gear : wire * .6 + rung * .5;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .035, .04) + max(works, 0.) * vec3(.2, .22, .23), open); me = mix(me, 1., open); ro = mix(ro, .3, open);
+          diffuseColor.rgb *= 1. - .9 * gap; ro = mix(ro, .6, gap);
           float rib = vRest.y > 6.55 && vRest.y < 7.3 ? (1. - shell) * sin(vRest.y * 85.) : 0.;                            // a ribbed neck
-          hgt = -.012 * groove + .006 * scr - .006 * slot + .0011 * grain * shell + .009 * rib;
+          hgt = -.012 * groove + .006 * scr - .006 * slot + .00025 * grain * shell + .009 * rib - .026 * open + .012 * open * works - .014 * gap + .006 * plate;
+          lit += uGlow * 1.3 * open * cut(abs(abs(vRest.x) - .045), .009) * step(vRest.y, 6.45) * step(5.8, vRest.y) * uPower;      // two lines of light inside the chest
           lit += uGlow * 2.6 * cut(length(vec2(vRest.x, vRest.y - 5.72)), .075) * step(0., vRest.z) * shell * uPower;       // the core
         }
         if (kind == 1) { diffuseColor.rgb = vec3(0.); lit = uGlow * 4. * uPower; me = 0.; }
@@ -293,16 +322,33 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the fingers fold: each joint turns, and the joints after it ride along ---------- */
-  function fold(side, k) {
-    if (!(k > 0.002)) return;
-    for (const finger of M.fold[side].fingers) {
-      const q = new THREE.Quaternion(), t = new THREE.Vector3();                  // the turn and shift collected down the finger, in rest space
-      for (const [name, head, axis, deg] of finger) {
-        const r = new THREE.Quaternion().setFromAxisAngle(V1.fromArray(axis), deg * k * RAD), c = new THREE.Vector3(...head);
-        t.add(c.clone().sub(c.clone().applyQuaternion(r)).applyQuaternion(q)); q.multiply(r);
+  function fold(side, k, tight = 0) {
+    if (tight > 0.002) {                                          // first lay the fingers flat on the hand, so the fist closes cleanly
+      const hand = robot.pose8[M.bones.indexOf("wrist." + side)];
+      if (hand) for (const finger of M.fold[side].fingers) for (const [name, head] of finger) {
         const o = robot.pose8[M.bones.indexOf(name)]; if (!o) continue;
-        o.p.add(V2.copy(t).multiplyScalar(o.s).applyQuaternion(o.q)); o.q.multiply(q);
+        const joint = place(o, new THREE.Vector3(...head)).lerp(place(hand, new THREE.Vector3(...head)), tight);      // blend where the joint is, and turn about it
+        o.q.slerp(hand.q, tight); o.s = mix(o.s, hand.s, tight); o.p.set(0, 0, 0); o.p.copy(joint.sub(place(o, new THREE.Vector3(...head))));
       }
+      k = mix(k, 1, tight);
+    }
+    if (!(k > 0.002)) return;
+    const hand = M.fold[side].fingers, V = (a) => new THREE.Vector3(...a), along = (n) => V(hand[n][1][1]).sub(V(hand[n][0][1])).normalize();
+    const mid = along(2), palm = V(hand[2][0][2]).cross(mid).normalize(); let index;          // where the index finger's middle joint ends up
+    for (const n of [1, 2, 3, 4, 0]) {                            // the thumb last: it wraps over the others
+      const finger = hand[n], q = new THREE.Quaternion(), t = new THREE.Vector3();                  // the turn and shift collected down the finger, in rest space
+      finger.forEach(([name, head, axis, deg], j) => {
+        const full = tight && n ? [92, 108, 78][j] : tight ? [8, 42, 58][j] : deg;       // a fist closes further than the soft fold
+        const r = new THREE.Quaternion().setFromAxisAngle(V1.fromArray(axis), mix(deg, full, tight) * k * RAD), c = V(head);
+        if (j === 0 && tight) {                                   // fingers come side by side; the thumb crosses in front of them
+          const aim = n ? mid.clone() : index.clone().addScaledVector(palm, 0.09).sub(c).normalize();
+          const side_by = new THREE.Quaternion().setFromUnitVectors(along(n), aim); r.multiply(new THREE.Quaternion().slerp(side_by, tight * (n ? 0.85 : 1)));
+        }
+        t.add(c.clone().sub(c.clone().applyQuaternion(r)).applyQuaternion(q)); q.multiply(r);
+        if (n === 1 && j === 1) index = V(head).applyQuaternion(q).add(t);
+        const o = robot.pose8[M.bones.indexOf(name)]; if (!o) return;
+        o.p.add(V2.copy(t).multiplyScalar(o.s).applyQuaternion(o.q)); o.q.multiply(q);
+      });
     }
   }
   // where each palm is on the screen now: 0 to 1
@@ -316,7 +362,7 @@ window.ROBOT3D = (() => {
     frame(o.w, o.h); film(t, T, o.px, o.py, jolt, now); light(t, T, since, o.warm);
     // the stored movement, then breath, a hanging head, and the mouse
     sample(robot, t * FPS, 0, M.frames - 1);
-    const b = blow(t); work(b); fold("R", o.foldR); fold("L", o.foldL);
+    const b = blow(t); work(b); fold("R", o.foldR, ramp(t, 0.3, 0.75) * (1 - ramp(t, 3.85, 4.25))); fold("L", o.foldL);
     const hang = ramp(t, T.cut + 0.15, T.cut + 0.85) * (1 - ramp(t, T.wake, T.word + 0.1)), tired = Math.max(hang, clamp((t - 3.75) / 0.6) * (1 - ramp(t, T.near, 5.4))), free1 = 1 - 0.55 * tired;
     const yaw = lookX * 30 * free1 * RAD - b.turn * 0.5, bow = (lookY * 15 * free1 + hang * 36 + Math.sin(now * 1.1) * 0.7) * RAD + b.whip, tilt = -lookX * 3 * RAD + b.hit * 6 * RAD;
     const q = (k) => T1.setFromAxisAngle(V1.set(0, 1, 0), yaw * k).multiply(T2.setFromAxisAngle(V1.set(1, 0, 0), bow * k)).multiply(T2.setFromAxisAngle(V1.set(0, 0, 1), tilt * k)).clone();

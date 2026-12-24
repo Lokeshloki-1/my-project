@@ -7,7 +7,7 @@
    runs backwards (also from the top of the site).
    The robot itself is live 3D (robot3d.js, three.js): its face and eyes follow
    the mouse, and a mouse on a palm folds that hand and turns the background orange. The scroll, the
-   cracks, the words, the sparks and the falling glass are here.
+   ripples on the glass, the words, the sparks and the falling glass are here.
    Turn it off in data.js.
 ========================================================= */
 (() => {
@@ -74,26 +74,12 @@
   const HITS = [1.45, 2.4, 3.4], NAME = 4.1, END = T.end, TOTAL = END + 1.2;   // moments, in seconds: the three punches, the name, the glass gives way, all pieces gone
   const SPOT = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];  // where the fist lands on a 16:9 screen, 0 to 1
   const spot = (i) => [(SPOT[i][0] - 0.5) * 0.51 / R3.view.x * W / U, (SPOT[i][1] - 0.5) * 0.2867 / R3.view.y * H / U];
-  const cracks = [];
-  function crack(i) {
-    const [cx, cy] = spot(i), big = [70, 150, 560][i], rays = [9, 12, 19][i];
-    for (let r = 0; r < rays; r++) {
-      let a = (r / rays) * 6.283 + rr(-0.2, 0.2), x = cx, y = cy; const pts = [[x, y]], len = big * rr(0.45, 1.1), steps = 7;
-      for (let s = 0; s < steps; s++) { a += rr(-0.26, 0.26); x += Math.cos(a) * len / steps; y += Math.sin(a) * len / steps; pts.push([x, y]); }
-      cracks.push({ t: HITS[i], pts, w: rr(0.6, 1.7) });
-      if (rnd() < 0.6) { const [bx, by] = pts[3], b = a + rr(0.5, 1) * (rnd() < 0.5 ? -1 : 1), l = len * 0.35; cracks.push({ t: HITS[i] + 0.03, pts: [[bx, by], [bx + Math.cos(b) * l * 0.5, by + Math.sin(b) * l * 0.5], [bx + Math.cos(b + 0.3) * l, by + Math.sin(b + 0.3) * l]], w: 0.6 }); }
-    }
-    for (let k = 1; k <= 3; k++) { const R = big * 0.1 * k, from = rr(0, 6), pts = []; for (let s = 0; s < 6; s++) pts.push([cx + Math.cos(from + s * 0.5) * R * rr(0.9, 1.1), cy + Math.sin(from + s * 0.5) * R * rr(0.9, 1.1)]); cracks.push({ t: HITS[i] + 0.02 * k, pts, w: 0.7 }); }
-  }
-  function drawCracks(t) {
-    const was = g.globalAlpha; g.globalAlpha = 1 - 0.8 * ramp(t, T.near, 5.6) * (1 - ramp(t, END - 0.35, END));   // they step back while the camera is close
-    for (const pass of [0, 1]) for (const c of cracks) {
-      const k = clamp((t - c.t) / 0.1); if (!k) continue;
-      const upto = k * (c.pts.length - 1);
-      g.beginPath(); c.pts.forEach(([x, y], i) => { if (i > upto) return; const o = pass ? 0 : 1.2; i ? g.lineTo(x + o, y + o) : g.moveTo(x + o, y + o); });
-      g.strokeStyle = pass ? "rgba(226,255,252,.82)" : "rgba(0,0,0,.6)"; g.lineWidth = c.w * (pass ? 1 : 1.6); g.stroke();
-    }
-    g.globalAlpha = was;
+  // a punch on the glass: one soft ring of light that spreads and is gone; no lines stay behind
+  function ripple(t) {
+    HITS.forEach((h, i) => {
+      const k = (t - h) / 0.45; if (k <= 0 || k >= 1) return; const [cx, cy] = spot(i);
+      g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * (i === 2 ? 1.5 : 1), 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.5 * (1 - k)})`; g.lineWidth = 2 + 10 * (1 - k); g.stroke();
+    });
   }
   // the pieces the glass falls into: rings and spokes round the last hit
   let shards = null, snap = null;
@@ -125,7 +111,7 @@
     R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
-    g.setTransform(U, 0, 0, U, W / 2 + Math.sin(now * 71) * jolt * 6 * U, H / 2 + Math.cos(now * 83) * jolt * 5 * U); drawCracks(t);
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -133,7 +119,7 @@
 
   /* ---------- the scroll ---------- */
   let t = 0, want = 0, last = 0, topSince = 0, quick = false, moved = 0, lastWheel = -9999, away = 1;
-  const fit = () => { size(); seed = 7; cracks.length = 0; [0, 1, 2].forEach(crack); shards = snap = null; };
+  const fit = () => { size(); shards = snap = null; };
   fit(); addEventListener("resize", () => { fit(); if (!over) wake(); });
   if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").then(() => { shards = null; }, () => {});
   const go = (d) => { quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, TOTAL); };
