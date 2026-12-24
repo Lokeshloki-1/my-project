@@ -277,7 +277,7 @@
       crack() { if (plays()) hiss(ac.currentTime, "bandpass", rr(2200, 6000), rr(0.05, 0.16), rr(0.008, 0.025)); },
       catch() { if (!plays()) return; const n = ac.currentTime; hiss(n, "lowpass", 700, 0.5, 0.7); hiss(n, "bandpass", 1500, 0.2, 0.35); tone(n, 110, 50, 0.3, 0.4); },
       burn(dt) { if (!plays()) return; const n = ac.currentTime; if ((roarAt -= dt) < 0) { roarAt = 0.16; hiss(n, "lowpass", rr(380, 620), 0.17, 0.5); } if (Math.random() < dt * 26) hiss(n, "bandpass", rr(1500, 6500), rr(0.06, 0.26), rr(0.006, 0.03)); },
-      end() { if (plays()) hiss(ac.currentTime, "bandpass", 3400, 0.12, 0.9); }, back() { if (plays()) { const n = ac.currentTime; hiss(n, "bandpass", 2600, 0.8, 0.035); tone(n, 1500, 500, 0.3, 0.05); tone(n + 0.05, 330, 990, 0.06, 0.8); tone(n + 0.75, 1760, 1740, 0.08, 0.3); } },
+      end() { if (plays()) hiss(ac.currentTime, "bandpass", 3400, 0.12, 0.9); }, back() { if (plays()) { const n = ac.currentTime; tone(n, 330, 990, 0.06, 0.8); tone(n + 0.75, 1760, 1740, 0.08, 0.3); } },
     });
     const q = R3.streaming && R3.streaming(), points = [];
     if (q && q.k > 0.5 && q.s > 0.6) for (const v of [1, 0.9, 0.8, 0.7, 0.6]) for (const f of q.at) { const p = f(1 - Math.sqrt(1 - v)); points.push({ x: p.x * innerWidth, y: p.y * innerHeight }); }      // the end of each beam first, then the part before it

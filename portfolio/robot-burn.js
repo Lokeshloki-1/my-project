@@ -1,6 +1,6 @@
 /* The chat box burns when the light from both his hands is held on it: the spot grows hot, catches fire, and the fire eats its way through the box from there.
-   Then it is gone, until you snap your fingers (robot-hands.js): the box builds itself again, with everything that was typed or said.
-   ROBOT_BURN(boot, sound) gives step(dt, now, points): where the light falls now, in pixels of the window; called for every picture by preloader.js. back(): the snap */
+   Then it is gone, until you show a finger heart (robot-hands.js): the box builds itself again, with everything that was typed or said.
+   ROBOT_BURN(boot, sound) gives step(dt, now, points): where the light falls now, in pixels of the window; called for every picture by preloader.js. back(): the finger heart */
 window.ROBOT_BURN = (boot, sound) => {
   const HEAT = 0.5, LAST = 4.6, BUILD = 0.9;           // seconds: until it catches, until all has burned, and how long it takes to come back
   const rr = (a, b) => a + Math.random() * (b - a), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k;

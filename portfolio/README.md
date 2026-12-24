@@ -29,6 +29,6 @@ Every answer uses your Gemini quota, so set a spending limit in Google if you tu
 
 The robot's armour (silver; red and gold when his chest is touched) is based on ["Iron Man mark 7"](https://sketchfab.com/3d-models/iron-man-mark-7-6913c1ef4e62485f8d206f6ebafe34f6) by [codyc2228](https://sketchfab.com/codyc2228), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Changed: joints added, recoloured to silver, own head. Keep this credit on the page.
 
-The chat box burns when the light from both his hands is held on it, and comes back when you snap your fingers (`robot-burn.js`). A pinch picks him up and carries him anywhere on the screen; a pinch with both hands changes his size.
+The chat box burns when the light from both his hands is held on it, and comes back when you show a finger heart (`robot-burn.js`). A pinch picks him up and carries him anywhere on the screen; a pinch with both hands changes his size.
 
 Gesture control (`robot-hands.js`) uses the MediaPipe Tasks Vision hand and body readers by Google in `hands/`, [Apache License 2.0](hands/LICENSE). The camera picture stays on the device. Once the robot stands, it copies your arms, hands, head, body and legs as in a mirror.
