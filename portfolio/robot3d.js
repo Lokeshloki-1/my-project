@@ -206,12 +206,15 @@ window.ROBOT3D = (() => {
   /* ---------- the fall: with both thick wires gone his weight takes him down; he hits, bounces, and slumps ---------- */
   const BASE = 1.9, FLOOR = -6, DROP = BASE - (FLOOR + 0.75), GRAV = 40, HIT = Math.sqrt(2 * DROP / GRAV), RISE = HIT + 0.95;      // BASE: his hips; he lands sitting
   let fallT = -1, floor = null, sag = 0, lean = 0, fall = { drop: 0, slump: 0, lag: 0, limp: 0, side: 1, dead: 0 };
+  const dropped = () => (fallT >= 0 ? fall.drop : 0);
+  const recoil = () => (fallT > 0 ? 16 * Math.min(1, fallT / 0.5) ** 2 : 0);
   function fallStep(now, dt) {
     let cutSide = 0, gone = 0;
     for (const h of HOLD) {
       if (h.k < 0) continue; h.k += dt; gone++; cutSide += h.side;
       const top = h.from, k = h.k, a = -0.45 * h.side * (Math.exp(-k * 1.2) * Math.sin(k * 5.5) + 0.3 * (1 - Math.exp(-k * 2))), o = [];
       for (let i = 0; i < top.length; i += 3) { const dx = top[i] - top[0], dy = top[i + 1] - top[1], q = a * clamp(Math.hypot(dx, dy) / 3), cs = Math.cos(q), sn = Math.sin(q); o.push(top[0] + dx * cs - dy * sn, top[1] + dx * sn + dy * cs, top[i + 2]); }
+      const spring = recoil(); if (spring) for (let i = 1; i < o.length; i += 3) o[i] += spring;
       bend(h.up, o);
       const low = h.foot, n = low.length, ox = low[n - 3], oy = low[n - 2], b = -2.5 * h.side * (1 - Math.exp(-k * 2.2) * Math.cos(k * 5)), l = [];     // the end left in his back flops over
       for (let i = 0; i < n; i += 3) { const dx = low[i] - ox, dy = low[i + 1] - oy, q = b * clamp(Math.hypot(dx, dy) / 2.6), cs = Math.cos(q), sn = Math.sin(q); l.push(ox + dx * cs - dy * sn, oy + dx * sn + dy * cs, low[i + 2]); }
@@ -391,7 +394,7 @@ window.ROBOT3D = (() => {
       const p = c.pts, cut = c.cut, swing = k > 0 ? 0.5 * c.side * (Math.exp(-k * 1.1) * Math.sin(k * 6) + 0.25 * (1 - Math.exp(-k * 3))) : 0, fall = k > 0 ? -2.7 * c.side * (1 - Math.exp(-2.6 * k * k)) : 0;
       const part = (from, to, ox, oy, ang) => { const o = []; for (let i = from; i <= to; i++) { const dx = p[i * 3] - ox, dy = p[i * 3 + 1] - oy, a = ang * clamp(Math.hypot(dx, dy) / 3), cs = Math.cos(a), sn = Math.sin(a); o.push(ox + dx * cs - dy * sn, oy + dx * sn + dy * cs, p[i * 3 + 2]); } return o; }, n = p.length / 3;
       const gone = ramp(k, 0.35, 1.4), shift = (o, y) => (y ? o.map((v, i) => (i % 3 === 1 ? v + y : v)) : o);
-      const up = shift(part(0, cut, p[0], p[1], swing), 8 * gone), low = shift(part(cut, n - 1, p[n * 3 - 3], p[n * 3 - 2], fall), -10 * gone);
+      const up = shift(part(0, cut, p[0], p[1], swing), 8 * gone + recoil()), low = shift(part(cut, n - 1, p[n * 3 - 3], p[n * 3 - 2], fall), -10 * gone - dropped()); c.up.visible = c.low.visible = gone < 1;
       bend(c.up, up); bend(c.low, low); c.end = up.slice(-3);
     }
   }
