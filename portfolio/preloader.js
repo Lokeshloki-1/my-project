@@ -78,12 +78,14 @@
   function env(node, at, level, fade) { const v = ac.createGain(); v.gain.setValueAtTime(level, at); v.gain.exponentialRampToValueAtTime(0.001, at + fade); node.connect(v).connect(ac.destination); }
   function hiss(at, type, freq, level, fade) { const s = ac.createBufferSource(), q = ac.createBiquadFilter(); s.buffer = noise; q.type = type; q.frequency.value = freq; s.connect(q); env(q, at, level, fade); s.start(at, Math.random() * 0.5, fade + 0.02); }
   function tone(at, from, to, level, fade) { const o = ac.createOscillator(); o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + fade); env(o, at, level, fade); o.start(at); o.stop(at + fade + 0.02); }
-  function thud(power) {
-    if (!ac || ac.state !== "running") return; const n = ac.currentTime;
+  function thud(power, last) {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime, long = last ? 0.55 : 0.2;
     tone(n, 150, 42, 0.8 * power, 0.22); hiss(n, "lowpass", 700, 0.6 * power, 0.12);
-    for (let i = 0; i < 9; i++) hiss(n + 0.012 + rr(0, 0.16) * (i / 9 + 0.2), "highpass", rr(2500, 6000), rr(0.12, 0.42) * power, rr(0.012, 0.045));   // the little crack
-    tone(n + 0.02, rr(3200, 3800), 2400, 0.07 * power, 0.16);
+    hiss(n + 0.006, "highpass", 3200, 0.55 * power, 0.07);                                                    // the glass gives
+    for (let i = 0; i < (last ? 22 : 10); i++) hiss(n + 0.01 + Math.pow(Math.random(), 1.7) * long, "highpass", rr(2500, 7000), rr(0.1, 0.45) * power, rr(0.008, 0.04));   // the crack runs
+    for (let i = 0; i < (last ? 6 : 2); i++) { const f0 = rr(2800, 5600); tone(n + 0.02 + rr(0, long), f0, f0 * 0.93, 0.05 * power, rr(0.1, 0.3)); }
   }
+  function tink() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; hiss(n, "bandpass", 3800, 0.22, 0.018); tone(n, 2350, 2300, 0.2, 0.16); tone(n, 5200, 5100, 0.07, 0.09); tone(n, 320, 180, 0.12, 0.05); }
   function snapWire() { if (!ac || ac.state !== "running") return; const n = ac.currentTime; hiss(n, "bandpass", rr(1600, 2800), 0.55, 0.08); tone(n, rr(500, 800), 90, 0.22, 0.12); hiss(n + 0.03, "highpass", 5000, 0.2, 0.05); }
   let snapped = 0;
 
@@ -98,20 +100,37 @@
   const HITS = [1.45, 2.4, 3.4], NAME = 4.1, END = T.end, TOTAL = END + 1.2;   // moments, in seconds: the three punches, the name, the glass gives way, all pieces gone
   const SPOT = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];  // where the fist lands on a 16:9 screen, 0 to 1
   const spot = (i) => [(SPOT[i][0] - 0.5) * 0.51 / R3.view.x * W / U, (SPOT[i][1] - 0.5) * 0.2867 / R3.view.y * H / U];
-  // a punch on the glass: a ring of light and a few short cracks, gone in a moment
-  const landed = [], splits = Array.from({ length: 8 }, (_, j) => ({ a: j / 8 * 6.283 + rr(-0.3, 0.3), len: rr(45, 105), bend: [rr(-0.35, 0.35), rr(-0.35, 0.35)] }));
-  function ripple() {
+  // a punch cracks the glass like a mirror: jagged rays with branches and rings of splinters. Each punch adds to it.
+  const landed = [];
+  function splinter(big) {
+    const rays = [], rings = [], n = 11;
+    const walk = (x, y, a, len, steps) => { const line = [[x, y]]; for (let s = 0; s < steps; s++) { const d = a + rr(-0.32, 0.32), l = len / steps * rr(0.7, 1.3); x += Math.cos(d) * l; y += Math.sin(d) * l; line.push([x, y]); } return line; };
+    for (let j = 0; j < n; j++) {
+      const a = (j + rr(-0.3, 0.3)) / n * 6.283, len = rr(90, 270) * big * (Math.cos(a) > 0.5 ? 0.6 : 1), line = walk(0, 0, a, len, 6);
+      rays.push({ line, w: rr(1.4, 2.6) });
+      for (let b = 0; b < 2; b++) if (Math.random() < 0.6) { const k = 1 + Math.floor(rr(0, 4)); rays.push({ line: walk(line[k][0], line[k][1], a + (b ? 1 : -1) * rr(0.4, 0.9), len * rr(0.18, 0.4), 3), w: 0.9 }); }
+    }
+    const main = rays.filter((r) => r.w > 1);
+    for (const k of [1, 2, 4]) main.forEach((r, j) => { const q = main[(j + 1) % main.length]; if (Math.random() < (k === 4 ? 0.35 : 0.75)) rings.push({ line: [r.line[k], [(r.line[k][0] + q.line[k][0]) / 2 * rr(0.86, 1), (r.line[k][1] + q.line[k][1]) / 2 * rr(0.86, 1)], q.line[k]], w: 0.9 }); });
+    return rays.concat(rings);
+  }
+  function ripple(t) {
+    const left = 1 - ramp(t, 4.3, 4.9); if (left <= 0) return;
+    g.lineJoin = "round";
     landed.forEach((hit, i) => {
-      if (!hit) return; const age = now - hit.at; if (age > 0.9) return;
-      if (!hit.xy) { const p = R3.fist(); hit.xy = [(p.x - 0.5) * W / U, (p.y - 0.5) * H / U]; }
-      const [cx, cy] = hit.xy, k = age / 0.45, big = i === 2 ? 1.4 : 1;
-      if (k < 1) { g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * big, 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.5 * (1 - k)})`; g.lineWidth = 2 + 10 * (1 - k); g.stroke(); }
-      g.strokeStyle = `rgba(225,255,252,${0.85 * (1 - ramp(age, 0.35, 0.9))})`; g.lineWidth = 1.6;
-      for (const s of splits) {
-        let a = s.a, x = cx + Math.cos(a) * 14, y = cy + Math.sin(a) * 14; g.beginPath(); g.moveTo(x, y);
-        for (const b of [0, ...s.bend]) { a += b; x += Math.cos(a) * s.len * big / 3; y += Math.sin(a) * s.len * big / 3; g.lineTo(x, y); }
-        g.stroke();
+      if (!hit) return; const age = now - hit.at;
+      if (!hit.xy) { const p = R3.fist(); hit.xy = [(p.x - 0.5) * W / U, (p.y - 0.5) * H / U]; hit.lines = splinter([0.6, 0.85, 1.2][i]); }
+      const [cx, cy] = hit.xy, grow = clamp(age / 0.14), k = age / 0.45;
+      if (k < 1) { g.beginPath(); g.arc(cx, cy, (30 + 190 * ease(k)) * (i === 2 ? 1.4 : 1), 0, 6.283); g.strokeStyle = `rgba(200,255,250,${0.35 * (1 - k)})`; g.lineWidth = 2 + 8 * (1 - k); g.stroke(); }
+      for (const [dx, colour, thick] of [[2, `rgba(0,8,10,${0.6 * left})`, 1.3], [0, `rgba(228,255,253,${(0.62 + 0.33 * Math.exp(-age * 3)) * left})`, 1]]) {
+        g.strokeStyle = colour;
+        for (const { line, w } of hit.lines) {
+          const upto = grow * (line.length - 1); g.lineWidth = w * thick; g.beginPath(); g.moveTo(cx + line[0][0] + dx, cy + line[0][1] + dx);
+          for (let s = 1; s < line.length && s - 1 < upto; s++) { const q = Math.min(1, upto - s + 1); g.lineTo(cx + line[s - 1][0] + (line[s][0] - line[s - 1][0]) * q + dx, cy + line[s - 1][1] + (line[s][1] - line[s - 1][1]) * q + dx); }
+          g.stroke();
+        }
       }
+      const glow = g.createRadialGradient(cx, cy, 0, cx, cy, 34); glow.addColorStop(0, `rgba(235,255,253,${0.55 * left})`); glow.addColorStop(1, "rgba(235,255,253,0)"); g.fillStyle = glow; g.fillRect(cx - 34, cy - 34, 68, 68);
     });
   }
   // the pieces the glass falls into: rings and spokes round the last hit
@@ -139,14 +158,14 @@
   }
 
   const off = (h) => { const ax = h.x * innerWidth, ay = h.y * innerHeight, bx = h.tip.x * innerWidth - ax, by = h.tip.y * innerHeight - ay, k = clamp(((cx - ax) * bx + (cy - ay) * by) / (bx * bx + by * by || 1)); return Math.hypot(cx - ax - bx * k, cy - ay - by * k); };
-  let blow = null, due = [];                                        // the punch being thrown, and the ones waiting
+  let blow = null, due = [], lit = false, tapped = 0;                                        // the punch being thrown, and the ones waiting
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
     R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i }, handX: 0.5, handY: 0.04, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple();
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -193,6 +212,11 @@
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
   skipBtn.addEventListener("click", skip);
+  addEventListener("click", (e) => {
+    if (over || !ready || e.target === skipBtn) return; cx = e.clientX; cy = e.clientY;
+    const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
+    if (hands.some((h) => off(h) < reach)) { lit = !lit; hear(); tink(); }
+  });
 
   let raf = 0;
   const wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
@@ -207,9 +231,11 @@
     // the raised hand leans a little with the mouse; on the middle of its palm the first finger taps
     sx += ((near ? (cx / innerWidth - 0.5) * 0.35 : Math.sin(now * 0.7) * 0.05) - sx) * Math.min(1, dt * 5); sy += ((near ? (cy / innerHeight - 0.5) * 0.25 : Math.sin(now * 0.9) * 0.04) - sy) * Math.min(1, dt * 5);
     const palm = ready ? R3.held() : null, was_on = on; on = !!(palm && near && off(palm) < Math.min(innerWidth, innerHeight) * 0.13);
-    if (on && !was_on) tapAt = now; if (on) touched = "free";
+    if (on && !was_on) tapAt = now;
     tapping += ((on ? Math.pow(Math.abs(Math.sin((now - tapAt) * 2.2)), 0.6) : 0) - tapping) * Math.min(1, dt * 7);
-    warmth = clamp(warmth + (touched ? dt : -dt) * 2);
+    if (t > 4.3 && t < T.wake) lit = false;                              // no hand to click there
+    warmth = clamp(warmth + (lit ? dt : -dt) * 2);
+    const beat = on ? Math.floor(((now - tapAt) * 2.2 + Math.PI / 2) / Math.PI) : 0; if (beat > tapped) tink(); tapped = beat;      // one ring for every tap
     // the face looks at the mouse; without one it looks about by itself
     toX = Math.sin(now * 0.6) * 0.22; toY = Math.sin(now * 0.43) * 0.15;
     if (near && ready && shown > 0.05) { const m = R3.at(0, 7.95, 1); toX = clamp((cx / innerWidth - m[0]) / 0.42, -1, 1); toY = clamp((cy / innerHeight - m[1]) / 0.45, -1, 1); }
@@ -225,7 +251,7 @@
     if (!blow && due.length) blow = { i: due.shift(), s: -0.45 };
     if (blow) {
       const s0 = blow.s; blow.s += Math.min(0.08, real / 1000);
-      if (s0 < 0 && blow.s >= 0) { blow.s = 0.001; hitAt = now; hard = blow.i === 2 ? 1.8 : 1; thud(blow.i === 2 ? 1 : 0.7); landed[blow.i] = { at: now }; }
+      if (s0 < 0 && blow.s >= 0) { blow.s = 0.001; hitAt = now; hard = blow.i === 2 ? 1.8 : 1; thud(blow.i === 2 ? 1 : 0.7, blow.i === 2); landed[blow.i] = { at: now }; }
       else if (blow.s > 0.85) blow = null;
     }
     try {
