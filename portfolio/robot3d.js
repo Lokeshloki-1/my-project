@@ -56,11 +56,11 @@ window.ROBOT3D = (() => {
       Object.assign(s.uniforms, mat, { skin: { value: skin } });
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 at2; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvAt = at2; vRest = position; vRoom = (modelMatrix * vec4(transformed, 1.)).xyz; vHigh = vRoom.y;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform float uEye, uPower, uRaise, uDown, uMask; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D skin; uniform vec3 uPalm; uniform vec2 uShot; uniform float uEye, uPower, uRaise, uDown, uMask; varying vec2 vAt; varying vec3 vRest, vRoom; varying float vHigh;")
         .replace("#include <color_fragment>", (kind ? "if (vRest.y > uMask) discard;\n" : "") + "float look = texture2D(skin, vAt).r; diffuseColor.rgb = vec3(.96, .98, 1.) * (.05 + .8 * smoothstep(.0, .95, look));")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = .34 - .1 * look;")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .92;")
-        .replace("#include <opaque_fragment>", `float r = length(vec3(abs(vRest.x), vRest.yz) - PALM); outgoingLight += uPalm * (smoothstep(.2, .13, r) * .7 + smoothstep(.035, .02, abs(r - .225)) * 1.6) * uPower;      // the lamp in each palm      // the bright edge of the change
+        .replace("#include <opaque_fragment>", `float r = length(vec3(abs(vRest.x), vRest.yz) - PALM); outgoingLight += (uPalm + vec3(5., 5.5, 6.) * (vRest.x > 0. ? uShot.x : uShot.y)) * (smoothstep(.2, .13, r) * .7 + smoothstep(.035, .02, abs(r - .225)) * 1.6) * uPower;      // the lamp in each palm      // the bright edge of the change
         ${kind === "eyes" ? "{ float x = abs(vRest.x), on = smoothstep(.13, .17, x) * smoothstep(.56, .52, x); outgoingLight = mix(outgoingLight * .3, vec3(.5, 2.2, 4.2) * (.1 + uEye * .45), on); }" : ""}
         ${kind ? "outgoingLight += vec3(.15, 1.6, 3.2) * smoothstep(.12, .0, uMask - vRest.y);" : ""}      
         outgoingLight *= max(max(smoothstep(3., 5.6, vHigh), uRaise * smoothstep(2.3, 2.7, vRest.x)), uDown);                       // below the chest he sinks into the dark
@@ -404,29 +404,37 @@ window.ROBOT3D = (() => {
       g.at = knee; g.out = out;
     }
   }
-  /* ---------- his right hand (the one on the right of the screen): zoom in and out again, and it goes down, once, and stays.
+  /* ---------- his hands. The one on the right of the screen: zoom in and out again, and it goes down, once, and stays.
      It shoots only when you click it: the first time the arm goes out straight, and it stays out, so later shots need no lifting ---------- */
   const FIRE = 0.66, IN = 0.82, OUT = 0.93;                       // seconds from the hand closing to the shot; how near counts as in, and as out
   const REACH = [-0.19, -0.16, 1];                             // the straight arm: which way it points from his shoulder: to the front, both hands in the middle beside the light in his chest
-  let dips = 0, inside = false, out = false, wave = false, rest = 0, gun = 0, other = 0, loaded = false, shot = -1, kick = 0; const muzzle = { p: null };
+  let dips = 0, inside = false, out = false, wave = false, rest = 0, gun = 0, other = 0, kick = 0;
+  const arms = [1, -1].map((s) => ({ s, loaded: false, shot: -1, kick: 0, p: null }));      // each hand has its own shot, one at a time; 1 is the one on the right of the screen
   function armStep(dt) {
-    if (fallT < HIT + 6 + HOLDS) { dips = rest = gun = other = kick = 0; inside = loaded = out = wave = false; shot = -1; return; }
+    if (fallT < HIT + 6 + HOLDS) { dips = rest = gun = other = kick = 0; inside = out = wave = false; for (const a of arms) { a.loaded = false; a.shot = -1; a.kick = 0; } return; }
     if (!inside && zoomTo < IN) { inside = true; dips++; } else if (inside && zoomTo > OUT) inside = false;
     if (!inside && dips) rest = clamp(rest + dt / 1.1); gun = clamp(gun + (out ? dt : -dt) / 0.6); other = clamp(other + (wave ? dt : -dt) / 0.6);
-    if (loaded && gun >= 1) { loaded = false; shot = 0; }
-    if (shot >= 0 && (shot += dt) > 2.4) shot = -1;
-    kick = shot > FIRE ? Math.exp(-(shot - FIRE) * 6) : 0;
+    for (const a of arms) {
+      if (a.loaded && (a.s > 0 ? gun : other) >= 1) { a.loaded = false; a.shot = 0; }
+      if (a.shot >= 0 && (a.shot += dt) > 2.4) a.shot = -1;
+      a.kick = a.shot > FIRE ? Math.exp(-(a.shot - FIRE) * 6) : 0;
+    }
+    kick = Math.max(arms[0].kick, arms[1].kick);
   }
-  function fire() { if (!heart() || loaded || (shot >= 0 && shot < 1.3)) return false; loaded = out = true; return true; }
-  // his hands go up or down: "right" is the one on the right of the screen. Without `up`, the left one goes the other way
+  function fire(side) {
+    const a = arms[side === "left" ? 1 : 0], b = arms[side === "left" ? 0 : 1]; if (!heart() || a.loaded || (a.shot >= 0 && a.shot < 1.3)) return false;
+    if (b.loaded || (b.shot >= 0 && b.shot < FIRE + 0.35)) return false;      // one hand at a time: never both together
+    a.loaded = true; if (a.s > 0) out = true; else wave = true; return true;
+  }
+  // his hands go up or down: "right" is the one on the right of the screen; not while it shoots
   function lift(side, up) {
-    if (!heart()) return null; if (side === "left") return (wave = up === undefined ? !wave : up);
-    if (up) out = true; else if (!loaded && !(shot >= 0 && shot < FIRE + 0.5)) { out = false; dips = dips || 1; } return out;
+    if (!heart()) return null; const a = arms[side === "left" ? 1 : 0]; if (!up && (a.loaded || (a.shot >= 0 && a.shot < FIRE + 0.5))) return true;
+    if (a.s < 0) return (wave = up); if (!up && out) dips = dips || 1; return (out = up);
   }
   // what the page needs to draw the shot: how far it is, where the palm is, and points on its way past the camera (k: 0 to 1)
-  function shooting() {
-    if (shot < 0 || !muzzle.p) return null; const x = V3.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), y = V3.set(0, 1, 0).applyQuaternion(camera.quaternion).clone(), end = camera.position.clone().addScaledVector(x, 0.5).addScaledVector(y, -0.35);
-    return { s: shot, fire: FIRE, at: (k) => { const p = muzzle.p.clone().lerp(end, Math.min(k, 0.965)), deep = Math.max(0.3, -p.clone().applyMatrix4(camera.matrixWorldInverse).z), a = at(p.x, p.y, p.z); return { x: a[0], y: a[1], unit: 0.5 / (VIEW.y * deep) }; } };      // unit: one unit there, in heights of the screen
+  function shooting(side) {
+    const { shot, p: palm, s: way } = side ? arms[side === "left" ? 1 : 0] : arms.find((a) => a.shot >= 0) || arms[0]; if (shot < 0 || !palm) return null; const x = V3.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), y = V3.set(0, 1, 0).applyQuaternion(camera.quaternion).clone(), end = camera.position.clone().addScaledVector(x, 0.5 * way).addScaledVector(y, -0.35);
+    return { s: shot, fire: FIRE, at: (k) => { const p = palm.clone().lerp(end, Math.min(k, 0.965)), deep = Math.max(0.3, -p.clone().applyMatrix4(camera.matrixWorldInverse).z), a = at(p.x, p.y, p.z); return { x: a[0], y: a[1], unit: 0.5 / (VIEW.y * deep) }; } };      // unit: one unit there, in heights of the screen
   }
   // the arms as he lands: one fist hammers into the floor, the other arm is thrown back; then a hand on the knee, and both hang
   function limpArms(now) {
@@ -442,8 +450,8 @@ window.ROBOT3D = (() => {
       if (knee) target.lerp(leg.at.clone().add(V1.set(s * 0.1, 0.95, -0.25)), knee);
       if (hang) target.lerp(V1.copy(shoulder).add(V2.set(s * 0.78, -3.6, 0.45 + sway)), hang);
       const W = place(hand, Wr.clone()).lerp(robot.worldToLocal(target), w), rested = ease(rest), up = ease(s > 0 ? gun : other), last = s > 0 ? ramp(fall.last || 0, 0.1, 0.95) * (1 - rested) * (1 - up) : 0;
-      const aim = s > 0 ? Math.max(aimed * (1 - rested), up) : up, shut = s > 0 && shot >= 0 ? ramp(shot, 0, 0.35) * (1 - ramp(shot, FIRE - 0.04, FIRE + 0.05)) : 0, grip = s < 0 ? aimed * (1 - up) : 0, from = robot.worldToLocal(shoulder.clone());
-      if (aim) W.lerp(V2.copy(from).add(V3.set(s * 0.95, 0.62, 3.6)), aim); if (up) W.lerp(V2.copy(from).add(V3.set(s * REACH[0], REACH[1], REACH[2]).normalize().multiplyScalar((Sr.distanceTo(Er) + Er.distanceTo(Wr)) * (1 - (s > 0 ? 0.1 * kick : 0)))), up); if (grip) W.lerp(V2.copy(from).add(V3.set(-1.2, -3.35, -0.7)), grip);      // he holds one palm out, the other hand is a fist
+      const aim = s > 0 ? Math.max(aimed * (1 - rested), up) : up, { shot, kick: back2 } = arms[s > 0 ? 0 : 1], shut = shot >= 0 ? ramp(shot, 0, 0.35) * (1 - ramp(shot, FIRE - 0.04, FIRE + 0.05)) : 0, grip = s < 0 ? aimed * (1 - up) : 0, from = robot.worldToLocal(shoulder.clone());
+      if (aim) W.lerp(V2.copy(from).add(V3.set(s * 0.95, 0.62, 3.6)), aim); if (up) W.lerp(V2.copy(from).add(V3.set(s * REACH[0], mix(REACH[1], 0.3, clamp((1 - zoomed) / 0.7)), REACH[2]).normalize().multiplyScalar((Sr.distanceTo(Er) + Er.distanceTo(Wr)) * (1 - 0.1 * back2))), up); if (grip) W.lerp(V2.copy(from).add(V3.set(-1.2, -3.35, -0.7)), grip);      // he holds one palm out, the other hand is a fist
       if (last) W.lerp(V2.set(1.0, 6.62, 3.4), last).add(V2.set(0.5, 0, 1).multiplyScalar(Math.sin(last * Math.PI) * 0.7));      // the raised hand of the last picture
       // the hand: open and thrown back, or a fist with the knuckles down; over the knee; at his side with the thumb to the front
       const dir = turnBack(be([mix(s * 0.62, s * 0.92, jet), mix(-0.78, -0.12, jet), 0.1], front ? [s * 0.8, -0.6, 0.05] : [0, -1, 0.12])).lerp(turnBack([-s * 0.1, -0.7, 0.75]), knee).lerp(turnBack([s * 0.06, -1, 0.1]), hang).lerp(V2.set(s * 0.08, 0.97, -0.05), aim).lerp(V2.set(-0.25, -0.95, 0.05), grip).lerp(V2.set(0.18, 0.9, 0.39), last).normalize();
@@ -582,7 +590,7 @@ window.ROBOT3D = (() => {
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); V3 = va(); ONE = va();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 120);
-    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uMouth: { value: 0 }, uMask: { value: 0 } };
+    mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uShot: { value: new THREE.Vector2() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uMouth: { value: 0 }, uMask: { value: 0 } };
     robot = new THREE.SkinnedMesh(geometry(M, M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot); suitBuild();
     // lights: a soft box in front, one behind each shoulder, a big weak one below
     THREE.RectAreaLightUniformsLib.init();
@@ -944,10 +952,13 @@ window.ROBOT3D = (() => {
   }
   function muzzleMove() {
     const l = lights.fist; if (!l.userData.home) l.userData.home = l.position.clone(); if (fallT < 0) { l.position.x = l.userData.home.x; l.position.z = l.userData.home.z; }
-    { const g = Math.max(gun, other); if (g > 0 && !(fall.aim > g)) mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); } if (shot < 0) return;
-    muzzle.p = place(robot.pose8[M.bones.indexOf("wrist.L")], v3(M.fold.L.palm)).applyMatrix4(robot.matrixWorld);
-    const load = shot < FIRE ? ramp(shot, 0, FIRE) : 0; mat.uPalm.value.addScaledVector(V1.set(5, 5.5, 6), load * 0.6 + kick * 2.4);
-    l.position.copy(muzzle.p); l.position.z += 0.7; l.intensity = 10 * load + 60 * kick;
+    { const g = Math.max(gun, other); if (g > 0 && !(fall.aim > g)) mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); }
+    let most = 0; mat.uShot.value.set(0, 0);
+    for (const a of arms) {
+      if (a.shot < 0) continue; const S = a.s > 0 ? "L" : "R"; a.p = place(robot.pose8[M.bones.indexOf("wrist." + S)], v3(M.fold[S].palm)).applyMatrix4(robot.matrixWorld);
+      const load = a.shot < FIRE ? ramp(a.shot, 0, FIRE) : 0, bright = 10 * load + 60 * a.kick; mat.uShot.value[a.s > 0 ? "x" : "y"] = load * 0.6 + a.kick * 2.4;
+      if (bright > most) { most = bright; l.position.copy(a.p); l.position.z += 0.7; l.intensity = bright; }
+    }
   }
   // a slower device gets a slightly smaller picture, then no cast shadow: smooth comes first
   function tune(ms) {

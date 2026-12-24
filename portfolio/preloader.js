@@ -225,10 +225,10 @@
   }
 
   /* ---------- the shot from his palm ---------- */
-  let shotAt = -1;
-  function drawShot() {
-    const q = R3.shooting && R3.shooting(); if (!q) { shotAt = -1; return; }
-    if (shotAt < 0 || q.s < shotAt) load(q.fire - q.s); shotAt = q.s;
+  const shotAt = { left: -1, right: -1 };
+  function drawShot(side) {
+    const q = R3.shooting && R3.shooting(side); if (!q) { shotAt[side] = -1; return; }
+    if (shotAt[side] < 0 || q.s < shotAt[side]) load(q.fire - q.s); shotAt[side] = q.s;
     const h = H / U, w = W / U, spot2 = (k) => { const p = q.at(k); return [(p.x - 0.5) * w, (p.y - 0.5) * h, p.unit * h]; }, [x, y, one] = spot2(0), f = q.s - q.fire;
     const glow = (x, y, r, a, warm = 1) => { if (a < 0.01 || r < 0.5) return; const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(255,255,255,${a})`); c.addColorStop(0.18, `rgba(255,250,244,${a * 0.92})`); c.addColorStop(0.4, `rgba(255,214,188,${a * 0.42 * warm})`); c.addColorStop(0.7, `rgba(190,205,255,${a * 0.12})`); c.addColorStop(1, "rgba(160,200,255,0)"); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); };
     g.globalCompositeOperation = "lighter";
@@ -246,10 +246,10 @@
     if (f > 0.1) for (let i = 0; i < 7; i++) { const k = f - 0.1 - i * 0.07; if (k < 0) continue; const r = one * (0.25 + k * 0.8), px = x + Math.sin(i * 2.1 + k * 2) * one * 0.25, py = y - k * one * 1.3, a = 0.13 * (1 - clamp(k / 1.5)), c = g.createRadialGradient(px, py, 0, px, py, r); c.addColorStop(0, `rgba(190,205,225,${a})`); c.addColorStop(1, "rgba(190,205,225,0)"); g.fillStyle = c; g.fillRect(px - r, py - r, r * 2, r * 2); }      // a little smoke
   }
   // his shot sounds as in the recording in robot-sound.js, its bang falling on the moment the light leaves his palm
-  const BANG = 0.17; let shotSound = null;
+  const BANG = 0.17; let shotSound = null, lastLoad = -9;
   function load(left) {
     if (!ac || ac.state !== "running") return; const n = ac.currentTime; for (let i = 0; i < 4; i++) hiss(n + i * 0.06, "bandpass", 2600, 0.1, 0.02);      // the fingers closing
-    if (!shotSound) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = shotSound; v.gain.value = 1; s.connect(v).connect(ac.destination); s.start(n + Math.max(0, left - BANG));
+    if (!shotSound) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = shotSound; v.gain.value = n - lastLoad < 0.4 ? 0.5 : 1; lastLoad = n; s.connect(v).connect(ac.destination); s.start(n + Math.max(0, left - BANG));
   }
 
   // the pieces the glass falls into: rings and spokes round the last hit
@@ -285,7 +285,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t); if (!plain) drawBits();
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawDust(); drawEmbers(dt); g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(); }
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawDust(); drawEmbers(dt); g.setTransform(U, 0, 0, U, W / 2, H / 2); for (const side of ["left", "right"]) { g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(side); } }
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     if (down() < 0) word(TITLE, t, NAME, 4.85, 168, 0.82); if (down() < 0) word("HELLO", t, T.hello, 6.9, 215, 0.36, true); if (down() < 0) word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); if (down() < 0) word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -353,7 +353,7 @@
   function mask() { const to = R3.change(); if (to === "mask") maskOn(); else if (to) maskOff(); if (talker && to) talker.change(to); }
   addEventListener("click", (e) => {
     if (over || !ready || e.target === skipBtn || onBar(e) || dragged > 14) return; cx = e.clientX; cy = e.clientY;
-    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); mask(); } else if (h && onHand(h)) { hear(); if (R3.fire()) tink(); } else if (h && onHand(h, 0)) { hear(); R3.lift("left"); tink(); } return; }      // standing: the light in his chest is for the mask, his right hand goes up and shoots, his left goes up and down
+    if (down() >= 0) { const h = R3.heart(); if (h && onHeart(h)) { hear(); mask(); } else if (h && (onHand(h) || onHand(h, 0))) { hear(); if (R3.fire(off(R3.palms()[0]) < off(R3.palms()[1]) ? "left" : "right")) tink(); } return; }      // standing: the light in his chest is for the mask, each hand goes up and shoots
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; gripAt = now; hear(); tink(); }
   });
@@ -364,7 +364,7 @@
     point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
     swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
-    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, shoot() { const f = R3.fire(); if (f) tink(); return f; }, mask, zoom: (d) => R3.zoom(d),
+    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, shoot(side) { const f = R3.fire(side); if (f) tink(); return f; }, mask, zoom: (d) => R3.zoom(d),
   };
   let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
@@ -403,7 +403,7 @@
       if (fellFor < 0) wind();
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); strike(); crash(1); }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest light: mask · Click his hands: they go up, the right one shoots" : "He is up · Scroll to enter the site"; }
+      if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest light: mask · Click the light in a hand: it shoots" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself

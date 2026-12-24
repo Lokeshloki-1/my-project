@@ -3,7 +3,7 @@
 
    While he hangs behind the glass:  your hand moves his; a fast sideways swipe cuts the wires; a fist is a punch
    Once he stands:                   an open palm lifts his hand on the same side, and he lowers it when yours goes away;
-                                     close the hand on the right and open it: he shoots; two fingers (V): the mask;
+                                     close either hand and open it: his hand on that side shoots; two fingers (V): the mask;
                                      both palms: move them apart or together to zoom */
 (() => {
   const boot = document.getElementById("boot"), DO = window.ROBOT_HANDS; if (!boot || !DO) return;      // DO: what the hands can do, from preloader.js
@@ -69,7 +69,7 @@
       const h = got[s], k = side[s] = side[s] || { open: 0, gone: 0, fist: 0, up: false };
       if (h && h.sign === "Open_Palm") {
         k.open = k.open || now; k.gone = 0; if (!k.up && now - k.open > 0.15) { k.up = true; DO.lift(s, true); say("Hand up"); }
-        if (s === "right" && k.fist && now - k.fist > 0.12 && now - k.last < 0.9) { if (DO.shoot()) say("Shoot"); }
+        if (k.fist && now - k.fist > 0.12 && now - k.last < 0.9) { if (DO.shoot(s)) say("Shoot"); }
         k.fist = 0;
       } else k.open = 0;
       if (h && h.sign === "Closed_Fist") { k.fist = k.fist || now; k.last = now; k.gone = 0; } else if (k.fist && now - k.last > 0.9) k.fist = 0;
