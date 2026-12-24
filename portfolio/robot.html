@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mukesh portfolio</title>
+  <meta name="claude:search" content="A 3D robot behind glass, made with three.js. Scrolling makes it punch and crack the glass; touching a wire and moving cuts it, and when all wires are cut the robot falls, then stands up on its legs. Similar to an interactive intro, 3D character demo or portfolio opening." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@800&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="boot">
+    <canvas id="boot3d" aria-hidden="true"></canvas>
+    <canvas id="bootCv" aria-hidden="true"></canvas>
+    <p class="boot__hint">Touch a wire and move to cut it · Click a palm for orange · Scroll to break the glass</p>
+    <div class="boot__foot"><span class="boot__n" aria-hidden="true"><b id="bootN">00</b> %</span><button type="button" id="bootSkip">Skip</button></div>
+  </div>
+
+  <script>window.PROFILE = { name: "Mukesh" }; window.ROBOT_ONLY = true;</script>
+  <script src="three.min.js"></script>
+  <script src="robot-model.js"></script>
+  <script src="robot3d.js"></script>
+  <script src="preloader.js"></script>
+</body>
+</html>

@@ -151,7 +151,7 @@
     return rays.concat(rings);
   }
   function ripple(t) {
-    const left = 1 - ramp(t, 4.3, 4.9); if (left <= 0) return;
+    const left = 1 - ramp(t, 4.3, 4.9); if (left <= 0 || down() >= 0) return;
     g.lineJoin = "round";
     landed.forEach((hit, i) => {
       if (!hit) return; const age = now - hit.at;
@@ -204,7 +204,7 @@
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) drawDust();
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
-    word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); word("COME IN", t, T.word, 0, 215, 0.42, true);
+    if (down() < 0) word(TITLE, t, NAME, 4.85, 168, 0.82); if (down() < 0) word("HELLO", t, T.hello, 6.9, 215, 0.36, true); if (down() < 0) word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); if (down() < 0) word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
   }
 
@@ -213,8 +213,9 @@
   const fit = () => { size(); shards = snap = null; };
   fit(); addEventListener("resize", () => { fit(); if (!over) wake(); });
   if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").then(() => { shards = null; }, () => {});
-  const go = (d) => { if (down() >= 0) { if (d > 0 && down() > R3.risesAt + 2.5) skip(); return; } quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, TOTAL); };
-  const skip = () => { if (down() >= 0) lift(); t = Math.max(t, END); want = TOTAL; quick = true; };
+  const alone = !!window.ROBOT_ONLY; if (alone) skipBtn.style.display = "none";
+  const go = (d) => { if (down() >= 0) { if (!alone && d > 0 && down() > R3.risesAt + 2.5) skip(); return; } quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, alone ? END - 0.05 : TOTAL); };
+  const skip = () => { if (alone) return; if (down() >= 0) lift(); t = Math.max(t, END); want = TOTAL; quick = true; };
 
   addEventListener("wheel", (e) => {
     const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1);
@@ -239,17 +240,10 @@
   addEventListener("pointerdown", (e) => { cx = e.clientX; cy = e.clientY; near = true; held = [cx, cy]; dragged = 0; if (!over && e.pointerType === "mouse" && e.target !== skipBtn) e.preventDefault(); }, { passive: false });
   function cut(x, y) {
     if (!held) return; dragged += Math.hypot(x - held[0], y - held[1]);
-    if (!over && ready && (x !== held[0] || y !== held[1])) R3.slash(held[0] / innerWidth, held[1] / innerHeight, x / innerWidth, y / innerHeight);
+    if (!over && ready && Math.abs(x - held[0]) > Math.abs(y - held[1])) R3.slash(held[0] / innerWidth, held[1] / innerHeight, x / innerWidth, y / innerHeight);
     held = [x, y];
   }
-  let hover = null;                                                 // where the mouse was last: moving it sideways across a wire cuts it
-  addEventListener("pointermove", (e) => {
-    if (e.pointerType === "touch") return; const x = e.clientX, y = e.clientY;
-    if (held) dragged += Math.hypot(x - held[0], y - held[1]), held = [x, y];
-    if (hover && !over && ready && shown > 0.3 && Math.abs(x - hover[0]) > Math.abs(y - hover[1])) R3.slash(hover[0] / innerWidth, hover[1] / innerHeight, x / innerWidth, y / innerHeight);
-    hover = [x, y];
-  }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => { hover = null; });
+  addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; if (e.buttons & 1) cut(e.clientX, e.clientY); else held = null; }, { passive: true });
   addEventListener("touchmove", (e) => cut(e.touches[0].clientX, e.touches[0].clientY), { passive: true, capture: true });
   addEventListener("pointerup", () => { held = null; });
   addEventListener("pointermove", (e) => { cx = e.clientX; cy = e.clientY; near = true; if (e.pointerType !== "touch") { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
@@ -302,11 +296,11 @@
     // once he is falling the story waits
     const fell = ready ? down() : -1;
     if (fell >= 0) {
-      t = want = was; blow = null; due = []; lit = false;
+      t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
       if (fellFor < R3.landsAt + 0.18 && fell >= R3.landsAt + 0.18) crash(0.3);
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.risesAt + 2.5) { boot.classList.add("down"); hint.textContent = "He is up · Scroll to enter the site"; }
+      if (fell > R3.risesAt + 2.5) { boot.classList.add("down"); hint.textContent = alone ? "He is up" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
