@@ -6,7 +6,7 @@
    the glass breaks onto the site. Stop, and it stops; scroll up, and it all
    runs backwards (also from the top of the site).
    The robot itself is live 3D (robot3d.js, three.js): its face and eyes follow
-   the mouse, and a button on the right turns its light orange. The scroll, the
+   the mouse, and a mouse on a palm folds that hand and turns the background orange. The scroll, the
    cracks, the words, the sparks and the falling glass are here.
    Turn it off in data.js.
 ========================================================= */
@@ -45,7 +45,7 @@
   let ready = false;
   R3.start(cv3).then((ok) => { ok ? ready = true : finish(); }, (e) => { console.error(e); finish(); });
   cv3.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (!over) finish(); });
-  let lookX = 0, lookY = 0, near = false, cx = 0, cy = 0, orange = false, warmth = 0;   // where it looks, -1 to 1; the mouse on the screen; the orange light
+  let lookX = 0, lookY = 0, near = false, cx = 0, cy = 0, warmth = 0; const curl = { L: 0, R: 0 };   // where it looks, -1 to 1; the mouse on the screen; orange behind; how far each hand has folded
 
   /* ---------- later: the words and the sparks ---------- */
   const T = { near: 4.75, hello: 5.75, cut: 7.35, blue: 8.75, wake: 9.55, word: 10.1, warm: 10.6, end: 11.4 };   // moments, in seconds
@@ -122,7 +122,7 @@
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
-    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), show: plain ? 1 : ease(clamp(shown / 0.9)) });
+    R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2 + Math.sin(now * 71) * jolt * 6 * U, H / 2 + Math.cos(now * 83) * jolt * 5 * U); drawCracks(t);
@@ -166,13 +166,11 @@
   const KEYS = { ArrowDown: 0.4, PageDown: 1.2, " ": 1.2, ArrowUp: -0.4, PageUp: -1.2, Home: -TOTAL };
   addEventListener("keydown", (e) => {
     if (over || e.ctrlKey || e.metaKey || e.altKey || e.key === "Tab") return;
-    if ((e.target === skipBtn || e.target === tintBtn) && (e.key === "Enter" || e.key === " ")) return;
+    if (e.target === skipBtn && (e.key === "Enter" || e.key === " ")) return;
     if (e.key in KEYS) go(KEYS[e.key]); else if (e.key === "Escape" || e.key === "End" || e.key === "Enter") skip(); else return;
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
   skipBtn.addEventListener("click", skip);
-  const tintBtn = document.getElementById("bootTint");      // orange light, on and off
-  tintBtn.addEventListener("click", () => { orange = !orange; tintBtn.setAttribute("aria-pressed", orange); tintBtn.blur(); });
 
   let raf = 0;
   const wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
@@ -180,7 +178,11 @@
     raf = 0; if (over) return;
     real = ms - (last || ms); dt = Math.min(0.05, real / 1000); last = ms; now += dt;
     if (ready) shown += dt;
-    warmth = clamp(warmth + (orange ? dt : -dt) * 1.6);
+    // the mouse in the middle of a palm: that hand folds its fingers and the background turns orange
+    let touched = null;
+    if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (Math.hypot(cx - h.x * innerWidth, cy - h.y * innerHeight) < reach && !(h.side === "R" && t > 0.25 && t < 4.1)) touched = h.side; }     // not while it punches with it
+    for (const s of ["L", "R"]) curl[s] = clamp(curl[s] + (touched === s ? dt * 3 : -dt * 3));
+    warmth = clamp(warmth + (touched ? dt : -dt) * 2);
     // the face looks at the mouse; without one it looks about by itself
     toX = Math.sin(now * 0.6) * 0.22; toY = Math.sin(now * 0.43) * 0.15;
     if (near && ready && shown > 0.05) { const m = R3.at(0, 7.95, 1); toX = clamp((cx / innerWidth - m[0]) / 0.42, -1, 1); toY = clamp((cy / innerHeight - m[1]) / 0.45, -1, 1); }
