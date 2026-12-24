@@ -623,30 +623,30 @@ window.ROBOT3D = (() => {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("pa", new THREE.BufferAttribute(pa, 4)); g.setAttribute("pb", new THREE.BufferAttribute(pb, 4)); g.setIndex(new THREE.BufferAttribute(ix, 1));
       const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: !over, uniforms: { map: { value: map }, age: { value: 0 }, amt: { value: 0 }, thick: { value: 0 } },
         vertexShader: `attribute vec4 pa, pb; uniform float age, amt, thick; varying vec2 at, mid; varying vec4 way; varying float a, high, side;
-          void main() { vec3 c = pa.xyz; float size = pa.w, turn = pb.x + pb.z * age * .16; a = amt; ${move}
+          void main() { vec3 c = pa.xyz; float size = pa.w, turn = pb.x + pb.z * age * .05; a = amt; ${move}
             float s = sin(turn), k = cos(turn); way = vec4(k, s, -s, k); vec2 q = position.xy; mid = q; at = (q * .49 + .5 + vec2(mod(position.z, 2.), floor(position.z / 2.))) * .5; q = vec2(q.x * k - q.y * s, q.x * s + q.y * k) * size; high = c.y + q.y; side = abs(c.x + q.x);
             vec4 v = modelViewMatrix * vec4(c.x, c.y + ${FLOOR.toFixed(2)}, c.z, 1.); v.xy += q; gl_Position = projectionMatrix * v; if (a < .004) gl_Position = vec4(2., 2., 2., 1.); }`,
         fragmentShader: `uniform sampler2D map; uniform float thick; varying vec2 at, mid; varying vec4 way; varying float a, high, side;
           void main() { vec4 t = texture2D(map, at); vec2 n = t.xy * 2. - 1.; n = n.x * way.xy + n.y * way.zw; float light = clamp(.5 + .42 * n.y + .2 * n.x, 0., 1.) * mix(.55, 1., t.z);
-            float k = t.a * a * smoothstep(1., .62, length(mid)) ${open ? "* smoothstep(4., 15., side)" : ""} * ${over ? "mix(smoothstep(0., 6., high), 1., thick)" : "smoothstep(-.1, 1.3, high)"}; gl_FragColor = vec4(mix(vec3(.035, .042, .058), vec3(.46, .5, .58), light * light * (3. - 2. * light)) * ${over ? "1." : "(.75 + .5 * exp(-high * .16))"}, k * ${over ? ".9" : ".62"}); }` }));
+            float k = pow(t.a, 1. + 1.6 * (1. - a)) * a * smoothstep(1., .62, length(mid)) ${open ? "* smoothstep(4., 15., side)" : ""} * ${over ? "mix(smoothstep(0., 6., high), 1., thick)" : "smoothstep(-.1, 1.3, high)"}; gl_FragColor = vec4(mix(vec3(.035, .042, .058), vec3(.46, .5, .58), light * light * (3. - 2. * light)) * ${over ? "1." : "(.75 + .5 * exp(-high * .16))"}, k * ${over ? ".9" : ".62"}); }` }));
       m.frustumCulled = m.visible = false; if (over) m.renderOrder = 9; scene.add(m); return m;
     };
     const wall = [], front = [], bank = [];
     for (let i = 0; i < 20; i++) { const s = i % 2 ? 1 : -1; wall.push({ x: s * rnd(2, 24), y: rnd(0.8, 2.4), z: rnd(-5, -3.2), r: rnd(3.5, 6), fast: rnd(2.8, 4.2) }); }      // what the blow throws out along the floor
     for (let i = 0; i < 34; i++) { const x = rnd(-17, 17); wall.push({ x, y: rnd(2, 15) * (1 - 0.4 * Math.abs(x) / 17), z: rnd(-8, -4), r: rnd(5.5, 9), fast: rnd(1.5, 2.6) }); }           // and what rises behind him
     for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1; front.push({ x: s * rnd(9, 22), y: rnd(0.3, 2.2), z: rnd(6, 9.4), r: rnd(2.4, 5.2), fast: rnd(1.8, 3.8) }); }                    // a little in front, at both sides
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) { const x = (i - 3.5) * 6.6 + rnd(-2.2, 2.2), y = j * 4.6 - 2 + rnd(-1.5, 1.5); bank.push({ x, y, z: rnd(8.5, 12.5), r: rnd(6.5, 9.5), late: 0.62 * Math.exp(-x * x / 110) + 0.12 * j / 5 + rnd(0, 0.16) }); }
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) { const x = (i - 3.5) * 6.6 + rnd(-2.2, 2.2), y = j * 4.6 - 2 + rnd(-1.5, 1.5); bank.push({ x, y, z: rnd(8.5, 12.5), r: rnd(6.5, 9.5), late: 0.3 * j / 5 + rnd(0, 0.5) }); }
     const burst = "float g = 1. - exp(-age * pb.y); c.x *= g; c.y = c.y * (1. - exp(-age * 1.3)) + age * .28; size *= .3 + .7 * (1. - exp(-age * 1.9)) + .02 * age; a *= smoothstep(0., .12, age);";
-    // the bank closes from both sides and opens again from the middle; the puffs drift aside as they thin out
-    smoke = { wall: cloud(wall, burst), front: cloud(front, burst, false, true), bank: cloud(bank, "a = smoothstep(0., .62, amt * 1.55 - pb.w); a *= a; c.x += (c.x < 0. ? -1. : 1.) * (1. - a) * 7. + .5 * sin(age * .5 + pb.x); c.y += .5 * sin(age * .37 + pb.x * 2.); size *= .8 + .2 * a;", true) };
+    // the bank never moves sideways: each puff comes and goes where it is, spreading a little as it thins
+    smoke = { wall: cloud(wall, burst), front: cloud(front, burst, false, true), bank: cloud(bank, "a = smoothstep(0., .62, amt * 1.55 - pb.w); a *= a; size *= 1.12 - .12 * a;", true) };
     const flat = smoke.haze = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { amt: { value: 0 } }, vertexShader: "varying vec2 p; void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: "varying vec2 p; uniform float amt; void main() { gl_FragColor = vec4(.13, .145, .18, amt * smoothstep(1., .55, length(p / vec2(36., 21.)))); }" }));      // so that nothing of him shows between the puffs
     flat.position.set(0, FLOOR + 9, 8); flat.renderOrder = 8; flat.visible = false; scene.add(flat); smoke.all = [smoke.wall, smoke.front, smoke.bank, flat];
   }
-  function smokeMove() {
-    const u = fallT - HIT, on = fallT >= 0 && u > 0, gone = u > HIDE, full = on ? clamp((u - 0.7) / 4.1) * (1 - clamp((u - WALK - 0.3) / (ARRIVES + 2.4 - WALK))) : 0, amt = on ? 1 - ramp(u, ARRIVES + 0.5, ARRIVES + 5.5) : 0, put = (m, a) => { m.visible = a > 0.004; const w = m.material.uniforms; w.amt.value = a; if (w.age) w.age.value = Math.max(0, u); };
+  function smokeMove() {                                           // left: how much of the cloud behind him is to be seen; many puffs lie over each other, so each must thin out much sooner
+    const u = fallT - HIT, on = fallT >= 0 && u > 0, gone = u > HIDE, full = on ? clamp((u - 0.7) / 4.1) * (1 - clamp((u - WALK - 0.3) / (ARRIVES + 2.4 - WALK))) : 0, left = on ? 1 - clamp((u - ARRIVES + 1.2) / 7) : 0, amt = Math.min(1, (1 - (1 - left) ** (1 / 5)) / 0.6), put = (m, a) => { m.visible = a > 0.004; const w = m.material.uniforms; w.amt.value = a; if (w.age) w.age.value = Math.max(0, u); };
     put(smoke.wall, full > 0.995 ? 0 : amt); put(smoke.front, full > 0.995 ? 0 : amt * (1 - ramp(u, WALK + 1, ARRIVES + 2))); put(smoke.bank, full); put(smoke.haze, clamp((full - 0.2) / 0.78) ** 2); veil = clamp((full - 0.2) / 0.75) ** 1.5; smoke.bank.material.uniforms.thick.value = veil;
-    smoke.wall.position.z = gone ? -11 * (1 - ramp(u, ARRIVES - 1.6, ARRIVES + 1.4)) : 0;      // once he is hidden the wall stands behind the place he comes from
+    smoke.wall.position.z = gone ? -11 : 0;      // once he is hidden the wall stands behind the place he comes from
     // what is seen of him first: the light in his chest, dim and then bright; then his eyes; then the smoke opens
     const lamp = post.last.uniforms, there = 1 - ramp(u, WALK + 1.8, ARRIVES), blink = (s) => (s < 0 ? 0 : s < 0.32 ? (Math.sin(s * 60) > 0 ? 0.8 : 0.15) : 1), chest = on ? ramp(u, HIDE + 0.25, HIDE + 1) * there * (0.85 + 0.15 * Math.sin(u * 7)) : 0, eyes = on ? blink(u - WALK - 0.2) * there : 0;
     lamp.asp.value = VIEW.x / VIEW.y; lamp.lampSize.value = 0.87 / (VIEW.y * camera.position.distanceTo(V1.copy(reactor.position).applyMatrix4(robot.matrixWorld)) / 16); const spot = (w, p, k) => { if (k > 0.002) { const a = at(p.x, p.y, p.z); w.value.set(a[0], 1 - a[1], k); } else w.value.set(0, 0, 0); };
