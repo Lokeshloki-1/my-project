@@ -3,7 +3,7 @@
 from functools import lru_cache
 
 from cryptography.fernet import Fernet
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     openai_call_model: str = "gpt-realtime-2.1"
 
     frontend_origins: str = "http://localhost:5173"
-    public_url: str = "http://localhost:8000"
+    public_url: str = Field("http://localhost:8000", validation_alias=AliasChoices("PUBLIC_URL", "RENDER_EXTERNAL_URL"))  # Render sets the second one
     allow_registration: bool = False
 
     google_client_id: str = ""
@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     @field_validator("encryption_key")
     @classmethod
     def _valid_fernet(cls, value):
+        value = value.replace("+", "-").replace("/", "_")  # keys made by a host's generator use the other base64 alphabet
         Fernet(value)
         return value
 

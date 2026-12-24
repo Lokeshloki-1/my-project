@@ -1,0 +1,34 @@
+# Runs Mark's backend and database on Render.
+# Free plans: the backend sleeps after 15 quiet minutes, so reminders and Telegram stop then, and the database ends after 30 days.
+# To keep Mark on all the time, change the two "plan" lines to the ones in the comments.
+databases:
+  - name: mark-db
+    plan: free # basic-256mb
+    region: singapore
+    postgresMajorVersion: "16"
+    ipAllowList: [] # only the backend can reach it
+
+services:
+  - type: web
+    name: mark-ai-api
+    runtime: docker
+    plan: free # starter
+    region: singapore
+    branch: claude/admiring-faraday-gtw8qb
+    dockerfilePath: ./mark/backend/Dockerfile
+    dockerContext: ./mark/backend
+    numInstances: 1
+    healthCheckPath: /api/health
+    buildFilter:
+      paths: [mark/backend/**]
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: mark-db, property: connectionString }
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: FRONTEND_ORIGINS
+        sync: false # Render asks for it: the website's https address
+      - key: OPENAI_API_KEY
+        sync: false # Render asks you for it

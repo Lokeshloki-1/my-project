@@ -2,6 +2,10 @@
 
 You deploy two things: the website to Netlify, and the backend to a host that runs a Docker container all the time (a small VPS, Render, Railway, Fly.io…). Netlify can't run the backend, because it must stay on and hold live connections.
 
+## The quick way: Render
+
+In Render choose New → Blueprint, pick this repository, set the branch, and set the Blueprint path to `mark/render.yaml`. It creates the database and the backend with every variable below, and asks only for `OPENAI_API_KEY` and `FRONTEND_ORIGINS` (the website's address). The file explains the free plans' limits. Then go to step 3.
+
 ## 1. Database
 
 Create a PostgreSQL 16 database, preferably with daily backups. Copy its address. `postgres://` and `postgresql://` both work.
