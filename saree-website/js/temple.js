@@ -1,5 +1,5 @@
-// The way in: a temple raised stone by stone as you scroll, its doors, its corridor, then the shop.
-// The stones are pieces of one photograph (img/temple/), so the carving is exactly as pictured.
+// The way in: a temple that drops into place in three parts as you scroll, its doors, the sarees inside, then the shop.
+// The stone is one photograph (img/temple/), so the carving is exactly as pictured.
 
 const skip = location.hash || matchMedia('(prefers-reduced-motion: reduce)').matches || !document.createElement('canvas').getContext('webgl2')
 if (!skip) start()
@@ -12,7 +12,7 @@ function start() {
   const space = document.createElement('div'); space.id = 'templeSpace'
   document.querySelector('#stage').before(space)
   const ui = document.createElement('div'); ui.id = 'temple'
-  ui.innerHTML = `<div class="dawn"></div><div class="gold-sky"></div><div class="sun"></div><canvas class="scene"></canvas><div class="beams"></div><div class="shine"></div><span class="down" aria-hidden="true"></span><button class="past">Skip to the shop ›</button>`
+  ui.innerHTML = `<div class="dawn"></div><div class="gold-sky"></div><div class="sun"></div><div class="inside"></div><canvas class="scene"></canvas><div class="beams"></div><div class="shine"></div><span class="down" aria-hidden="true"></span><button class="past">Skip to the shop ›</button>`
   document.body.append(ui)
   ui.querySelector('.past').onclick = () => scrollTo({ top: space.offsetHeight, behavior: 'instant' })
   const end = () => space.offsetHeight
@@ -24,7 +24,8 @@ async function run(ui, end) {
   const THREE = await import('../vendor/three.module.min.js')
   const loader = new THREE.TextureLoader()
   const load = async n => { const t = await loader.loadAsync(`img/temple/${n}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }
-  const [front, inner, walk, guardL, guardR, bushL, bushR] = await Promise.all(['front', 'inner', 'walk', 'guard-l', 'guard-r', 'bush-l', 'bush-r'].map(load))
+  const [front, inner, walk, guardL, guardR] = await Promise.all(['front', 'inner', 'walk', 'guard-l', 'guard-r'].map(load))
+  const women = await Promise.all(['wine', 'royal', 'emerald', 'coral', 'turquoise', 'plum'].map(async id => { const t = await loader.loadAsync(`img/cut-${id}.webp`); t.colorSpace = THREE.SRGBColorSpace; return t }))
 
   const canvas = ui.querySelector('.scene')
   const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' })
@@ -41,71 +42,36 @@ async function run(ui, end) {
     return g
   }
 
-  /* ---------- the stones ---------- */
+  /* ---------- the temple, in three parts ---------- */
   const face = mat(front), back = [.55, .42, .32, .24].map(k => mat(front, k))
-  const mirror = mat(front, .7)
-  const blocks = []
-  function block(geo, faceMat, sides, x, y, z, t0, dur, drop) {
-    const g = new THREE.Group(); mesh(geo, faceMat, 0, 0, 0, g)
-    sides.forEach((m, i) => mesh(geo, m, 0, 0, -.08 * (i + 1), g))
-    scene.add(g)
-    const image = mesh(geo, faceMat === face ? mirror : faceMat, x, -y, z); image.scale.y = -1
-    blocks.push({ g, image, x, y, z, t0, dur, drop })
-  }
-  // one course of stones: from py y0 to y1, cut at the given px, dropped one after another between t0 and t1
   const DROP = 24
-  function course(y0, y1, xs, t0, t1) {
-    const n = xs.length - 1
-    for (let i = 0; i < n; i++) {
-      const x0 = xs[i], x1 = xs[i + 1]
-      block(cut(x0, y0, x1, y1), face, back, X((x0 + x1) / 2), Y((y0 + y1) / 2), 0, t0 + (t1 - t0) * .6 * i / Math.max(1, n - 1), (t1 - t0) * .4, DROP)
-    }
+  // from py y0 to y1 of the photograph, landing between t0 and t1
+  function part(y0, y1, t0, t1) {
+    const g = new THREE.Group(), geo = cut(0, y0, 1091, y1)
+    mesh(geo, face, X(545.5), Y((y0 + y1) / 2), 0, g)
+    back.forEach((m, i) => mesh(geo, m, X(545.5), Y((y0 + y1) / 2), -.08 * (i + 1), g))
+    scene.add(g)
+    return { g, t0, dur: t1 - t0, base: Y(y1) }
   }
-  const wall = [0, 100, 174, 300, 366, 430, 540, 641, 705, 772, 897, 985, 1091]
-  course(855, 915, [0, 110, 230, 340, 430, 641, 750, 860, 975, 1091], .02, .09)    // adhisthanam
-  course(785, 855, [0, 90, 200, 320, 430, 641, 770, 880, 1000, 1091], .07, .14)
-  course(695, 785, wall, .12, .19); course(605, 695, wall, .17, .24); course(505, 605, wall, .22, .29)
-  course(455, 505, [0, 120, 250, 350, 545, 740, 840, 960, 1091], .28, .35)       // gateway beam
-  course(330, 455, [0, 110, 175, 300, 390, 490, 590, 690, 790, 915, 970, 1091], .39, .46)
-  course(235, 330, [150, 260, 380, 470, 620, 710, 830, 940], .45, .50)
-  course(150, 235, [180, 300, 430, 545, 660, 790, 900], .49, .54)
-  course(75, 150, [230, 330, 450, 545, 640, 760, 860], .53, .58)
-  course(0, 75, [240, 330, 413, 490, 562, 643, 720, 850], .58, .65)              // kalasam
-  // the two guardians step into their niches
-  ;[[guardL, 237, .345], [guardR, 834, .37]].forEach(([tex, px, at]) => {
-    const m = mat(tex, 1.05)
-    block(new THREE.PlaneGeometry(1.26, 2.38), m, [mat(tex, .4)], X(px), Y(631), .12, at, .05, DROP)
-  })
-  // the compound wall runs on to both sides, rising with the temple's own walls
-  const compound = []
-  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-    const w = mesh(cut(0, 600, 160, 915), mat(front, .5), side * (5.45 + .8 + i * 1.6), 1.575, -.45)
-    w.scale.x = (i % 2 ? 1 : -1) * side; compound.push([w, .12 + i * .035])
-  }
+  const parts = [part(505, 915, .04, .2), part(235, 505, .24, .4), part(0, 235, .44, .6)]
+  // the two guardians ride down in their niches
+  for (const [tex, px] of [[guardL, 237], [guardR, 834]]) mesh(new THREE.PlaneGeometry(1.26, 2.38), mat(tex, 1.05), X(px), Y(631), .02, parts[0].g)
 
-  // dust where each stone lands
+  // dust where each part lands
   const dot = document.createElement('canvas'); dot.width = dot.height = 64
   const dg = dot.getContext('2d'), puffGrad = dg.createRadialGradient(32, 32, 2, 32, 32, 32); puffGrad.addColorStop(0, '#e8cfa8cc'); puffGrad.addColorStop(1, '#e8cfa800'); dg.fillStyle = puffGrad; dg.fillRect(0, 0, 64, 64)
   const dustTex = new THREE.CanvasTexture(dot); dustTex.colorSpace = THREE.SRGBColorSpace
-  blocks.filter(b => b.t0 >= 0).forEach((b, i) => { if (i % 2) return; b.dust = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, depthWrite: false, opacity: 0 })); b.dust.position.set(b.x, b.y - .3, .4); scene.add(b.dust) })
+  parts.forEach((b, i) => {
+    const half = [5.2, 4.6, 2.8][i]
+    b.dust = Array.from({ length: 9 }, (_, k) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, depthWrite: false, opacity: 0 })); s.position.set(-half + k * half / 4, b.base, .5); scene.add(s); return s })
+  })
 
-  /* ---------- the ground: wet stone, a fence either side, the bushes ---------- */
   const CX = -.1
-  const floor = (w, len, x, z, k, repeat, opacity) => {
+  // the wet stone floor, inside the doorway only
+  const floor = (w, len, x, z, k, repeat) => {
     const t = walk.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); t.needsUpdate = true
-    const m = mat(t, k, { alphaTest: 0, transparent: true, opacity, depthWrite: false })
-    const o = mesh(new THREE.PlaneGeometry(w, len), m, x, 0, z); o.rotation.x = -Math.PI / 2; return o
+    const o = mesh(new THREE.PlaneGeometry(w, len), mat(t, k, { alphaTest: 0 }), x, 0, z); o.rotation.x = -Math.PI / 2; return o
   }
-  floor(3.2, 22, CX, 11, 1, [1, 1.7], .74)
-  floor(14, 22, CX - 8.6, 11, .5, [4.4, 1.7], .82); floor(14, 22, CX + 8.6, 11, .5, [4.4, 1.7], .82)
-  const metal = new THREE.MeshBasicMaterial({ color: '#8d714c' }); tinted.push([metal, 1, metal.color.clone()])
-  const post = new THREE.BoxGeometry(.05, .62, .05), bar = new THREE.BoxGeometry(.04, .04, 12)
-  const posts = new THREE.InstancedMesh(post, metal, 2 * 49), mtx = new THREE.Matrix4()
-  for (let i = 0; i < 49; i++) for (const s of [0, 1]) posts.setMatrixAt(i * 2 + s, mtx.makeTranslation(CX + (s ? 1.75 : -1.75), .31, .6 + i * .25))
-  scene.add(posts)
-  for (const x of [-1.75, 1.75]) for (const y of [.14, .6]) mesh(bar, metal, CX + x, y, 6.6)
-  for (const [tex, x, z, w, h] of [[bushL, -2.55, .7, 2.1, 1.14], [bushR, 2.45, .8, 1.35, .97], [bushL, -3.3, 3.2, 1.6, .87], [bushR, 3.2, 2.8, 1.35, .97]])
-    mesh(new THREE.PlaneGeometry(w, h), mat(tex), x, h / 2 - .03, z)
 
   /* ---------- the doors ---------- */
   function doorSkin() {
@@ -133,7 +99,7 @@ async function run(ui, end) {
   const side = stone(7, 1, .42), pillar = stone(1, 1, .9), roof = stone(2, 7, .25)
   for (const s of [-1, 1]) mesh(new THREE.PlaneGeometry(9.4, 3.75), side, CX + s * 1.09, 1.875, -5.1, hall).rotation.y = -s * Math.PI / 2
   mesh(new THREE.PlaneGeometry(2.2, 9.4), roof, CX, 3.74, -5.1, hall).rotation.x = Math.PI / 2
-  hall.add(floor(2.18, 10, CX, -4.9, .85, [.7, .8], 1))
+  hall.add(floor(2.18, 9.3, CX, -5, .85, [.7, .8]))
   const glow = document.createElement('canvas'); glow.width = glow.height = 64
   const gg = glow.getContext('2d'), lamp = gg.createRadialGradient(32, 32, 0, 32, 32, 32); lamp.addColorStop(0, '#fff6d8'); lamp.addColorStop(.18, '#ffb44acc'); lamp.addColorStop(1, '#ff8a1e00'); gg.fillStyle = lamp; gg.fillRect(0, 0, 64, 64)
   const lampMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glow), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
@@ -147,43 +113,42 @@ async function run(ui, end) {
     mesh(new THREE.BoxGeometry(2.2, .36, .32), pillar, CX, 3.56, z, hall)
   }
   mesh(new THREE.PlaneGeometry(2.2, 3.86), new THREE.MeshBasicMaterial({ map: inner }), CX, 1.86, -9.6, hall)
+  women.forEach((t, i) => mesh(new THREE.PlaneGeometry(1.7, 2.55), new THREE.MeshBasicMaterial({ map: t, alphaTest: .5 }), CX + (i % 2 ? .56 : -.56), 1.25, -1.1 - i * .95, hall))
 
   /* ---------- the frame and the sunrise ---------- */
   let W = 0, H = 0, view = 11.4, horizon = .73
   function size() {
     W = ui.clientWidth; H = ui.clientHeight
     gl.setPixelRatio(Math.min(devicePixelRatio, 1.75)); gl.setSize(W, H, false)
-    // wide screens fit the height, tall ones the width
-    view = Math.max(11.6, 11.3 * H / W)
-    const top = view > 11.6 ? 825 - view * 100 * .56 : -60
-    horizon = (825 - top) / (view * 100)
+    // wide screens fit the height, tall ones the width; the temple stands in the middle
+    view = Math.max(10.4, 11.2 * H / W)
+    horizon = (825 - (450 - view * 50)) / (view * 100)
   }
   size(); addEventListener('resize', size)
 
   const clamp = v => Math.min(1, Math.max(0, v)), span = (p, a, b) => clamp((p - a) / (b - a)), soft = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t
   const early = new THREE.Color(.6, .52, .62), day = new THREE.Color(1, 1, 1), tint = new THREE.Color()
-  const beams = ui.querySelector('.beams'), sky = ui.querySelector('.gold-sky'), sun = ui.querySelector('.sun'), shine = ui.querySelector('.shine'), down = ui.querySelector('.down'), past = ui.querySelector('.past')
+  const beams = ui.querySelector('.beams'), inside = ui.querySelector('.inside'), sky = ui.querySelector('.gold-sky'), sun = ui.querySelector('.sun'), shine = ui.querySelector('.shine'), down = ui.querySelector('.down'), past = ui.querySelector('.past')
   const D = 14
   let p = -1, done = false
 
   function frame(q) {
-    const rise = soft(span(q, 0, .68)), near = soft(span(q, .7, .83)), walkIn = soft(span(q, .83, .985))
+    const rise = soft(span(q, 0, .68)), near = soft(span(q, .66, .8)), walkIn = soft(span(q, .8, .985))
     tint.copy(early).lerp(day, rise)
     for (const [m, k, own] of tinted) m.color.copy(own).multiply(tint).multiplyScalar(k)
-    for (const b of blocks) {
+    for (const b of parts) {
       // falls faster and faster, then settles with one small bounce
-      const t = span(q, b.t0, b.t0 + b.dur), fall = 1 - (t / .85) ** 2, hop = t > .85 ? Math.sin((t - .85) / .15 * Math.PI) * .07 : 0
-      b.g.visible = b.image.visible = t > 0
-      b.g.position.set(b.x, b.y + (t < .85 ? b.drop * fall : hop), b.z)
-      b.image.position.set(b.x, -b.g.position.y, b.z)
-      if (b.dust) { const d = span(q, b.t0 + b.dur * .85, b.t0 + b.dur * 2.1); b.dust.material.opacity = d > 0 && d < 1 ? Math.sin(d * Math.PI) * .75 : 0; b.dust.scale.set(.6 + d * 1.6, .35 + d * .8, 1) }
+      const t = span(q, b.t0, b.t0 + b.dur), fall = 1 - (t / .85) ** 2, hop = t > .85 ? Math.sin((t - .85) / .15 * Math.PI) * .09 : 0
+      b.g.visible = t > 0
+      b.g.position.y = t < .85 ? DROP * fall : hop
+      const d = span(q, b.t0 + b.dur * .85, b.t0 + b.dur * 1.5)
+      b.dust.forEach((s, k) => { s.material.opacity = d > 0 && d < 1 ? Math.sin(d * Math.PI) * .7 : 0; s.scale.set(.8 + d * (1.6 + k % 3 * .4), .45 + d * .8, 1) })
     }
-    for (const [w, at] of compound) { const t = span(q, at, at + .06); w.visible = t > 0; w.position.y = 1.575 + DROP * (1 - t * t) }
-    hall.visible = q > .35
-    // the doors stand once the gateway is up, and swing inwards as we arrive
-    const hung = soft(span(q, .31, .36)), open = soft(span(q, .76, .86))
-    for (const d of doors) { d.hinge.visible = hung > 0; d.hinge.position.y = DROP * .3 * (1 - hung); d.hinge.rotation.y = d.side * open * 1.52 }
-    // the camera: square on, then up the walkway and through
+    // the doors come down with the walls, and swing inwards as we arrive
+    const open = soft(span(q, .72, .85))
+    hall.visible = q > parts[0].t0 + parts[0].dur
+    for (const d of doors) { d.hinge.visible = parts[0].g.visible; d.hinge.position.y = parts[0].g.position.y; d.hinge.rotation.y = d.side * open * 1.52 }
+    // the camera: square on, then straight up to the door and through
     const z = mix(mix(D, 4.6, near), -7.4, walkIn), y = mix(.9, 1.75, near)
     cam.position.set(CX * near, y, z)
     cam.aspect = W / H
@@ -197,7 +162,8 @@ async function run(ui, end) {
     sun.style.opacity = soft(span(q, 0, .12))
     sun.style.transform = `translateY(${(rise - 1) * H * .22}px) scale(${mix(.7, 1.1, rise)})`
     beams.style.opacity = rise * (1 - near)
-    const light = soft(span(q, .9, .985))
+    inside.style.opacity = soft(span(q, .7, .8))      // indoors, the sky is left behind
+    const light = soft(span(q, .93, .99))
     shine.style.opacity = light
     down.style.opacity = 1 - span(q, 0, .04)
     past.style.opacity = span(q, .02, .05) * (1 - light); past.style.visibility = q > .02 && q < .97 ? 'visible' : 'hidden'
