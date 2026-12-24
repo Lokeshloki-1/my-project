@@ -139,6 +139,7 @@
     }
   }
 
+  const off = (h) => { const ax = h.x * innerWidth, ay = h.y * innerHeight, bx = h.tip.x * innerWidth - ax, by = h.tip.y * innerHeight - ay, k = clamp(((cx - ax) * bx + (cy - ay) * by) / (bx * bx + by * by || 1)); return Math.hypot(cx - ax - bx * k, cy - ay - by * k); };
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
@@ -201,11 +202,11 @@
     if (ready) shown += dt;
     // the mouse in the middle of a palm: that hand folds its fingers and the background turns orange
     let touched = null;
-    if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (Math.hypot(cx - h.x * innerWidth, cy - h.y * innerHeight) < reach && !(h.side === "R" && t > 0.25 && t < 4.1) && !(h.side === "L" && R3.held())) touched = h.side; }     // not while it punches with it
+    if (near && ready && shown > 0.05) { const reach = Math.min(innerWidth, innerHeight) * 0.15; for (const h of R3.palms()) if (off(h) < reach && !(h.side === "R" && t > 0.25 && t < 4.1) && !(h.side === "L" && R3.held())) touched = h.side; }     // not while it punches with it
     for (const s of ["L", "R"]) curl[s] = clamp(curl[s] + (touched === s ? dt * 1.2 : -dt * 1.2));
     // the raised hand leans a little with the mouse; on the middle of its palm the first finger taps
     sx += ((near ? (cx / innerWidth - 0.5) * 0.35 : Math.sin(now * 0.7) * 0.05) - sx) * Math.min(1, dt * 5); sy += ((near ? (cy / innerHeight - 0.5) * 0.25 : Math.sin(now * 0.9) * 0.04) - sy) * Math.min(1, dt * 5);
-    const palm = ready ? R3.held() : null, was_on = on; on = !!(palm && near && Math.hypot(cx - palm.x * innerWidth, cy - palm.y * innerHeight) < Math.min(innerWidth, innerHeight) * 0.13);
+    const palm = ready ? R3.held() : null, was_on = on; on = !!(palm && near && off(palm) < Math.min(innerWidth, innerHeight) * 0.13);
     if (on && !was_on) tapAt = now; if (on) touched = "free";
     tapping += ((on ? Math.pow(Math.abs(Math.sin((now - tapAt) * 2.2)), 0.6) : 0) - tapping) * Math.min(1, dt * 7);
     warmth = clamp(warmth + (touched ? dt : -dt) * 2);
