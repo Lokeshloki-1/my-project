@@ -307,13 +307,13 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the fall: with both thick wires gone his weight takes him down; he hits, bounces, and slumps ---------- */
-  const BASE = 0.975, DEEP = 20, FLOOR = -9.3 - DEEP, LOW = 4.18, DROP = BASE - (FLOOR + LOW), GRAV = 16, APEX = 1.1, HIT = 2.3, HOLDS = 0.5, RISE = HIT + 1.55 + HOLDS, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls
+  const BASE = 0.975, DEEP = 20, FLOOR = -9.3 - DEEP, LOW = 4.18, DROP = BASE - (FLOOR + LOW), GRAV = 16, APEX = 0.95, HIT = 2.9, HOLDS = 0.5, RISE = HIT + 1.55 + HOLDS, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls
   // the way down: he drops, the lights in his hands and feet push him up again, he turns over once in the air, and comes down hard
-  const turnOver = new THREE.Quaternion(), TURN = [0.42, 1.86];     // when the turn starts and ends
+  const turnOver = new THREE.Quaternion(), TURN = [0.8, 2.25];     // when the turn starts and ends: on the way down
   function dropAt(s) {
     if (s < 0.45) return 0.5 * GRAV * s * s; const d0 = 0.5 * GRAV * 0.2025, d1 = 0.6;
     if (s < APEX) { const h = APEX - 0.45, k = (s - 0.45) / h, k2 = k * k, k3 = k2 * k; return (2 * k3 - 3 * k2 + 1) * d0 + (k3 - 2 * k2 + k) * h * GRAV * 0.45 + (3 * k2 - 2 * k3) * d1; }
-    return d1 + (DROP - d1) * ((s - APEX) / (HIT - APEX)) ** 2;
+    return d1 + (DROP - d1) * ((s - APEX) / (HIT - APEX)) ** 1.7;
   }
   let fallT = -1, floor = null, sag = 0, lean = 0, fall = { drop: 0, slump: 0, lag: 0, limp: 0, side: 1, dead: 0, tuck: 0, jets: 0 };
   const dropped = () => (fallT >= 0 ? fall.drop : 0);
@@ -336,7 +336,7 @@ window.ROBOT3D = (() => {
     fall.u = u; fall.drop = u < 0 ? dropAt(fallT) : BASE - (FLOOR + k[1] - 0.45 * jar);      // the knees and the arm take the blow
     fall.slump = 0; fall.lag = 0; fall.limp = ramp(fallT, 0, 0.55);
     const over = clamp((fallT - TURN[0]) / (TURN[1] - TURN[0])), spin = over + 0.09 * Math.sin(over * Math.PI * 2) * -1, turned = over < 1 ? Math.PI * 2 * spin : 0;
-    fall.tuck = Math.sin(over * Math.PI) ** 1.5; turnOver.setFromAxisAngle(V1.set(1, 0, 0), turned); fall.jets = ramp(fallT, 0.28, 0.42) * (1 - ramp(fallT, 1.5, 1.8));
+    fall.tuck = Math.sin(over * Math.PI) ** 1.5; turnOver.setFromAxisAngle(V1.set(1, 0, 0), turned); fall.jets = ramp(fallT, 0.28, 0.42) * (1 - ramp(fallT, 1.95, 2.25));
     fall.pitch = turned + k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
     const v = u - HOLDS; fall.rise = ramp(v, 2.0, 3.5); fall.lift = ramp(v, 1.6, 3.0); fall.last = ramp(v, 8.4, 10.3); fall.aim = ramp(v, 4.5, 5.5) * (1 - ramp(v, 8.4, 9.4));
     fall.round = ramp(v, 4.5, 5.9);
@@ -407,7 +407,7 @@ window.ROBOT3D = (() => {
   /* ---------- his right hand (the one on the right of the screen): zoom in and out again, and it goes down, once, and stays.
      It shoots only when you click it: the first time the arm goes out straight, and it stays out, so later shots need no lifting ---------- */
   const FIRE = 0.66, IN = 0.82, OUT = 0.93;                       // seconds from the hand closing to the shot; how near counts as in, and as out
-  const REACH = [1, 0.1, 0.62];                                // the straight arm: which way it points from his shoulder
+  const REACH = [-0.19, -0.16, 1];                             // the straight arm: which way it points from his shoulder: to the front, both hands in the middle beside the light in his chest
   let dips = 0, inside = false, out = false, wave = false, rest = 0, gun = 0, other = 0, loaded = false, shot = -1, kick = 0; const muzzle = { p: null };
   function armStep(dt) {
     if (fallT < HIT + 6 + HOLDS) { dips = rest = gun = other = kick = 0; inside = loaded = out = wave = false; shot = -1; return; }
@@ -425,7 +425,7 @@ window.ROBOT3D = (() => {
   }
   // what the page needs to draw the shot: how far it is, where the palm is, and points on its way past the camera (k: 0 to 1)
   function shooting() {
-    if (shot < 0 || !muzzle.p) return null; const x = V3.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), y = V3.set(0, 1, 0).applyQuaternion(camera.quaternion).clone(), end = camera.position.clone().addScaledVector(x, 1.1).addScaledVector(y, -0.8);
+    if (shot < 0 || !muzzle.p) return null; const x = V3.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), y = V3.set(0, 1, 0).applyQuaternion(camera.quaternion).clone(), end = camera.position.clone().addScaledVector(x, 0.5).addScaledVector(y, -0.35);
     return { s: shot, fire: FIRE, at: (k) => { const p = muzzle.p.clone().lerp(end, Math.min(k, 0.965)), deep = Math.max(0.3, -p.clone().applyMatrix4(camera.matrixWorldInverse).z), a = at(p.x, p.y, p.z); return { x: a[0], y: a[1], unit: 0.5 / (VIEW.y * deep) }; } };      // unit: one unit there, in heights of the screen
   }
   // the arms as he lands: one fist hammers into the floor, the other arm is thrown back; then a hand on the knee, and both hang
