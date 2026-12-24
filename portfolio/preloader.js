@@ -114,6 +114,12 @@
       const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(150,185,215,${d.a * fade})`); c.addColorStop(1, "rgba(150,185,215,0)"); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2);
     }
   }
+  // the motors as he gets up
+  function servo() {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime;
+    for (const [at, from, to] of [[0, 90, 260], [0.75, 140, 330], [1.5, 120, 210]]) { tone(n + at, from, to, 0.09, 0.7); tone(n + at, from * 3.02, to * 3.02, 0.03, 0.6); hiss(n + at, "bandpass", 900, 0.07, 0.5); }
+    tone(n + 2.35, 130, 55, 0.4, 0.2); hiss(n + 2.35, "lowpass", 500, 0.3, 0.12);
+  }
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
   function lift() { R3.mend(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
@@ -207,7 +213,7 @@
   const fit = () => { size(); shards = snap = null; };
   fit(); addEventListener("resize", () => { fit(); if (!over) wake(); });
   if (document.fonts && document.fonts.load) document.fonts.load("800 40px Inter").then(() => { shards = null; }, () => {});
-  const go = (d) => { if (down() >= 0) { if (down() > 2) lift(); return; } quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, TOTAL); };
+  const go = (d) => { if (down() >= 0) { if (d > 0 && down() > R3.risesAt + 2.5) skip(); return; } quick = false; moved = now; if (d) away = d > 0 ? 1 : -1; want = clamp(want + d, 0, TOTAL); };
   const skip = () => { if (down() >= 0) lift(); t = Math.max(t, END); want = TOTAL; quick = true; };
 
   addEventListener("wheel", (e) => {
@@ -261,7 +267,7 @@
   skipBtn.addEventListener("click", skip);
   addEventListener("click", (e) => {
     if (over || !ready || e.target === skipBtn || dragged > 14) return; cx = e.clientX; cy = e.clientY;
-    if (down() >= 0) { if (down() > 1.5) lift(); return; }
+    if (down() >= 0) return;                                          // once up, he stays standing
     const reach = Math.min(innerWidth, innerHeight) * 0.15, hands = [...R3.palms(), R3.held()].filter(Boolean);
     if (hands.some((h) => off(h) < reach)) { lit = !lit; hear(); tink(); }
   });
@@ -299,7 +305,8 @@
       t = want = was; blow = null; due = []; lit = false;
       if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
       if (fellFor < R3.landsAt + 0.18 && fell >= R3.landsAt + 0.18) crash(0.3);
-      if (fell > 1.6 && !boot.classList.contains("down")) { boot.classList.add("down"); hint.textContent = "He is down · Click to lift him up"; }
+      if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
+      if (fell > R3.risesAt + 2.5) { boot.classList.add("down"); hint.textContent = "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself
