@@ -106,7 +106,7 @@
   let landedAt = -9, dust = [];
   function thump() {
     landedAt = now; dust = [];
-    for (let i = 0; i < 70; i++) { const side = i % 2 ? 1 : -1; dust.push({ x: rr(-3, 3), z: rr(0.5, 2.6), v: side * rr(0.6, 4.2), up: rr(0.1, 1.5), r: rr(14, 46), a: rr(0.05, 0.14) }); }
+    for (let i = 0; i < 130; i++) { const side = i % 2 ? 1 : -1; dust.push({ x: rr(-3, 3), z: rr(0.5, 2.6), v: side * rr(0.8, 9), up: rr(0.1, 2.6), r: rr(14, 46), a: rr(0.05, 0.14) }); }
   }
   function drawDust() {
     const age = now - landedAt; if (age > 1.8 || R3.fallen() < 0) return;
@@ -120,7 +120,7 @@
   let embers = [], trail = [], trailAt = 0;
   function strike() {
     const [x, y, z] = R3.landing(); embers = [];
-    for (let i = 0; i < 150; i++) { const a = rr(0, Math.PI * 2), v = 2 + 13 * Math.random() ** 2; embers.push({ x, y: y + 0.1, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v * 0.7, vy: rr(0.5, 9) * (i % 3 ? 0.55 : 1), life: rr(0.5, 1.9), w: rr(0.9, 2.4) }); }
+    for (let i = 0; i < 230; i++) { const a = rr(0, Math.PI * 2), v = 2 + 19 * Math.random() ** 2; embers.push({ x, y: y + 0.1, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v * 0.7, vy: rr(0.5, 9) * (i % 3 ? 0.55 : 1), life: rr(0.5, 1.9), w: rr(0.9, 2.4) }); }
   }
   function drawEmbers(dt) {
     const age = now - landedAt; if (age > 2 || R3.fallen() < 0) { embers = []; return; } const [fx, fy, fz] = R3.landing(); g.globalCompositeOperation = "lighter";
@@ -139,13 +139,23 @@
   }
   // the motors as he gets up
   function servo() {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime; tone(n, 95, 240, 0.07, 0.5); tone(n, 287, 725, 0.02, 0.5); hiss(n, "bandpass", 900, 0.05, 0.5);
+  }
+  // under the crash: a very deep blow, a long rumble, and the smoke rushing out
+  function boom() {
     if (!ac || ac.state !== "running") return; const n = ac.currentTime;
-    for (const [at, from, to, long] of [[0.05, 150, 240, 0.35], [0.45, 90, 260, 0.6], [1.0, 95, 340, 0.9]]) { tone(n + at, from, to, 0.08, long); tone(n + at, from * 3.02, to * 3.02, 0.025, long); hiss(n + at, "bandpass", 900, 0.06, long); }
-    for (const [at, power] of [[0.6, 0.2], [2.05, 0.45]]) { tone(n + at, 125, 50, power, 0.18); hiss(n + at, "lowpass", 480, power * 0.8, 0.1); }          // the fist leaves the floor, the last step
+    tone(n, 62, 24, 1, 1.3); tone(n, 120, 34, 0.6, 0.35); hiss(n, "lowpass", 160, 1, 0.95); hiss(n + 0.05, "bandpass", 520, 0.35, 0.95); for (let i = 1; i < 6; i++) hiss(n + 0.45 * i, "lowpass", 420 - 45 * i, 0.3 - 0.045 * i, 0.9);
+  }
+  // each step as he walks out of the smoke: the motor of the leg, then the weight of the foot
+  let trod = 0;
+  function stomp(s) {
+    if (!ac || ac.state !== "running") return; const n = ac.currentTime, w = 0.35 + 0.09 * s;
+    tone(n, 105, 38, w, 0.24); hiss(n, "lowpass", 420, w * 0.9, 0.14); hiss(n + 0.01, "bandpass", rr(1500, 2300), w * 0.25, 0.05); tone(n + 0.01, rr(300, 360), 300, w * 0.09, 0.22);
+    if (s < 5) { tone(n + 0.16, 120, 210, 0.04, 0.42); hiss(n + 0.16, "bandpass", 900, 0.03, 0.4); }
   }
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
-  function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 1.9); hiss(n + 0.68, "lowpass", 1000, 0.6, 0.4); hiss(n + 0.68, "bandpass", 2100, 0.14, 0.25); hiss(n, "bandpass", 1900, 0.2, 1.7); tone(n, 70, 120, 0.3, 1.8); } }
+  function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 0.95); for (const [at, f0, l] of [[0.6, 520, 0.3], [1.2, 600, 0.32], [1.8, 720, 0.38], [2.4, 900, 0.46]]) hiss(n + at, "lowpass", f0, l, 0.95); hiss(n + 0.78, "lowpass", 1000, 0.6, 0.4); hiss(n + 0.78, "bandpass", 2100, 0.14, 0.25); hiss(n, "bandpass", 1900, 0.2, 1.7); tone(n, 70, 120, 0.3, 1.8); } }
   function lift() { R3.mend(); if (talker) talker.rest(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
@@ -442,7 +452,8 @@
       burnStep();
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < 0) wind();
-      if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); strike(); crash(1); }
+      if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); strike(); crash(1); boom(); }
+      { const s = R3.steps(); if (s > trod) stomp(s); trod = s; }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
       if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots · His feet: he flies" : "He is up · Scroll to enter the site"; }
     }
