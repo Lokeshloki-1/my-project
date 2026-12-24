@@ -116,6 +116,26 @@
       const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(150,185,215,${d.a * fade})`); c.addColorStop(1, "rgba(150,185,215,0)"); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2);
     }
   }
+  // orange sparks where his fist hits the floor: they fly out, bounce, and go dark
+  let embers = [], trail = [], trailAt = 0;
+  function strike() {
+    const [x, y, z] = R3.landing(); embers = [];
+    for (let i = 0; i < 150; i++) { const a = rr(0, Math.PI * 2), v = 2 + 13 * Math.random() ** 2; embers.push({ x, y: y + 0.1, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v * 0.7, vy: rr(0.5, 9) * (i % 3 ? 0.55 : 1), life: rr(0.5, 1.9), w: rr(0.9, 2.4) }); }
+  }
+  function drawEmbers(dt) {
+    const age = now - landedAt; if (age > 2 || R3.fallen() < 0) { embers = []; return; } const [fx, fy, fz] = R3.landing(); g.globalCompositeOperation = "lighter";
+    { const p = R3.at(fx, fy + 0.1, fz), a = Math.exp(-age * 3), x = (p[0] - 0.5) * W / U, y = (p[1] - 0.5) * H / U, r = 95; g.save(); g.translate(x, y); g.scale(1, 0.3); const c = g.createRadialGradient(0, 0, 0, 0, 0, r); c.addColorStop(0, `rgba(255,170,80,${0.75 * a})`); c.addColorStop(1, "rgba(255,90,20,0)"); g.fillStyle = c; g.fillRect(-r, -r, r * 2, r * 2); g.restore(); }
+    for (const s of embers) {
+      if (age > s.life) continue; const px = s.x, py = s.y, pz = s.z; s.vy -= 22 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (s.y < R3.floorY + 0.05) { s.y = R3.floorY + 0.05; s.vy *= -0.38; s.vx *= 0.6; s.vz *= 0.6; }
+      const a = R3.at(px, py, pz), b = R3.at(s.x, s.y, s.z), k = 1 - age / s.life; g.strokeStyle = `rgba(255,${Math.round(110 + 120 * k)},${Math.round(40 + 90 * k)},${Math.min(1, k * 1.8)})`; g.lineWidth = s.w; g.lineCap = "round"; g.beginPath(); g.moveTo((a[0] - 0.5) * W / U, (a[1] - 0.5) * H / U); g.lineTo((b[0] - 0.5) * W / U + 0.6, (b[1] - 0.5) * H / U); g.stroke();
+    }
+    g.globalCompositeOperation = "source-over";
+  }
+  // thin smoke left behind by the flames as he turns over
+  function drawTrail(dt) {
+    if (R3.fallen() < 0) { trail = []; return; } trailAt += dt; if (trailAt > 0.03) { trailAt = 0; for (const e of R3.jets()) trail.push({ x: e.x, y: e.y, z: e.z, at: now, r: rr(14, 26), d: rr(-0.7, 0.7) }); } trail = trail.filter((p) => now - p.at < 1.3);
+    for (const q of trail) { const k = (now - q.at) / 1.3, p = R3.at(q.x + q.d * k, q.y - 1.2 * k, q.z), x = (p[0] - 0.5) * W / U, y = (p[1] - 0.5) * H / U, r = q.r * (0.7 + 2 * k), c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, `rgba(165,185,205,${0.11 * (1 - k)})`); c.addColorStop(1, "rgba(165,185,205,0)"); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  }
   // the motors as he gets up
   function servo() {
     if (!ac || ac.state !== "running") return; const n = ac.currentTime;
@@ -124,7 +144,7 @@
   }
   let fellFor = -1;
   const down = () => (R3.fallen ? R3.fallen() : -1);
-  function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); } }
+  function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 1.3); hiss(n, "bandpass", 1900, 0.2, 1.1); tone(n, 70, 120, 0.3, 1.2); } }
   function lift() { R3.mend(); if (talker) talker.rest(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
@@ -265,7 +285,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t); if (!plain) drawBits();
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawDust(); g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(); }
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawDust(); drawEmbers(dt); g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(); }
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     if (down() < 0) word(TITLE, t, NAME, 4.85, 168, 0.82); if (down() < 0) word("HELLO", t, T.hello, 6.9, 215, 0.36, true); if (down() < 0) word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); if (down() < 0) word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -342,7 +362,7 @@
   if (alone) window.ROBOT_HANDS = {
     standing: () => ready && !!R3.heart(),
     point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
-    swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) R3.slash(a, 0.06, b, 0.06); },      // the wires are high on the screen: a swipe in the upper half reaches them
+    swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
     lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, shoot() { const f = R3.fire(); if (f) tink(); return f; }, mask, zoom: (d) => R3.zoom(d),
   };
@@ -381,7 +401,7 @@
     if (fell >= 0) {
       t = want = was; blow = null; due = []; lit = false; landed.length = 0;
       if (fellFor < 0) wind();
-      if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); crash(1); }
+      if (fellFor < R3.landsAt && fell >= R3.landsAt) { thump(); strike(); crash(1); }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
       if (fell > R3.upAt) { if (talker) talker.stand(); boot.classList.add("down"); hint.textContent = alone ? "Click his chest light: mask · Click his hands: they go up, the right one shoots" : "He is up · Scroll to enter the site"; }
     }

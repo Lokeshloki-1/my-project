@@ -307,8 +307,15 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the fall: with both thick wires gone his weight takes him down; he hits, bounces, and slumps ---------- */
-  const BASE = 0.975, DEEP = 20, FLOOR = -9.3 - DEEP, LOW = 2.67, DROP = BASE - (FLOOR + LOW), GRAV = 16, HIT = Math.sqrt(2 * DROP / GRAV), RISE = HIT + 1.55, STANDS = HIT + 3.7;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls
-  let fallT = -1, floor = null, sag = 0, lean = 0, fall = { drop: 0, slump: 0, lag: 0, limp: 0, side: 1, dead: 0 };
+  const BASE = 0.975, DEEP = 20, FLOOR = -9.3 - DEEP, LOW = 4.18, DROP = BASE - (FLOOR + LOW), GRAV = 16, APEX = 1.1, HIT = 2.3, HOLDS = 0.5, RISE = HIT + 1.55 + HOLDS, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls
+  // the way down: he drops, the lights in his hands and feet push him up again, he turns over once in the air, and comes down hard
+  const turnOver = new THREE.Quaternion(), TURN = [0.42, 1.86];     // when the turn starts and ends
+  function dropAt(s) {
+    if (s < 0.45) return 0.5 * GRAV * s * s; const d0 = 0.5 * GRAV * 0.2025, d1 = 0.6;
+    if (s < APEX) { const h = APEX - 0.45, k = (s - 0.45) / h, k2 = k * k, k3 = k2 * k; return (2 * k3 - 3 * k2 + 1) * d0 + (k3 - 2 * k2 + k) * h * GRAV * 0.45 + (3 * k2 - 2 * k3) * d1; }
+    return d1 + (DROP - d1) * ((s - APEX) / (HIT - APEX)) ** 2;
+  }
+  let fallT = -1, floor = null, sag = 0, lean = 0, fall = { drop: 0, slump: 0, lag: 0, limp: 0, side: 1, dead: 0, tuck: 0, jets: 0 };
   const dropped = () => (fallT >= 0 ? fall.drop : 0);
   const recoil = () => (fallT > 0 ? 16 * Math.min(1, fallT / 0.5) ** 2 : 0);
   function fallStep(now, dt) {
@@ -322,15 +329,17 @@ window.ROBOT3D = (() => {
     }
     const one = gone === 1 ? HOLD.find((h) => h.k >= 0) : null;
     sag += ((one ? 1 : 0) - sag) * Math.min(1, dt * 7); lean += ((one ? cutSide : 0) - lean) * Math.min(1, dt * 7);
-    if (gone < 2) { fall = { drop: 0, slump: 0, lag: 0, limp: 0, side: 1, dead: 0, u: -1 }; return; }
+    if (gone < 2) { fall = { drop: 0, slump: 0, lag: 0, limp: 0, side: 1, dead: 0, tuck: 0, jets: 0, u: -1 }; return; }
     if (fallT < 0) { fallT = 0; fall.side = lean < 0 ? -1 : 1; for (const c of TORN) if (c.hand < 0 && !(c.k > 0)) c.hand = 0; }     // the thin ones cannot take his weight
     fallT += dt;
     const u = fallT - HIT, k = fall.key = getUp(Math.max(0, u)), into = u < 0 ? ramp(fallT, HIT * 0.78, HIT) : 1, jar = u > 0 ? Math.exp(-u * 7) * Math.sin(u * 16) : 0;
-    fall.u = u; fall.drop = u < 0 ? 0.5 * GRAV * fallT * fallT : BASE - (FLOOR + k[1] - 0.45 * jar);      // the knees and the arm take the blow
+    fall.u = u; fall.drop = u < 0 ? dropAt(fallT) : BASE - (FLOOR + k[1] - 0.45 * jar);      // the knees and the arm take the blow
     fall.slump = 0; fall.lag = 0; fall.limp = ramp(fallT, 0, 0.55);
-    fall.pitch = k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
-    fall.rise = ramp(u, 2.0, 3.5); fall.lift = ramp(u, 1.6, 3.0); fall.last = ramp(u, 8.4, 10.3); fall.aim = ramp(u, 4.5, 5.5) * (1 - ramp(u, 8.4, 9.4));
-    fall.round = ramp(u, 4.5, 5.9);
+    const over = clamp((fallT - TURN[0]) / (TURN[1] - TURN[0])), spin = over + 0.09 * Math.sin(over * Math.PI * 2) * -1, turned = over < 1 ? Math.PI * 2 * spin : 0;
+    fall.tuck = Math.sin(over * Math.PI) ** 1.5; turnOver.setFromAxisAngle(V1.set(1, 0, 0), turned); fall.jets = ramp(fallT, 0.28, 0.42) * (1 - ramp(fallT, 1.5, 1.8));
+    fall.pitch = turned + k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
+    const v = u - HOLDS; fall.rise = ramp(v, 2.0, 3.5); fall.lift = ramp(v, 1.6, 3.0); fall.last = ramp(v, 8.4, 10.3); fall.aim = ramp(v, 4.5, 5.5) * (1 - ramp(v, 8.4, 9.4));
+    fall.round = ramp(v, 4.5, 5.9);
          // last: the closing picture, head down and one hand raised in blue light
     fall.dead = u < 0 ? 0 : ramp(u, 0, 0.15) * (1 - ramp(u, 0.8, 1.2)) * 0.8;
   }
@@ -338,15 +347,16 @@ window.ROBOT3D = (() => {
      the head comes up, then he pushes up off the front leg and the back foot steps in ---------- */
   const UP = [
     // time, hips: height, forward | lean, -, head | front foot x y z | back foot x y z | its toes down | front hand: on the knee, hanging | back hand hanging | fist on the floor: x, z | knees outward: front, back | roll, twist
-    [0.00, 4.33, 0.0, 1.20, 0, -14, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 3.1, 3.4, 0.55, 0.25, 0.38, 0.30],
-    [0.50, 4.32, 0.0, 1.20, 0, -57, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 3.1, 3.4, 0.55, 0.25, 0.38, 0.30],
-    [1.90, 4.32, 0.0, 1.20, 0, -57, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 3.1, 3.4, 0.55, 0.25, 0.38, 0.30],
-    [2.50, 5.45, 1.6, 0.76, 0, -30, 3.0, 0.8, 4.9, 1.4, 1.5, -3.0, 1.0, 0.8, 0.1, 0.55, 3.0, 3.9, 0.45, 0.25, 0.10, 0.10],
-    [3.00, 7.50, 3.2, 0.32, 0, -14, 2.7, 0.8, 4.9, 1.5, 1.5, 0.9, 0.7, 0.3, 0.7, 1, 3.0, 4.3, 0.30, 0.20, 0.02, 0.03],
-    [3.35, 8.20, 4.0, 0.08, 0, -6, 2.4, 0.85, 4.8, 1.55, 0.82, 4.2, 0.05, 0, 1, 1, 3.0, 4.3, 0.24, 0.18, 0, 0],
-    [3.62, 8.42, 4.3, -0.01, 0, -3, 1.9, 1.15, 4.7, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.18, 0.18, 0, 0],
-    [3.95, 8.52, 4.4, -0.03, 0, -2, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0],
-    [4.30, 8.50, 4.35, 0, 0, 0, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0]];
+    [0.00, 4.18, 0.0, 1.07, 0, -10, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [0.75, 4.18, 0.0, 1.07, 0, -12, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [1.70, 4.18, 0.0, 1.07, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [2.40, 4.18, 0.0, 1.07, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [3.00, 5.45, 1.6, 0.76, 0, -30, 3.0, 0.8, 4.9, 1.4, 1.5, -3.0, 1.0, 0.8, 0.1, 0.55, 3.0, 3.9, 0.45, 0.25, 0.10, 0.10],
+    [3.50, 7.50, 3.2, 0.32, 0, -14, 2.7, 0.8, 4.9, 1.5, 1.5, 0.9, 0.7, 0.3, 0.7, 1, 3.0, 4.3, 0.30, 0.20, 0.02, 0.03],
+    [3.85, 8.20, 4.0, 0.08, 0, -6, 2.4, 0.85, 4.8, 1.55, 0.82, 4.2, 0.05, 0, 1, 1, 3.0, 4.3, 0.24, 0.18, 0, 0],
+    [4.12, 8.42, 4.3, -0.01, 0, -3, 1.9, 1.15, 4.7, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.18, 0.18, 0, 0],
+    [4.45, 8.52, 4.4, -0.03, 0, -2, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0],
+    [4.80, 8.50, 4.35, 0, 0, 0, 1.60, 0.8, 4.6, 1.55, 0.8, 4.5, 0, 0, 1, 1, 3.0, 4.3, 0.16, 0.16, 0, 0]];
   function getUp(s) {                                             // a smooth line through the poses, without a stop at each one
     const n = UP.length; if (s >= UP[n - 1][0]) return UP[n - 1];
     let i = 0; while (i < n - 2 && UP[i + 1][0] <= s) i++;
@@ -377,20 +387,20 @@ window.ROBOT3D = (() => {
       const s = g.s, hip = robot.localToWorld(v3([s * M.legs.hip[0], M.legs.hip[1], M.legs.hip[2]])), front = s === fall.side, c = front ? 6 : 9, toes = front ? 0 : k[12];
       const foot = v3([s * k[c], FLOOR + Math.max(M.legs.ankle, k[c + 1]), k[c + 2]]);
       // in the air the legs hang, a little drawn up, and reach for the floor
-      foot.lerp(v3([hip.x + s * 0.4, hip.y - (front ? 7.75 : 7.7), hip.z + (front ? 0.15 : -0.2)]), air); if (foot.y < FLOOR + M.legs.ankle) foot.y = FLOOR + M.legs.ankle;
+      foot.lerp(v3([s * 0.4, -(front ? 7.75 : 7.7) + (front ? 3.6 : 2.6) * fall.tuck, (front ? 0.15 : -0.2) + (front ? 2.4 : 0.6) * fall.tuck]).applyQuaternion(turnOver).add(hip), air); if (foot.y < FLOOR + M.legs.ankle) foot.y = FLOOR + M.legs.ankle;
       const to = foot.clone().sub(hip), dist = clamp(to.length(), 0.5, THIGH + SHIN - 0.02); to.normalize(); foot.copy(hip).addScaledVector(to, dist);
-      const a = (THIGH * THIGH - SHIN * SHIN + dist * dist) / (2 * dist), out = v3([s * k[18 + (front ? 0 : 1)], 0.05, 1]); out.addScaledVector(to, -out.dot(to)).normalize();
+      const a = (THIGH * THIGH - SHIN * SHIN + dist * dist) / (2 * dist), out = v3([s * k[18 + (front ? 0 : 1)], 0.05, 1]).applyQuaternion(turnOver); out.addScaledVector(to, -out.dot(to)).normalize();
       const knee = hip.clone().addScaledVector(to, a).addScaledVector(out, Math.sqrt(Math.max(0, THIGH * THIGH - a * a))), down = knee.clone().sub(hip).normalize(), on = foot.clone().sub(knee).normalize();
       // the front of the thigh and the shin stay in the plane the knee bends in
-      const way = out.clone().multiplyScalar(0.8).add(V1.set(s * 0.1, 0, 0.2)), hinge = down.clone().cross(way).normalize();
+      const way = out.clone().multiplyScalar(0.8).add(V1.set(s * 0.1, 0, 0.2).applyQuaternion(turnOver)), hinge = down.clone().cross(way).normalize();
       g.thigh.position.copy(hip); g.thigh.quaternion.copy(facing(down, hinge.clone().cross(down)));
       g.shin.position.copy(knee); g.shin.quaternion.copy(facing(on, hinge.clone().cross(on)));
       g.knee.position.copy(knee); g.knee.quaternion.copy(g.thigh.quaternion).slerp(g.shin.quaternion, 0.5);
       // the foot: flat, or up on its toes, which stay on the floor
       const turn = s * (front ? 0.12 : 0.1), tip = toes * 1.15 + air * 0.3;
-      g.foot.position.copy(foot); g.foot.quaternion.setFromAxisAngle(V1.set(0, 1, 0), turn).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), tip));
+      g.foot.position.copy(foot); g.foot.quaternion.setFromAxisAngle(V1.set(0, 1, 0), turn).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), tip + fall.tuck * 0.9)).premultiply(turnOver);
       g.toe.position.set(...M.legs.toe); g.toe.position.x *= s; g.toe.position.applyQuaternion(g.foot.quaternion).add(foot);
-      g.toe.quaternion.setFromAxisAngle(V1.set(0, 1, 0), turn).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), tip * 0.15 + air * 0.3));
+      g.toe.quaternion.setFromAxisAngle(V1.set(0, 1, 0), turn).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), tip * 0.15 + air * 0.3 + fall.tuck * 0.9)).premultiply(turnOver);
       g.at = knee; g.out = out;
     }
   }
@@ -400,7 +410,7 @@ window.ROBOT3D = (() => {
   const REACH = [1, 0.1, 0.62];                                // the straight arm: which way it points from his shoulder
   let dips = 0, inside = false, out = false, wave = false, rest = 0, gun = 0, other = 0, loaded = false, shot = -1, kick = 0; const muzzle = { p: null };
   function armStep(dt) {
-    if (fallT < HIT + 6) { dips = rest = gun = other = kick = 0; inside = loaded = out = wave = false; shot = -1; return; }
+    if (fallT < HIT + 6 + HOLDS) { dips = rest = gun = other = kick = 0; inside = loaded = out = wave = false; shot = -1; return; }
     if (!inside && zoomTo < IN) { inside = true; dips++; } else if (inside && zoomTo > OUT) inside = false;
     if (!inside && dips) rest = clamp(rest + dt / 1.1); gun = clamp(gun + (out ? dt : -dt) / 0.6); other = clamp(other + (wave ? dt : -dt) / 0.6);
     if (loaded && gun >= 1) { loaded = false; shot = 0; }
@@ -421,14 +431,14 @@ window.ROBOT3D = (() => {
   // the arms as he lands: one fist hammers into the floor, the other arm is thrown back; then a hand on the knee, and both hang
   function limpArms(now) {
     const w = fall.limp; if (w <= 0) return;
-    const J0 = M.joints, k = fall.key, back = robot.quaternion.clone().invert(), turnBack = (a) => v3(a).normalize().applyQuaternion(back), slam = Math.pow(clamp((fallT - HIT * 0.76) / (HIT * 0.24)), 1.5), be = (a, b) => a.map((v, i) => mix(v, b[i], slam)), aimed = fall.aim || 0;
+    const J0 = M.joints, k = fall.key, back = robot.quaternion.clone().invert(), turnBack = (a) => v3(a).normalize().applyQuaternion(turnOver).applyQuaternion(back), slam = Math.pow(clamp((fallT - HIT * 0.76) / (HIT * 0.24)), 1.5), be = (a, b) => a.map((v, i) => mix(v, b[i], slam)), aimed = fall.aim || 0;
     for (const side of ["L", "R"]) {
       const s = side === "L" ? 1 : -1, flip = (a) => v3([s * a[0], a[1], a[2]]), Sr = flip(J0.shoulder), Er = flip(J0.elbow), Wr = flip(J0.wrist), front = s === fall.side;
       const fingers = M.fold[side].fingers, mid = v3(fingers[2][1][1]).sub(v3(fingers[2][0][1])).normalize(), palm = v3(fingers[2][0][2]).cross(mid).normalize();
       const hand = robot.pose8[M.bones.indexOf("wrist." + side)], knee = front ? clamp(k[13]) : 0, hang = clamp(front ? k[14] : k[15]);
       const leg = legs[side], shoulder = robot.localToWorld(place(robot.pose8[M.bones.indexOf("upperarm01." + side)], Sr.clone())), sway = Math.sin(now * 1.1 + s) * 0.04;
       // where the wrist goes, in the room
-      const target = front ? shoulder.clone().add(V1.set(s * mix(2.5, 3.0, slam), mix(-2.45, -0.95, slam), mix(0.1, -0.95, slam))) : shoulder.clone().add(V1.set(s * 2.5, -2.45, 0.1)).lerp(V2.set(s * k[16], FLOOR + 1.13, k[17]), slam);
+      const tk = fall.tuck, jet = fall.jets, fly = V1.set(s * mix(2.5, 2.0, tk), mix(-2.45, -2.1, tk), mix(0.1, 1.6, tk)).applyQuaternion(turnOver).add(shoulder), target = front ? fly.clone().lerp(V2.set(s * 3.0, 1.15, -1.5).add(shoulder), slam) : fly.clone().lerp(V2.set(s * k[16], FLOOR + 1.13, k[17]), slam);
       if (knee) target.lerp(leg.at.clone().add(V1.set(s * 0.1, 0.95, -0.25)), knee);
       if (hang) target.lerp(V1.copy(shoulder).add(V2.set(s * 0.78, -3.6, 0.45 + sway)), hang);
       const W = place(hand, Wr.clone()).lerp(robot.worldToLocal(target), w), rested = ease(rest), up = ease(s > 0 ? gun : other), last = s > 0 ? ramp(fall.last || 0, 0.1, 0.95) * (1 - rested) * (1 - up) : 0;
@@ -436,10 +446,10 @@ window.ROBOT3D = (() => {
       if (aim) W.lerp(V2.copy(from).add(V3.set(s * 0.95, 0.62, 3.6)), aim); if (up) W.lerp(V2.copy(from).add(V3.set(s * REACH[0], REACH[1], REACH[2]).normalize().multiplyScalar((Sr.distanceTo(Er) + Er.distanceTo(Wr)) * (1 - (s > 0 ? 0.1 * kick : 0)))), up); if (grip) W.lerp(V2.copy(from).add(V3.set(-1.2, -3.35, -0.7)), grip);      // he holds one palm out, the other hand is a fist
       if (last) W.lerp(V2.set(1.0, 6.62, 3.4), last).add(V2.set(0.5, 0, 1).multiplyScalar(Math.sin(last * Math.PI) * 0.7));      // the raised hand of the last picture
       // the hand: open and thrown back, or a fist with the knuckles down; over the knee; at his side with the thumb to the front
-      const dir = turnBack(be([s * 0.62, -0.78, 0.1], front ? [s * 0.45, -0.9, 0.05] : [0, -1, 0.12])).lerp(turnBack([-s * 0.1, -0.7, 0.75]), knee).lerp(turnBack([s * 0.06, -1, 0.1]), hang).lerp(V2.set(s * 0.08, 0.97, -0.05), aim).lerp(V2.set(-0.25, -0.95, 0.05), grip).lerp(V2.set(0.18, 0.9, 0.39), last).normalize();
-      const face = turnBack(be([-s * 0.75, -0.6, -0.25], front ? [-s * 0.8, -0.3, -0.5] : [-s * 0.35, -0.1, -1])).lerp(turnBack([-s * 0.1, -0.7, -0.7]), knee).lerp(turnBack([-s * 0.95, 0, -0.3]), hang).lerp(V2.set(s * 0.1, 0.04, 1), aim).lerp(V2.set(0.85, -0.2, 0.3), grip).lerp(V2.set(-0.02, -0.39, 0.92), last);
+      const dir = turnBack(be([mix(s * 0.62, s * 0.92, jet), mix(-0.78, -0.12, jet), 0.1], front ? [s * 0.8, -0.6, 0.05] : [0, -1, 0.12])).lerp(turnBack([-s * 0.1, -0.7, 0.75]), knee).lerp(turnBack([s * 0.06, -1, 0.1]), hang).lerp(V2.set(s * 0.08, 0.97, -0.05), aim).lerp(V2.set(-0.25, -0.95, 0.05), grip).lerp(V2.set(0.18, 0.9, 0.39), last).normalize();
+      const face = turnBack(be([mix(-s * 0.75, -s * 0.12, jet), mix(-0.6, -1, jet), mix(-0.25, 0, jet)], front ? [-s * 0.55, -0.75, -0.3] : [-s * 0.35, -0.1, -1])).lerp(turnBack([-s * 0.1, -0.7, -0.7]), knee).lerp(turnBack([-s * 0.95, 0, -0.3]), hang).lerp(V2.set(s * 0.1, 0.04, 1), aim).lerp(V2.set(0.85, -0.2, 0.3), grip).lerp(V2.set(-0.02, -0.39, 0.92), last);
       face.addScaledVector(dir, -face.dot(dir)).normalize();
-      const elbow = turnBack(be([s * 0.2, 0.1, -1], front ? [s * 0.3, 0.75, -0.9] : [s, 0.15, -0.35])).lerp(turnBack([s * 0.8, 0.1, -0.7]), knee).lerp(turnBack([s * 0.35, 0, -1]), hang).lerp(V2.set(s * 0.7, -0.75, 0), aim).lerp(V2.set(-0.6, 0, -1), grip).lerp(V2.set(0.35, -1, 0), last);
+      const elbow = turnBack(be([s * 0.2, 0.1, -1], front ? [s * 0.25, 1, -0.6] : [s, 0.15, -0.35])).lerp(turnBack([s * 0.8, 0.1, -0.7]), knee).lerp(turnBack([s * 0.35, 0, -1]), hang).lerp(V2.set(s * 0.7, -0.75, 0), aim).lerp(V2.set(-0.6, 0, -1), grip).lerp(V2.set(0.35, -1, 0), last);
       pose(side, Sr, Er, Wr, W, hand.q.clone().slerp(turnTo(mid, palm, dir, face), w), palm, elbow, w);
       // the fingers: spread, shut into a fist, or relaxed and never quite still
       const base = be([10, 14, 10], [84, 96, 62]), mixed = (j) => mix(mix(mix(base[j], [16, 30, 22][j], knee), [14, 20, 14][j], hang), [3, 7, 5][j], Math.max(last, aim)) + [70, 76, 48][j] * Math.max(grip, shut), thumb = (j) => mix(mix([2, 6, 8][j], [22, 44, 46][j], slam), [6, 10, 12][j], Math.max(knee, hang)) * (1 - 0.7 * Math.max(last, aim)) + [12, 30, 32][j] * Math.max(grip, shut);
@@ -571,7 +581,7 @@ window.ROBOT3D = (() => {
   /* ---------- the set ---------- */
   function build() {
     T1 = qa(); T2 = qa(); V1 = va(); V2 = va(); V3 = va(); ONE = va();
-    scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 60);
+    scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(32, 1, 0.5, 120);
     mat = { uGlow: { value: new THREE.Vector3(0.05, 0.85, 0.78) }, uPalm: { value: new THREE.Vector3() }, uEye: { value: 3 }, uTime: { value: 0 }, uPower: { value: 1 }, uRaise: { value: 0 }, uDown: { value: 0 }, uMouth: { value: 0 }, uMask: { value: 0 } };
     robot = new THREE.SkinnedMesh(geometry(M, M.tris), material(mat)); skeleton(robot); robot.castShadow = robot.receiveShadow = true; scene.add(robot); suitBuild();
     // lights: a soft box in front, one behind each shoulder, a big weak one below
@@ -631,13 +641,13 @@ window.ROBOT3D = (() => {
     post = { cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad: new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), sc: new THREE.Scene(), size: "",
       bright: sm("uniform sampler2D a;\n" + film + "void main() { vec3 h = clamp(film(texture2D(a, uv0).rgb) - .62, 0., 1.) * 1.6; h.r *= .35; gl_FragColor = vec4(h, 1.); }", { a: U(null), toneMappingExposure: exposure }),
       blur: sm("uniform sampler2D a; uniform vec2 d; void main() { vec4 c = texture2D(a, uv0) * .227; c += (texture2D(a, uv0 + d * 1.385) + texture2D(a, uv0 - d * 1.385)) * .3162; c += (texture2D(a, uv0 + d * 3.231) + texture2D(a, uv0 - d * 3.231)) * .0703; gl_FragColor = c; }", { a: U(null), d: U(new THREE.Vector2()) }),
-      back: sm("uniform sampler2D a, depth; uniform float focus, near, far; void main() { float z = near * far / (far - texture2D(depth, uv0).x * (far - near)); float w = smoothstep(focus + 1.3, focus + 3., z) + .0001; gl_FragColor = vec4(texture2D(a, uv0).rgb * w, w); }", { a: U(null), depth: U(null), focus: U(9), near: U(0.5), far: U(60) }),
+      back: sm("uniform sampler2D a, depth; uniform float focus, near, far; void main() { float z = near * far / (far - texture2D(depth, uv0).x * (far - near)); float w = smoothstep(focus + 1.3, focus + 3., z) + .0001; gl_FragColor = vec4(texture2D(a, uv0).rgb * w, w); }", { a: U(null), depth: U(null), focus: U(9), near: U(0.5), far: U(120) }),
       last: sm("uniform sampler2D a, soft, depth, b0, b1, b2; uniform float focus, near, far;\nuniform float time, corner, black, warm, show, asp;\n" + film + `void main() {
         float z = near * far / (far - texture2D(depth, uv0).x * (far - near));      // how far this point is: what is behind goes soft
         vec4 s = texture2D(soft, uv0); vec3 c = film(mix(texture2D(a, uv0).rgb, s.rgb / max(s.a, .0001), smoothstep(focus + 1.3, focus + 6., z))); vec3 g = texture2D(b0, uv0).rgb * .5 + texture2D(b1, uv0).rgb * .6 + texture2D(b2, uv0).rgb * .75; c = 1. - (1. - c) * (1. - clamp(g, 0., 1.));
         vec2 e = (uv0 - .5) * 2.; c *= 1. - clamp((length(e * vec2(.8, .75)) - .45) * corner, 0., .92);
         c = 1. - (1. - c) * (1. - warm * vec3(.95, .42, .13) * .5 * pow(max(0., 1. - length((uv0 - vec2(.93, .42)) * vec2(1., .8)) / .8), 1.6));
-        c *= 1. - black; c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5) - .5) * .022; gl_FragColor = vec4(c * show, 1.); }`, { a: U(null), soft: U(null), depth: U(null), focus: U(9), near: U(0.5), far: U(60), b0: U(null), b1: U(null), b2: U(null), time: U(0), corner: U(1.05), black: U(0), warm: U(0), show: U(1), asp: U(1), toneMappingExposure: exposure }) };
+        c *= 1. - black; c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5) - .5) * .022; gl_FragColor = vec4(c * show, 1.); }`, { a: U(null), soft: U(null), depth: U(null), focus: U(9), near: U(0.5), far: U(120), b0: U(null), b1: U(null), b2: U(null), time: U(0), corner: U(1.05), black: U(0), warm: U(0), show: U(1), asp: U(1), toneMappingExposure: exposure }) };
     post.sc.add(post.quad); post.quad.frustumCulled = false;
   }
   function targets(w, h) {
@@ -902,7 +912,7 @@ window.ROBOT3D = (() => {
     neckMove(); reactorMove(now, off, since); robot.updateMatrixWorld(true); maskMove(o.dt); tear(t, o.dt); hold(robot.position.y);
     const W = Math.round(o.w * quality), H = Math.round(o.h * quality); targets(W, H);
     mat.uTime.value = now; mat.uPalm.value.set(mix(0.05, 1.5, o.warm), mix(0.85, 0.42, o.warm), mix(0.78, 0.03, o.warm)); if (fall.aim) { const g = fall.aim * (0.92 + 0.08 * Math.sin(now * 9)); mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); }
-    muzzleMove();     // the palm lamps turn orange with the light
+    muzzleMove(); jetsMove(now);     // the palm lamps turn orange with the light
     R.setRenderTarget(post.main); R.render(scene, camera);
     const { bright, blur, back, last } = post, focus = camera.position.distanceTo(V1.set(0, 7.9 - (fallT >= 0 ? fall.drop : 0), 1 + (fallT >= 0 && fall.ahead || 0)));
     back.uniforms.a.value = post.main.texture; back.uniforms.depth.value = post.main.depthTexture; back.uniforms.focus.value = focus; pass(back, post.dof);
@@ -915,6 +925,23 @@ window.ROBOT3D = (() => {
     pass(last, null); tune(o.real);
   }
   // the palm loads up and flashes, and lights him
+  // the white-blue flames under his palms and feet while he turns over in the air
+  let flames = null;
+  function jets() { return flames && fallT >= 0 && fall.jets > 0.05 ? flames.filter((m) => m.visible).map((m) => m.userData.end) : []; }
+  function jetsMove(now) {
+    if (!flames) flames = [0, 1, 2, 3].map((i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { on: { value: 0 }, time: { value: 0 } },
+      vertexShader: "varying vec2 p; void main() { p = vec2(position.x * 2., .5 - position.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: "varying vec2 p; uniform float on, time; void main() { float y = clamp(p.y, 0., 1.), wide = mix(.2, .8, sqrt(y)), x = abs(p.x) / wide, len = 1. - y, f = .85 + .15 * sin(time * 95. + p.y * 26.); float core = exp(-x * x * 14.) * exp(-p.y * 4.2), body = exp(-x * x * 5.) * exp(-p.y * 2.6) * len, haze = exp(-x * x * 2.) * len * len * .16; float edge = (1. - smoothstep(.75, 1., abs(p.x))) * smoothstep(0., .02, p.y); gl_FragColor = vec4((vec3(3.4, 3.6, 3.8) * core + vec3(.5, 1.1, 2.1) * body + vec3(.3, .5, .8) * haze) * on * f * edge, 1.); }" }));
+      m.frustumCulled = m.matrixAutoUpdate = m.visible = false; m.userData.end = v3([0, 0, 0]); scene.add(m); return m; });
+    const w = fallT >= 0 ? fall.jets : 0; flames.forEach((m, i) => {
+      m.visible = w > 0.02; if (!m.visible) return; const hand = i < 2, side = i % 2 ? "R" : "L", from = va(), dir = va();
+      if (hand) { const o = robot.pose8[M.bones.indexOf("wrist." + side)], F = M.fold[side], F2 = F.fingers[2], along = v3(F2[1][1]).sub(v3(F2[0][1])).normalize(), P = v3(F2[0][2]).cross(along).normalize(); from.copy(place(o, v3(F.palm))).applyMatrix4(robot.matrixWorld); dir.copy(P).applyQuaternion(o.q).transformDirection(robot.matrixWorld); }
+      else { const g = legs[side]; from.set(0, -M.legs.ankle * 0.8, 0.3).applyQuaternion(g.foot.quaternion).add(g.foot.position); dir.set(0, -1, 0).applyQuaternion(g.foot.quaternion); }
+      const long = (hand ? 4.2 : 5.6) * (0.55 + 0.45 * w), wide = hand ? 1.7 : 2.1, y = dir.clone().negate(), z = camera.position.clone().sub(from); z.addScaledVector(y, -z.dot(y)).normalize(); const x = y.clone().cross(z);
+      m.userData.end.copy(from).addScaledVector(dir, long * 0.75); m.matrix.makeBasis(x.multiplyScalar(wide), y.multiplyScalar(long), z).setPosition(from.addScaledVector(dir, long / 2)); m.matrixWorldNeedsUpdate = true; m.material.uniforms.on.value = w; m.material.uniforms.time.value = now;
+    });
+    if (w) mat.uPalm.value.lerp(V1.set(3.5, 5, 8), w);
+  }
   function muzzleMove() {
     const l = lights.fist; if (!l.userData.home) l.userData.home = l.position.clone(); if (fallT < 0) { l.position.x = l.userData.home.x; l.position.z = l.userData.home.z; }
     { const g = Math.max(gun, other); if (g > 0 && !(fall.aim > g)) mat.uPalm.value.lerp(V1.set(0.12, 1.9, 5.5), g); } if (shot < 0) return;
@@ -936,5 +963,5 @@ window.ROBOT3D = (() => {
     R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap; R.setPixelRatio(1);
     M = await unpack(); await picture(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); maskBuild().catch((e) => console.warn(e)); return true;
   }
-  return { start, draw, at, heart, change, fire, lift, shooting, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 10.2, zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, floorY: FLOOR, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { start, draw, at, heart, change, fire, lift, shooting, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 10.2 + HOLDS, jets, landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, floorY: FLOOR, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
