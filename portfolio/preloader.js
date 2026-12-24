@@ -287,7 +287,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); drawSparks(t);
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t); if (!plain) drawBits();
-    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawDust(); drawEmbers(dt); g.setTransform(U, 0, 0, U, W / 2, H / 2); for (const side of ["left", "right"]) { g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(side); } }
+    g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawDust(); drawEmbers(dt); drawSpits(); g.setTransform(U, 0, 0, U, W / 2, H / 2); for (const side of ["left", "right"]) { g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(side); } }
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
     if (down() < 0) word(TITLE, t, NAME, 4.85, 168, 0.82); if (down() < 0) word("HELLO", t, T.hello, 6.9, 215, 0.36, true); if (down() < 0) word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); if (down() < 0) word("COME IN", t, T.word, 0, 215, 0.42, true);
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
@@ -357,13 +357,24 @@
   };
   const onFace = (h) => { const far = (o) => Math.hypot(cx - o.x * innerWidth, cy - o.y * innerHeight), d = far(h); return d < Math.max(26, h.r * innerHeight) && d < far(R3.heart()) && !R3.palms().some((o) => off(o) < d); };      // his face, his chest and a raised hand can be close together: the nearest one counts
   function paint() { const to = R3.paint(); if (to && ac && ac.state === "running") { const n = ac.currentTime; tink(); hiss(n, "bandpass", 900, 0.1, 1.7); tone(n, to === "red" ? 140 : 420, to === "red" ? 620 : 120, 0.08, 1.7); } return to; }      // his colours
+  // a dying jet spits sparks and a puff of dark smoke
+  let spits = [];
+  function spit(s) { const p = R3.palms(), feet = R3.feet(); for (const i of [0, 1]) { if (!(i ? s.outL : s.outR)) continue; const at = [p[i], feet.sort((a, b) => a.x - b.x)[i]].filter(Boolean); for (const a of at) for (let k = 0; k < 12; k++) spits.push({ x: a.x, y: a.y, vx: rr(-0.13, 0.13), vy: rr(-0.1, 0.22), at: now, life: rr(0.25, 0.7), w: rr(0.8, 2.2), smoke: k < 3 }); } }
+  function drawSpits() {
+    if (!spits.length) return; spits = spits.filter((s) => now - s.at < s.life * (s.smoke ? 1.6 : 1));
+    for (const s of spits) { const a = now - s.at, k = a / s.life, x = (v) => (s.x + s.vx * v - 0.5) * W / U, y = (v) => (s.y + s.vy * v + 0.35 * v * v - 0.5) * H / U;
+      if (s.smoke) { const q = k / 1.6, r = 10 + 34 * q, X = x(a * 0.5), Y = y(0) - 40 * q, c = g.createRadialGradient(X, Y, 0, X, Y, r); c.addColorStop(0, `rgba(96,104,116,${0.3 * (1 - q)})`); c.addColorStop(1, "rgba(96,104,116,0)"); g.fillStyle = c; g.fillRect(X - r, Y - r, r * 2, r * 2); continue; }
+      g.strokeStyle = `rgba(255,${Math.round(150 + 90 * (1 - k))},${Math.round(70 + 130 * (1 - k))},${1 - k})`; g.lineWidth = s.w; g.lineCap = "round"; g.beginPath(); g.moveTo(x(a), y(a)); g.lineTo(x(Math.max(0, a - 0.035)), y(Math.max(0, a - 0.035))); g.stroke(); }
+  }
   const onFeet = () => { const a = R3.feet(), h = R3.heart(); return !!h && a.some((p) => Math.hypot(cx - p.x * innerWidth, cy - p.y * innerHeight) < Math.max(30, h.r * innerHeight * 2.2)); };
   // the jets as long as he is up, and his feet on the floor again
-  let burn = null, touched = 0;
+  let burn = null, touched = 0, cuts = 0, pops = 0;
   function burnStep() {
     const s = R3.sky(), on = ac && ac.state === "running"; if (s.falls !== touched) { touched = s.falls; if (on) { const n = ac.currentTime; tone(n, 120, 42, 0.6, 0.25); hiss(n, "lowpass", 420, 0.5, 0.16); hiss(n + 0.02, "bandpass", 1500, 0.12, 0.3); } }
+    if (s.cuts !== cuts) { cuts = s.cuts; spit(s); if (on) { const n = ac.currentTime; tone(n, 300, 60, 0.22, 0.13); hiss(n, "bandpass", 700, 0.35, 0.07); tone(n + 0.03, 900, 180, 0.05, 0.35); } }      // one side dies
+    if (s.pops !== pops) { pops = s.pops; if (on) { const n = ac.currentTime; tone(n, 90, 170, 0.35, 0.12); hiss(n, "lowpass", 900, 0.55, 0.14); hiss(n + 0.09, "bandpass", 1700, 0.18, 0.08); } }      // and catches again
     if (!on) return; if (s.power > 0.03 && !burn) { const src = ac.createBufferSource(), low = ac.createBiquadFilter(), high = ac.createBiquadFilter(), a = ac.createGain(), b = ac.createGain(); src.buffer = noise; src.loop = true; low.type = "lowpass"; low.frequency.value = 520; high.type = "bandpass"; high.frequency.value = 2300; a.gain.value = b.gain.value = 0; src.connect(low); low.connect(a); src.connect(high); high.connect(b); a.connect(ac.destination); b.connect(ac.destination); src.start(); burn = { src, a, b, low }; }
-    if (burn) { const n = ac.currentTime; burn.a.gain.setTargetAtTime(0.55 * s.power, n, 0.04); burn.b.gain.setTargetAtTime(0.1 * s.power * s.power, n, 0.04); burn.low.frequency.setTargetAtTime(380 + 420 * s.power, n, 0.05); if (s.power < 0.01) { burn.src.stop(n + 0.2); burn = null; } }
+    if (burn) { const n = ac.currentTime, w = s.power * (s.t >= 0 ? (s.L + s.R) / 2 : 1); burn.a.gain.setTargetAtTime(0.55 * w, n, 0.02); burn.b.gain.setTargetAtTime(0.1 * w * w, n, 0.02); burn.low.frequency.setTargetAtTime(380 + 420 * w, n, 0.03); if (s.power < 0.01) { burn.src.stop(n + 0.2); burn = null; } }
   }
   function mask() { const to = R3.change(); if (to === "mask") maskOn(); else if (to) maskOff(); if (talker && to) talker.change(to); }
   addEventListener("click", (e) => {
@@ -379,7 +390,7 @@
     point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
     swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
-    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, mask, paint, hover: (keep) => (keep && R3.sky().t < 0 ? false : R3.hover()), zoom: (d) => R3.zoom(d),
+    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, mask, paint, hover: (keep) => (keep ? R3.sky().t >= 0 && R3.hover() : R3.sky().t < 0 && R3.hover()), zoom: (d) => R3.zoom(d),
   };
   let gripAt = -9, restX = 0, restY = 0, restAt = 0;                  // when it was clicked; where the mouse came to rest, and when
   let raf = 0;
