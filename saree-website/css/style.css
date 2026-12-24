@@ -131,8 +131,9 @@ h2 em,h3 em{font-style:normal;background:linear-gradient(90deg,#8e1b2c,#c8922e);
 
 /* bridal lamps */
 #bridal{--mx:50%;--my:80%;position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden;color:#fff;background:repeating-linear-gradient(90deg,var(--w1) 0 90px,var(--w2) 90px 96px,var(--w3) 96px 130px,var(--w2) 130px 140px);transition:--w1 .9s,--w2 .9s,--w3 .9s,color .9s}
-@property --w1{syntax:"<color>";inherits:false;initial-value:#2a150c}@property --w2{syntax:"<color>";inherits:false;initial-value:#1c0d07}@property --w3{syntax:"<color>";inherits:false;initial-value:#3a1f10}
-#bridal{--w1:#2a150c;--w2:#1c0d07;--w3:#3a1f10}
+@property --w1{syntax:"<color>";inherits:false;initial-value:#d9efdc}@property --w2{syntax:"<color>";inherits:false;initial-value:#aad3b2}@property --w3{syntax:"<color>";inherits:false;initial-value:#eaf8ec}
+#bridal{--w1:#d9efdc;--w2:#aad3b2;--w3:#eaf8ec}
+#bridal.pale:not(.has) .garland{filter:opacity(.55)}
 #bridal.pale{color:#3a0a14}
 #bridal.pale .btext h2 em{background-image:linear-gradient(90deg,#8c0c2e,#b3621c)}#bridal.pale .lit{color:#8a4b0c}
 #bridal.pale .night{opacity:0}#bridal.pale .bride{filter:drop-shadow(0 10px 18px #3a0a1455)}#bridal.pale .lamp svg{filter:drop-shadow(0 3px 3px #3a0a1488)}
