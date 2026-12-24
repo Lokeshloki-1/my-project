@@ -124,16 +124,16 @@ function windows() {
       else if (!all.some(w => w.open)) sec.style.backgroundColor = ''
       gsap.to(st, { h: on ? 1 : 0, duration: still ? 0 : on ? .95 : 1.1, ease: on ? 'power3.out' : 'power2.inOut', onUpdate: draw, overwrite: 'auto' }) } }
     all.push(o); draw()
-    el.addEventListener('pointerenter', e => e.pointerType === 'mouse' && (idle = 0, o.hand(true)))
+    // a curtain is open only while the mouse is on it
+    el.addEventListener('pointerenter', e => e.pointerType === 'mouse' && o.hand(true))
+    el.addEventListener('pointerleave', e => e.pointerType === 'mouse' && o.hand(false))
     el.addEventListener('focus', () => el.matches(':focus-visible') && o.hand(true))
+    el.addEventListener('blur', () => o.hand(false))
     // first tap opens the curtain, the next one (or a mouse click) goes to those sarees
-    el.onclick = e => { if (e.pointerType === 'touch' && !o.open) { idle = 0; return o.hand(true) } filter(el.dataset.coll); go('#rail') }
+    el.onclick = e => { if (e.pointerType === 'touch' && !o.open) return o.hand(true); filter(el.dataset.coll); go('#rail') }
   })
-  // left alone, they open one after another
-  let idle = 2, n = 0, seen = false
-  new IntersectionObserver(([e]) => seen = e.isIntersecting, { threshold: .4 }).observe(sec)
-  sec.addEventListener('pointermove', () => idle = 0)
-  if (!still) setInterval(() => { if (seen && ++idle > 2) all[n++ % all.length].hand(true) }, 1800)
+  // a touch anywhere else closes it
+  addEventListener('pointerdown', e => e.target.closest('.arch') || all.forEach(w => w.open && w.hand(false)))
 }
 
 /* ---------- the rail: hangers swing with real speed ---------- */
