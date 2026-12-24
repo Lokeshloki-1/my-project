@@ -57,6 +57,28 @@
     return null;
   }
 
+  /* ---------- colour on the hands, where the mouse is ---------- */
+  const hands = new Image(); hands.src = "robot/hands.webp";     // the hands' outline for every picture, 10 in a row, 320 x 180 each
+  const tint = document.createElement("canvas"); tint.width = 640; tint.height = 360; const tg2 = tint.getContext("2d");
+  const HUES = ["#ff4fa3", "#ffb23e", "#5dff9b", "#38c8ff", "#9a6bff", "#ff4fa3"];
+  let glow = 0, near = false, cx = 0, cy = 0;                    // cx, cy: the mouse on the screen
+  function colour(t, zoom, ox, oy) {
+    if (glow < 0.01 || !hands.complete || !hands.naturalWidth) return;
+    // the mouse's place in the picture
+    const x = ((cx / innerWidth * W - ox) / zoom - (VX - W / 2)) / VW * 640, y = ((cy / innerHeight * H - oy) / zoom - (VY - H / 2)) / VH * 360;
+    const i = Math.round(clamp(t * FPS, 0, COUNT - 1)), c = tg2;
+    c.globalCompositeOperation = "copy"; c.drawImage(hands, (i % 10) * 320, Math.floor(i / 10) * 180, 320, 180, 0, 0, 640, 360);
+    c.globalCompositeOperation = "source-in";                    // rainbow bands that drift slowly over the hand
+    const a = now * 0.5, dx = Math.cos(a) * 130, dy = Math.sin(a) * 130, r = c.createLinearGradient(x - dx, y - dy, x + dx, y + dy);
+    HUES.forEach((h, k) => r.addColorStop(k / (HUES.length - 1), h)); c.fillStyle = r; c.fillRect(0, 0, 640, 360);
+    c.globalCompositeOperation = "destination-in";               // strongest under the mouse, gone a hand's width away
+    const s = c.createRadialGradient(x, y, 0, x, y, 125); s.addColorStop(0, "#000"); s.addColorStop(0.45, "rgba(0,0,0,.85)"); s.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = s; c.fillRect(0, 0, 640, 360);
+    const box = [(VX - W / 2) / U, (VY - H / 2) / U, VW / U, VH / U], was = g.globalAlpha;
+    g.globalCompositeOperation = "color"; g.globalAlpha = was * glow; g.drawImage(tint, ...box);
+    g.globalCompositeOperation = "screen"; g.globalAlpha = was * glow * 0.38; g.drawImage(tint, ...box);
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = was;
+  }
+
   /* ---------- the glass ---------- */
   const HITS = [1.45, 2.4, 3.4], END = 4.6, TOTAL = END + 1.2;   // moments, in seconds: the three punches, the glass gives way, all pieces gone
   const SPOT = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];  // where the fist lands in the film, 0 to 1
@@ -110,10 +132,12 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
     // it leans with the mouse and breathes, so it is alive even when the scroll rests
     const alive = plain ? 0 : 1 - clamp((t - END + 0.4) / 0.4), zoom = 1.025 + 0.03 * clamp(t / END) + jolt * 0.018 + Math.sin(now * 1.7) * 0.0035 * alive;
-    g.setTransform(U * zoom, 0, 0, U * zoom, W / 2 + (Math.sin(now * 71) * jolt * 6 - px * 9 * alive) * U, H / 2 + (Math.cos(now * 83) * jolt * 5 - py * 5 * alive) * U);
+    const ox = W / 2 + (Math.sin(now * 71) * jolt * 6 - px * 9 * alive) * U, oy = H / 2 + (Math.cos(now * 83) * jolt * 5 - py * 5 * alive) * U;
+    g.setTransform(U * zoom, 0, 0, U * zoom, ox, oy);
     g.globalAlpha = plain ? 1 : ease(clamp(shown / 0.9));
     const pic = picAt(t);
     if (pic) g.drawImage(pic, (VX - W / 2) / U, (VY - H / 2) / U, VW / U, VH / U);
+    if (pic && !plain) colour(t, zoom, ox, oy);
     if (VH < H) for (const s of [-1, 1]) {      // a tall screen: the picture's edges sink into black
       const e = s * VH / 2 / U, f = g.createLinearGradient(0, e, 0, e * 0.55); f.addColorStop(0, "#000"); f.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = f; g.fillRect(-W / U, Math.min(e * 1.02, e * 0.55), 2 * W / U, Math.abs(e) * 0.47);
     }
@@ -157,7 +181,10 @@
     const y = e.touches[0].clientY, n = performance.now(), d = ty - y; tv = tv * 0.6 + (d / Math.max(8, n - tt)) * 0.4; ty = y; tt = n; go(d * 0.0036);
   }, { passive: false });
   boot.addEventListener("touchend", () => { if (ty !== null && performance.now() - tt < 80) go(clamp(tv, -3, 3) * 0.32); ty = null; });
-  addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
+  addEventListener("pointermove", (e) => { cx = e.clientX; cy = e.clientY; near = true; if (e.pointerType !== "touch") { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } }, { passive: true });
+
+  document.documentElement.addEventListener("pointerleave", () => { near = false; });
+  addEventListener("pointerup", (e) => { if (e.pointerType === "touch") near = false; }); addEventListener("pointercancel", () => { near = false; });
 
   const KEYS = { ArrowDown: 0.3, PageDown: 0.9, " ": 0.9, ArrowUp: -0.3, PageUp: -0.9, Home: -TOTAL };
   addEventListener("keydown", (e) => {
@@ -175,6 +202,7 @@
     const dt = Math.min(0.05, (ms - (last || ms)) / 1000); last = ms; now += dt;
     if (failed && failed + loaded >= COUNT && !loaded) return finish();     // no pictures at all: just open the site
     if (loaded) shown += dt;
+    glow += ((near ? 1 : 0) - glow) * Math.min(1, dt * 5);
     px += (mx - px) * Math.min(1, dt * 4); py += (my - py) * Math.min(1, dt * 4);
     // the scene follows the scroll softly, never faster than a real punch
     if (t > END && now - moved > 0.45 && !quick) { want = away > 0 ? TOTAL : END - 0.1; quick = true; }   // never leave the glass half fallen
