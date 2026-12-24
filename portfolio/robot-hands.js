@@ -3,7 +3,7 @@
 
    While he hangs behind the glass:  your hand moves his; a fast sideways swipe cuts the wires; a fist is a punch
    Once he stands:                   he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
-                                     close either hand and open it: his hand on that side shoots; two fingers (V): the mask; your hand held on your chest: his colour.
+                                     close either hand and open it: his hand on that side shoots; two fingers (V): the mask; your hand held on your chest: his colour; both arms down and a little out with the palms to the floor: he lifts off.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
   const boot = document.getElementById("boot"), DO = window.ROBOT_HANDS; if (!boot || !DO) return;      // DO: what the hands can do, from preloader.js
@@ -98,18 +98,22 @@
       if (g.dir) g.dir = wristed(g.dir, g.fore);
       const tip = middle(middle(q[first], q[little]), q[wr]); if (fore) out.touch = Math.min(out.touch, Math.hypot(tip.x - chest.x, (tip.y - chest.y) * high) / wide);
     }
+    // both arms down, both palms to the floor
+    const press = (g) => g.up && g.up[1] < -0.5 && g.fore[1] < -0.25 && (g.dir ? (g.face[1] < -0.35 && g.dir[1] > -0.85 ? 1 : 0) : 0.5); out.fly = press(out.L) + press(out.R) >= 1.5;
     return out;
   }
 
   /* ---------- what the hands mean ---------- */
   let side = {}, wide = 0, quietMask = 0, seen = null, vSince = 0, vLast = 0, vDone = false, fistBefore = false, swiped = 0;
+  let flyFrom = 0, flyLast = 0, flying = false, flown = false;
   let touched = 0, toggled = false;                                // since when your hand is on your chest
   let copied = 0;                                                  // when your body was last seen
   function forget() { DO.copy(null); body = null; seenHands = []; copied = 0; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
   function read(hands, now, body) {
-    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Fist, then open: shoot"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
+    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Palms to the floor: fly · Fist, then open: shoot"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
     const V = hands.some((h) => h.sign === "Victory");
     if (you && you.touch < 0.27 && !V) { touched = touched || now; if (!toggled && now - touched > 0.4 && now > quietMask) { toggled = true; quietMask = now + 2; if (DO.paint()) say("Colour"); } } else if (you) { touched = 0; if (you.touch > 0.36) toggled = false; }      // it counts once; take your hand away before the next time
+    if (you && you.fly) { flyFrom = flyFrom || now; flyLast = now; if (now - flyFrom > 0.45 && !flown) { if (flying) { if (!DO.hover(true)) flown = true; } else if (DO.hover()) { flying = true; say("Flying"); } } } else if (now - flyLast > 0.5) { flyFrom = 0; flown = flying = false; }      // held: he stays up a while; let go, and he comes down
     if (!hands.length && !copied) say("Show me your hand");
     if (!stands) {                                          // behind the glass
       side = {}; const h = hands.find((q) => q.sign !== "Closed_Fist") || hands[0]; if (!h) { seen = null; fistBefore = false; return; }
