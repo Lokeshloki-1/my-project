@@ -1,5 +1,5 @@
 // Bag, product window, WhatsApp order. No animation timelines here.
-import { SHOP, COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
+import { SHOP, COLLECTIONS, SAREES, byId, rupees, PIECES, lookPrice } from './catalogue.js'
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)]
 export const pic = s => `img/cloth-${s.id}.webp`
 export const worn = s => s.photo // her, wearing it
@@ -15,6 +15,9 @@ let bag = {}
 try { bag = JSON.parse(localStorage.getItem(KEY)) || {} } catch {}
 const item = k => {
   if (byId[k]) return byId[k]
+  const [kind, id, part] = k.split(':'), s = byId[id]
+  if (kind === 'look' && s) return { name: `Full look: ${s.name}`, price: lookPrice(s), img: `img/cloth-${id}.webp` }
+  if (kind === 'piece' && s) { const p = PIECES.find(x => x.k === part); return p && { name: `${p.name} (with ${s.name})`, price: p.price, img: `img/piece-${id}-${part}.webp` } }
   const [, b, r, m] = k.split('|')
   return BODIES[b] && BORDERS[r] && MOTIFS[m] && { name: `Your weave: ${b} body, ${r} border, ${m.toLowerCase()} pattern`, price: MOTIFS[m][1], own: [BODIES[b], BORDERS[r]] }
 }
@@ -29,7 +32,7 @@ function drawBag() {
   try { localStorage.setItem(KEY, JSON.stringify(bag)) } catch {}
   const L = lines(), total = L.reduce((t, [, n, s]) => t + n * s.price, 0)
   $('#bagCount').textContent = L.reduce((t, l) => t + l[1], 0)
-  $('#bag ul').innerHTML = L.map(([k, n, s]) => `<li>${s.own ? `<i style="background:linear-gradient(${s.own[0]} 70%,#d9a441 70% 74%,${s.own[1]} 74%)"></i>` : `<img src="${pic(s)}" alt="">`}
+  $('#bag ul').innerHTML = L.map(([k, n, s]) => `<li>${s.own ? `<i style="background:linear-gradient(${s.own[0]} 70%,#d9a441 70% 74%,${s.own[1]} 74%)"></i>` : `<img src="${s.img || pic(s)}" alt="">`}
     <span>${s.name}<br><b>${rupees(s.price)}</b></span>
     <span class="qty"><button data-k="${k}" data-d="-1" aria-label="One less">−</button><span>${n}</span><button data-k="${k}" data-d="1" aria-label="One more">+</button></span></li>`).join('')
     || '<li class="none">Nothing here yet. Pick a saree from the rail, or weave your own on the loom.</li>'

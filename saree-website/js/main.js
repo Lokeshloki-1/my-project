@@ -1,34 +1,35 @@
 import { SHOP, COLLECTIONS, SAREES, byId, rupees } from './catalogue.js'
 import { Silk, rgb } from './silk.js'
 import { $, $$, pic, worn, add, openDetail, initShop, BODIES, BORDERS, MOTIFS, ownWeave } from './shop.js'
+import { initLook } from './look.js'
+import { initEndless, initForever, initBridal } from './scenes.js'
 
 gsap.registerPlugin(ScrollTrigger, SplitText, Flip)
 ScrollTrigger.config({ ignoreMobileResize: true })
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 const mouse = matchMedia('(any-hover: hover) and (any-pointer: fine)').matches
 const lerp = (a, b, t) => a + (b - a) * t
-const NEW = ['bottle', 'violet', 'indigo', 'magenta'].map(i => byId[i])
-const HERO = SAREES
+const go = id => $(id).scrollIntoView({ behavior: still ? 'auto' : 'smooth' })
 
 /* ---------- content ---------- */
 initShop(still)
-// a window: the curtain and the girl behind it wear the same saree
-const win = (a, low) => `<span class="win"><span style="--c:${a.card}"><img class="in" src="${worn(a)}" alt=""><img class="cur l" src="img/curtain-${a.id}.webp" alt=""><img class="cur r" src="img/curtain-${a.id}.webp" alt=""><em>From ${rupees(low)}</em></span></span>`
-const WINDOWS = COLLECTIONS.map(c => { const two = SAREES.filter(s => s.in === c.id); return { c, html: win(two[0], Math.min(...two.map(s => s.price))) } })
-$('.swatches').innerHTML = HERO.map((s, i) => `<button class="sw" data-i="${i}" aria-label="${s.name}" aria-pressed="${!i}" style="background-image:url(img/sw-${s.id}.webp)"></button>`).join('')
-$('.cards').innerHTML = NEW.map(s => `<button class="card" data-id="${s.id}" style="--c:${s.card}"><div class="pic"><img src="${pic(s)}" alt=""></div><i class="sheen"></i><span>${s.name}<small>${rupees(s.price)}</small></span></button>`).join('')
-$('.arches').innerHTML = WINDOWS.map(({ c, html }) => `<button class="arch" data-coll="${c.id}">${html}${c.name}<small>${c.line}</small></button>`).join('')
+// a window: the curtain, and behind it the woman wearing the same colour
+const win = (a, low) => `<span class="win"><span style="--c:${a.card}"><img class="in" src="${worn(a)}" alt="" loading="lazy"><img class="cur l" src="img/curtain-${a.id}.webp" alt=""><img class="cur r" src="img/curtain-${a.id}.webp" alt=""><em>From ${rupees(low)}</em></span></span>`
+$('.arches').innerHTML = COLLECTIONS.map(c => { const two = SAREES.filter(s => s.in === c.id); return `<button class="arch" data-coll="${c.id}">${win(two[0], Math.min(...two.map(s => s.price)))}${c.name}<small>${c.line}</small></button>` }).join('')
+$('.swatches').innerHTML = SAREES.map((s, i) => `<button class="sw" data-i="${i}" aria-label="${s.name}" aria-pressed="${!i}" style="background-image:url(img/sw-${s.id}.webp)"></button>`).join('')
 const hook = '<svg viewBox="0 0 200 78" fill="none"><path d="M100 40V27c0-7 13-8 13-17a12 12 0 0 0-24-2" stroke="#8d8388" stroke-width="4" stroke-linecap="round"/><path d="M14 72 Q60 40 100 38 Q140 40 186 72" stroke="#7a431f" stroke-width="13" stroke-linecap="round"/><path d="M16 69 Q60 37 100 35 Q140 37 184 69" stroke="#b77643" stroke-width="3" stroke-linecap="round"/></svg>'
-$('.rack').insertAdjacentHTML('beforeend', `<div class="line" style="display:flex">${SAREES.map(s => `<button class="hang" data-id="${s.id}" data-in="${s.in}"><span class="sway">${hook}<span class="fold"><img src="${pic(s)}" alt="" width="340" height="560" loading="lazy"></span></span><span class="tag">${s.name}<small>${rupees(s.price)}</small></span></button>`).join('')}</div>`)
-$('.chips').innerHTML = [{ id: '', name: 'All' }, ...COLLECTIONS].map(c => `<button data-f="${c.id}" aria-pressed="${!c.id}">${c.name}</button>`).join('')
+$('.rack').insertAdjacentHTML('beforeend', `<div class="line2" style="display:flex">${SAREES.map(s => `<button class="hang" data-id="${s.id}" data-in="${s.in}"><span class="sway">${hook}<span class="fold"><img src="${pic(s)}" alt="" width="340" height="560" loading="lazy"></span></span><span class="tag">${s.name}<small>${rupees(s.price)}</small></span></button>`).join('')}</div>`)
+$('#rail .chips').innerHTML = [{ id: '', name: 'All' }, ...COLLECTIONS].map(c => `<button data-f="${c.id}" aria-pressed="${!c.id}">${c.name}</button>`).join('')
 const radios = (id, name, list, dot, on) => $(id).insertAdjacentHTML('beforeend', Object.keys(list).map((k, i) => `<label title="${k}"><input type="radio" name="${name}" value="${k}" ${i === on ? 'checked' : ''} aria-label="${k}">${dot ? `<i style="background:${list[k]}"></i>` : `<b>${k}</b>`}</label>`).join(''))
 radios('#fBody', 'body', BODIES, true, 1); radios('#fBorder', 'border', BORDERS, true, 1); radios('#fMotif', 'motif', MOTIFS, false, 0)
+$('#ticker p').textContent = `✦ Try the look: fourteen women, head to toe ✦ Weave your own on the loom ✦ Order on WhatsApp ✦ ${SHOP.name} `.repeat(6)
 
-/* ---------- live silk (loom and footer) ---------- */
+/* ---------- live silk ---------- */
 const make = (id, o) => new Silk($(id), o)
-const foot = make('#silkFoot', { fold: 13, seed: .9, maxWidth: 1400 }), loom = make('#silkLoom', { mode: 2, maxWidth: 900 })
-const silks = [foot, loom]
-foot.set(byId.emerald.weave, { ...byId.maroon.weave, body: '#6d0a1e', motif: 0, border: '#4b0614', borderW: .16 })
+const home = make('#silkHome', { fold: 11, seed: .4, maxWidth: 1400 }), foot = make('#silkFoot', { fold: 13, seed: .9, maxWidth: 1400 }), loom = make('#silkLoom', { mode: 2, maxWidth: 900 })
+const silks = [home, foot, loom]
+let heroNow = SAREES[0]
+home.set(heroNow.weave); foot.set(byId.emerald.weave, { ...byId.maroon.weave, body: '#6d0a1e', motif: 0, border: '#4b0614', borderW: .16 })
 
 function wipe(silk, next, dur = 1.7, end = () => {}) {
   if (silk.tw) { silk.tw.kill(); silk.set(silk.b) }
@@ -38,132 +39,116 @@ function wipe(silk, next, dur = 1.7, end = () => {}) {
   silk.tw = gsap.to(silk, { wipe: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => silk.dirty = 1, onComplete: done })
 }
 
-/* ---------- landing: her photo, her saree, her room ---------- */
-const sceneA = $('.scene.a'), sceneB = $('.scene.b')
-const paint = (scene, s) => $$('img', scene).forEach(i => i.src = s.photo)
-let heroNow = HERO[0], wave
-function showSilk(i) {
-  heroNow = HERO[i]
-  $$('.sw').forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === i))
-  $('.silkname').textContent = `${heroNow.name}, ${rupees(heroNow.price)}`
-  $('.home').style.backgroundColor = heroNow.card
+/* ---------- hero: one fold, two silks ---------- */
+const girlA = $('.girl.a'), girlB = $('.girl.b'), stage = $('#stage')
+girlA.src = worn(heroNow)
+function show(s) {
+  heroNow = s
+  $$('.sw').forEach(b => b.setAttribute('aria-pressed', SAREES[+b.dataset.i] === s))
+  $('.silkname').textContent = `${s.name}, ${rupees(s.price)}`
 }
-paint(sceneA, heroNow); showSilk(0)
-// Touch a colour: a wave of silk crosses the screen and leaves the new saree and the new room behind it.
+show(heroNow)
 async function dress(i) {
-  if (HERO[i] === heroNow) return
-  showSilk(i); const s = heroNow
-  const ready = new Image(); ready.src = s.photo; await ready.decode().catch(() => {})
-  if (s !== heroNow) return // another colour was picked meanwhile
-  if (still) return paint(sceneA, s)
-  if (wave) { wave.kill(); paint(sceneA, { photo: $('.girl', sceneB).src }) }
-  paint(sceneB, s); sceneB.style.visibility = 'visible'
-  const o = { p: 0 }
-  const edge = () => { const pts = ['0% 0%']
-    for (let k = 0; k <= 20; k++) { const y = k / 20; pts.push(`${(o.p * 130 - 15 + 7 * Math.sin(y * 7 + o.p * 6) * (1 - o.p) + 3 * Math.sin(y * 17 - o.p * 9)).toFixed(2)}% ${y * 100}%`) }
-    sceneB.style.clipPath = `polygon(${pts.join()},0% 100%)` }
-  edge()
-  wave = gsap.to(o, { p: 1, duration: 1.1, ease: 'power2.inOut', onUpdate: edge, onComplete: () => { paint(sceneA, s); $('.girl', sceneA).decode().catch(() => {}).then(() => { if (s === heroNow) sceneB.style.visibility = 'hidden' }); wave = null } })
+  const s = SAREES[i]
+  if (s === heroNow) return
+  show(s)
+  const ready = new Image(); ready.src = worn(s); await ready.decode().catch(() => {})
+  if (s !== heroNow) return // another one was picked meanwhile
+  if (still) { girlA.src = worn(s); home.set(s.weave); home.draw(); return }
+  if (girlB.dataset.on) girlA.src = girlB.src
+  girlB.src = ready.src; girlB.dataset.on = 1
+  girlB.style.clipPath = 'inset(0 100% 0 0)'; girlB.style.visibility = 'visible'
+  wipe(home, s.weave, 1.5, () => { girlA.src = worn(s); girlA.decode().catch(() => {}).then(() => { if (s === heroNow) { girlB.style.visibility = 'hidden'; delete girlB.dataset.on } }) })
 }
+// same edge as the fold in the silk shader
+function girlEdge() {
+  const asp = home.canvas.width / home.canvas.height, ln = home.wipe * (asp + .5) - .25, t = home.time, box = girlB.getBoundingClientRect(), all = stage.getBoundingClientRect(), pts = []
+  for (let i = 0; i <= 20; i++) { const y = i / 20, py = 1 - (box.top - all.top + y * box.height) / all.height
+    const x = (ln - .07 * Math.sin(py * 5 + t * .8) - .03 * Math.sin(py * 13 - t)) / asp * all.width - (box.left - all.left)
+    pts.push(`${x.toFixed(1)}px ${(y * 100).toFixed(1)}%`) }
+  girlB.style.clipPath = `polygon(0% 0%,${pts.join()},0% 100%)`
+}
+let auto
 {
   let wait; const box = $('.swatches'), at = e => { clearTimeout(wait); const b = e.target.closest('[data-i]'); return b ? +b.dataset.i : -1 }
-  box.onclick = e => { const i = at(e); if (i >= 0) dress(i) }
-  box.onpointerover = e => { if (e.pointerType !== 'mouse') return; const i = at(e); if (i >= 0) wait = setTimeout(dress, 140, i) }
+  const touched = () => clearInterval(auto)
+  box.onclick = e => { const i = at(e); if (i >= 0) { touched(); dress(i) } }
+  box.onpointerover = e => { if (e.pointerType !== 'mouse') return; const i = at(e); if (i >= 0) wait = setTimeout(() => { touched(); dress(i) }, 140) }
   box.onpointerleave = () => clearTimeout(wait)
 }
-addEventListener('load', () => HERO.forEach(s => { new Image().src = s.photo }))
+addEventListener('load', () => SAREES.forEach(s => { new Image().src = worn(s) }))
+$('#heroAdd').onclick = () => add(heroNow.id)
 
+/* ---------- sizes and the frame loop ---------- */
 function sizeSilks() {
   for (const s of silks) { const c = s.canvas; if (c.offsetWidth && s.size(c.offsetWidth, c.offsetHeight)) s.dirty = 1 }
   document.fonts.load('80px Rozha').then(() => { foot.text((g, w, h) => {
     let f = h * .6; g.font = `${f}px Rozha`; f = Math.min(f, f * w * .84 / g.measureText(SHOP.name).width)
     g.font = `${f}px Rozha`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SHOP.name, w / 2, h * .42) }); foot.dirty = 1; if (still) foot.draw() })
 }
-
-/* ---------- landing ---------- */
-const stage = $('#stage')
-const phoneWidth = () => innerWidth < 821 || innerWidth < innerHeight
-let frame = 0, slow = 0
+let slow = 0
 function tick(t, dt) {
-  frame++
+  if (home.live) { home.time = t; home.draw(); if (home.tw) girlEdge() }
   if (foot.live) { foot.time = t; foot.draw() }
   if (loom.live && loom.dirty) { loom.draw(); loom.dirty = 0 }
-  // drop silk resolution on slow devices
-  if (dt > 26 && dt < 200) slow++; else slow = Math.max(0, slow - .5)
+  if (dt > 26 && dt < 200) slow++; else slow = Math.max(0, slow - .5) // drop silk resolution on slow devices
   if (slow > 45) { slow = 0; for (const s of silks) s.maxWidth = Math.max(420, s.maxWidth * .7); sizeSilks() }
 }
 
+/* ---------- opening: the label is stitched, then the silk is uncovered ---------- */
 function story() {
   const says = SplitText.create('.say', { type: 'words,chars', tag: 'div', wordsClass: 'w' })
-  // scroll: she comes closer, the words part, the colours drop away
-  gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: stage, start: 'top top', end: '+=110%', pin: true, scrub: .8, invalidateOnRefresh: true } })
-    .to('.scene .girl', { scale: () => phoneWidth() ? 1.35 : 1.6, duration: 10, ease: 'power1.inOut' }, 0)
-    .to('.say.l', { xPercent: -140, rotationY: 40, opacity: 0, transformPerspective: 900, duration: 6, ease: 'power2.in' }, 0)
-    .to('.say.r', { xPercent: 140, rotationY: -40, opacity: 0, transformPerspective: 900, duration: 6, ease: 'power2.in' }, 0)
-    .to('.pick', { y: 160, opacity: 0, duration: 4, ease: 'power2.in' }, 1)
-    .to('.cue', { opacity: 0, duration: 1 }, 0)
-    .to('.scene .bg', { scale: 1.45, duration: 10 }, 0)
-
-  // the four newest rise out of the page in 3D
-  gsap.fromTo('.card', { z: -900, y: 220, rotationY: i => (i % 2 ? 1 : -1) * 55, rotationX: 24, opacity: 0 },
-    { z: 0, y: 0, rotationY: 0, rotationX: 0, opacity: 1, stagger: .15, ease: 'power2.out', scrollTrigger: { trigger: '#new', start: 'top 85%', end: 'top 15%', scrub: .8 } })
-
-  // preloader: 2 s, then the entrance
   const inT = gsap.timeline({ paused: true })
-    .from('.scene.a .bg', { scale: 1.6, duration: 2, ease: 'expo.out' }, 0)
-    .from('.scene.a .girl', { yPercent: 10, scale: .86, opacity: 0, filter: 'blur(18px)', duration: 1.5, ease: 'expo.out', clearProps: 'opacity,filter' }, .1)
-    .from(says.chars, { yPercent: 115, rotationX: -80, opacity: 0, filter: 'blur(14px)', stagger: .035, duration: 1, ease: 'power4.out' }, .4)
-    .from('.sw', { scale: 0, rotation: -120, stagger: .06, duration: .7, ease: 'back.out(1.6)', clearProps: 'transform' }, 1)
-    .from('.silkname,.hint', { clipPath: 'inset(0 100% 0 0)', duration: .8, ease: 'power3.inOut', clearProps: 'clipPath' }, 1.1)
+    .from('#silkHome', { yPercent: -100, duration: 1.3, ease: 'power3.out' }, 0)
+    .from('.girl.a', { yPercent: 10, opacity: 0, duration: 1.3, ease: 'expo.out', clearProps: 'all' }, .25)
+    .from(says.chars, { yPercent: 115, rotationX: -80, opacity: 0, stagger: .035, duration: 1, ease: 'power4.out' }, .45)
+    .from('.sw', { scale: 0, rotation: -120, stagger: .03, duration: .6, ease: 'back.out(1.6)', clearProps: 'transform' }, .8)
+    // until someone touches it, the hero shows its silks by itself
+    .call(() => { let i = 0; auto = setInterval(() => { if (!home.live || scrollY > 80) return; if (++i >= SAREES.length) clearInterval(auto); dress(i % SAREES.length) }, 3800) })
   if (scrollY >= 40) inT.progress(1)
+  const name = SplitText.create('#loader .mark', { type: 'chars', tag: 'div' })
   gsap.timeline({ onComplete: () => $('#loader').remove() })
-    .to('.glow', { opacity: 1, scale: .75, duration: 1.7, ease: 'power2.inOut' }, 0)
-    .fromTo('.ring3d', { rotationX: 78, rotationY: 0, scale: .5, opacity: 0 }, { rotationX: 30, rotationY: 400, scale: 1, opacity: 1, duration: 1.7, ease: 'power2.inOut' }, 0)
-    .fromTo('#loader .mark', { scale: .7, opacity: 0 }, { scale: 1, opacity: 1, duration: .9, ease: 'power3.out' }, .55)
-    .to('.ring3d', { rotationX: 0, rotationY: 540, scale: 9, duration: .75, ease: 'power3.in' }, 1.55)
-    .to('#loader .mark', { scale: 1.5, opacity: 0, duration: .4, ease: 'power2.in' }, 1.6)
-    .to('.glow', { scale: 2.6, duration: .7, ease: 'power3.in' }, 1.55)
-    .call(() => inT.play(), null, 1.85)
-    .to('#loader', { opacity: 0, duration: .5 }, 2)
+    .from('#loader .cloth', { scaleX: 0, transformOrigin: '50% 50%', duration: .6, ease: 'back.out(1.5)' }, 0)
+    .from('#loader .stitch', { attr: { 'stroke-dashoffset': 300 }, opacity: 0, duration: 1, ease: 'power2.out' }, .35)
+    .from(name.chars, { y: -60, scaleY: 2.4, opacity: 0, stagger: .06, duration: .7, ease: 'back.out(2)' }, .4)
+    .call(() => inT.play(), null, 1.6)
+    .to('#loader', { yPercent: 100, duration: .7, ease: 'power3.in' }, 1.6)
+  gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: stage, start: 'top top', end: 'bottom top', scrub: .6 } })
+    .to('.girls', { scale: 1.12 }, 0).to('.say.l', { xPercent: -60 }, 0).to('.say.r', { xPercent: 60 }, 0)
 }
 
-/* ---------- windows: slide in by scroll, open under the mouse or a tap ---------- */
+/* ---------- arches: the curtain gathers, the arch grows ---------- */
 function windows() {
-  const phone = phoneWidth(), all = [], sec = $('#collections')
-  // el: the window; auto: an extra 0..1 that scrolling controls
-  const curtain = (el, auto) => {
+  const all = [], sec = $('#collections')
+  $$('.arch').forEach(el => {
     const [l, r] = $$('.cur', el), girl = $('.in', el), st = { h: 0 }
-    const draw = () => { const v = Math.max(auto.v, st.h), k = 1 - v * .8
-      l.style.transform = `scaleX(${k}) skewX(${v * 5}deg)`; r.style.transform = `scaleX(${k}) skewX(${v * -5}deg)`; girl.style.transform = `translateY(${(1 - v) * 4}%) scale(${1.08 + v * .06})` }
-    const o = { el, open: false, hand(on) { if (on) all.forEach(w => w !== o && w.open && w.hand(false)); o.open = on
-      if (on) sec.style.backgroundColor = `color-mix(in srgb, ${$('.win>span', el).style.getPropertyValue('--c')} 38%, #f7f4f6)`
+    const draw = () => { const v = st.h, k = 1 - v * .78
+      l.style.transform = `scaleX(${k}) skewX(${v * 5}deg)`; r.style.transform = `scaleX(${k}) skewX(${v * -5}deg)`; girl.style.transform = `translateY(${(1 - v) * 4}%) scale(${1 + v * .05})` }
+    const o = { el, open: false, hand(on) { if (on) all.forEach(w => w !== o && w.open && w.hand(false)); o.open = on; el.classList.toggle('open', on)
+      if (on) sec.style.backgroundColor = `color-mix(in srgb, ${$('.win>span', el).style.getPropertyValue('--c')} 30%, #f7f4f6)`
       else if (!all.some(w => w.open)) sec.style.backgroundColor = ''
       gsap.to(st, { h: on ? 1 : 0, duration: still ? 0 : on ? .95 : 1.1, ease: on ? 'power3.out' : 'power2.inOut', onUpdate: draw, overwrite: 'auto' }) } }
-    auto.draw = draw; draw(); all.push(o)
-    el.addEventListener('pointerenter', e => e.pointerType === 'mouse' && o.hand(true))
-    el.addEventListener('pointerleave', e => e.pointerType === 'mouse' && o.hand(false))
-    return o
-  }
-  $$('.arch').forEach((a, i) => {
-    const auto = { v: 0 }, o = curtain(a, auto)
-    a.addEventListener('focus', () => a.matches(':focus-visible') && o.hand(true)); a.addEventListener('blur', () => o.hand(false))
+    all.push(o); draw()
+    el.addEventListener('pointerenter', e => e.pointerType === 'mouse' && (idle = 0, o.hand(true)))
+    el.addEventListener('focus', () => el.matches(':focus-visible') && o.hand(true))
     // first tap opens the curtain, the next one (or a mouse click) goes to those sarees
-    a.onclick = e => { if (e.pointerType === 'touch' && !o.open && auto.v < .8) return o.hand(true)
-      filter(a.dataset.coll); $('#rail').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }) }
-    if (still) return
-    if (phone) gsap.to(auto, { keyframes: { v: [0, 1, 1, 0], easeEach: 'power1.inOut' }, ease: 'none', onUpdate: auto.draw, scrollTrigger: { trigger: a, start: 'top 72%', end: 'bottom 22%', scrub: .6 } })
-    else gsap.fromTo(a, { x: () => innerWidth * 1.02, rotationY: -55, transformPerspective: 1300 }, { x: 0, rotationY: 0, ease: 'power2.out', scrollTrigger: { trigger: '#collections', start: `top ${92 - i * 5}%`, end: `top ${46 - i * 6}%`, scrub: .8, invalidateOnRefresh: true } })
+    el.onclick = e => { if (e.pointerType === 'touch' && !o.open) { idle = 0; return o.hand(true) } filter(el.dataset.coll); go('#rail') }
   })
+  // left alone, they open one after another
+  let idle = 2, n = 0, seen = false
+  new IntersectionObserver(([e]) => seen = e.isIntersecting, { threshold: .4 }).observe(sec)
+  sec.addEventListener('pointermove', () => idle = 0)
+  if (!still) setInterval(() => { if (seen && ++idle > 2) all[n++ % all.length].hand(true) }, 1800)
 }
 
 /* ---------- the rail: hangers swing with real speed ---------- */
 const rack = $('.rack'), hangs = $$('.hang').map((el, i) => ({ el, sw: $('.sway', el), a: 0, v: 0, k: .012 + (i * 7 % 5) * .0016 }))
 let filter
 function rail() {
-  const line = $('.line'); let last = 0, live = false
+  const line = $('.line2'); let last = 0, live = false
   const kick = f => hangs.forEach(h => h.v += f * (.7 + Math.random() * .6))
   filter = id => {
-    $$('.chips button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === id))
+    $$('#rail .chips button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === id))
     const state = Flip.getState(hangs.map(h => h.el))
     hangs.forEach(h => h.el.style.display = !id || h.el.dataset.in === id ? '' : 'none')
     rack.scrollLeft = 0
@@ -172,7 +157,7 @@ function rail() {
     Flip.from(state, { duration: .9, ease: 'power3.inOut', stagger: .03,
       onEnter: e => gsap.fromTo(e, { x: innerWidth * .6 }, { x: 0, duration: 1, stagger: .05, ease: 'power3.out' }) })
   }
-  $('.chips').onclick = e => { const b = e.target.closest('button'); if (b) filter(b.dataset.f) }
+  $('#rail .chips').onclick = e => { const b = e.target.closest('button'); if (b) filter(b.dataset.f) }
   $('.arrows').onclick = e => { const b = e.target.closest('button'); if (b) rack.scrollBy({ left: b.dataset.go * innerWidth * .6, behavior: still ? 'auto' : 'smooth' }) }
   line.onclick = e => { const h = e.target.closest('.hang'); if (h) openDetail(h.dataset.id, $('.sway', h), still) }
   if (still) return
@@ -208,40 +193,42 @@ function loomSection() {
   gsap.fromTo('.frame', { rotationX: 34, rotationY: -26, scale: .86 }, { rotationX: 9, rotationY: 5, scale: 1, ease: 'none', scrollTrigger: { trigger: '#loom', start: 'top 80%', end: () => '+=' + innerHeight * 2.4, scrub: 1, invalidateOnRefresh: true } })
 }
 
-/* ---------- pointer: light, tilt, magnets, cursor ---------- */
+/* ---------- menu: a gold pill marks where you are; it leaves on the way down ---------- */
+function menu() {
+  const nav = $('#nav'), pill = $('.pill'), links = $$('#nav nav a')
+  let last = scrollY, here
+  const move = a => { pill.style.width = a ? a.offsetWidth + 'px' : 0; if (a) pill.style.transform = `translateX(${a.offsetLeft}px)`; links.forEach(x => x.classList.toggle('on', x === a)) }
+  const spy = () => { const mid = innerHeight / 2; here = links.find(a => { const r = $(a.hash).getBoundingClientRect(), box = $(a.hash).closest('.pin-spacer')?.getBoundingClientRect() || r; return box.top < mid && box.bottom > mid }); move(here) }
+  addEventListener('scroll', () => { const d = scrollY - last; if (Math.abs(d) > 6) { nav.classList.toggle('away', d > 0 && scrollY > innerHeight * .6); last = scrollY } spy() }, { passive: true })
+  links.forEach(a => a.onpointerenter = () => move(a)); $('#nav nav').onpointerleave = () => move(here); spy()
+}
+
+/* ---------- pointer: cursor, magnets, the silk gives way ---------- */
 function pointer() {
   const cur = $('#cursor'), cx = gsap.quickTo(cur, 'x', { duration: .35, ease: 'power3' }), cy = gsap.quickTo(cur, 'y', { duration: .35, ease: 'power3' })
   let seen = false
   addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return
     if (!seen) { seen = true; document.documentElement.classList.add('finecursor'); gsap.set(cur, { x: e.clientX, y: e.clientY }) }
-    const hit = e.target.closest?.('button,a,label,input'); cur.classList.toggle('on', !!hit)
-    const m = e.target.closest?.('[data-magnetic]')
-    if (m) { const r = m.getBoundingClientRect(), mx = gsap.getProperty(m, 'x'), my = gsap.getProperty(m, 'y'), ox = r.x - mx + r.width / 2, oy = r.y - my + r.height / 2
-      gsap.to(m, { x: (e.clientX - ox) * .32, y: (e.clientY - oy) * .32, duration: .4, overwrite: 'auto' }); cx(lerp(e.clientX, ox, .4)); cy(lerp(e.clientY, oy, .4))
-      if (!m.mag) { m.mag = 1; m.addEventListener('pointerleave', () => { m.mag = 0; gsap.to(m, { x: 0, y: 0, duration: .9, ease: 'elastic.out(1,.4)', overwrite: 'auto' }) }, { once: true }) }
-    } else { cx(e.clientX); cy(e.clientY) }
+    cur.classList.toggle('on', !!e.target.closest?.('button,a,label,input')); cx(e.clientX); cy(e.clientY)
+    const r = stage.getBoundingClientRect(), a = r.width / r.height
+    home.ptr = [(e.clientX - r.x) / r.width * a, 1 - (e.clientY - r.y) / r.height, 1]
   }, { passive: true })
-  // cards turn toward the pointer, light slides over them
-  $$('.card').forEach(c => {
-    const p = $('.pic', c), all = [p, $('.sheen', c), $('span', c)]
-    c.onpointermove = e => { if (e.pointerType !== 'mouse') return; const r = c.getBoundingClientRect(), x = (e.clientX - r.x) / r.width, y = (e.clientY - r.y) / r.height
-      c.style.setProperty('--mx', x * 100 + '%'); c.style.setProperty('--my', y * 100 + '%'); c.style.setProperty('--on', 1)
-      gsap.to(all, { rotationY: (x - .5) * 20, rotationX: (.5 - y) * 16, transformPerspective: 900, duration: .5, overwrite: 'auto' }) }
-    c.onpointerleave = () => { c.style.setProperty('--on', 0); gsap.to(all, { rotationY: 0, rotationX: 0, duration: .9, ease: 'elastic.out(1,.5)', overwrite: 'auto' }) }
-  })
 }
 
-/* ---------- start ---------- */
-$('.cards').onclick = e => { const c = e.target.closest('.card'); if (c) openDetail(c.dataset.id, c, still) }
+/* ---------- start: sections are set up in page order, because two of them are pinned ---------- */
 sizeSilks()
-if (still) { windows(); rail(); loomSection(); loom.draw(); foot.wipe = 1; foot.draw()
-} else {
-  story(); windows(); rail(); loomSection()
+if (still) { home.time = 3; home.draw() } else story()
+windows()
+const look = initLook(still)
+initEndless(still); initForever(still); rail(); initBridal(still); loomSection()
+$('#heroLook').onclick = () => look.open(SAREES.indexOf(heroNow))
+if (still) { loom.draw(); foot.wipe = 1; foot.draw() } else {
   gsap.fromTo(foot, { wipe: 0 }, { wipe: 1, ease: 'none', scrollTrigger: { trigger: '#silkFoot', start: 'top 80%', end: 'bottom bottom', scrub: 1 } })
   for (const s of silks) new IntersectionObserver(([e]) => { s.live = e.isIntersecting; s.dirty = 1 }).observe(s.canvas)
   gsap.ticker.add((t, dt) => tick(t, dt))
   if (mouse) pointer()
 }
+menu()
 let rT; addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { sizeSilks(); if (still) silks.forEach(s => s.draw()) }, 200) })
 addEventListener('load', () => ScrollTrigger.refresh())

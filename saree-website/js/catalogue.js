@@ -22,8 +22,24 @@ export const COLLECTIONS = [
 ]
 
 // photo: the model wearing it (1024x1536). wall: the colour behind her in that photo.
-// Pictures are img/photo-<id>.webp (her), img/cloth-<id>.webp (the cloth) and img/sw-<id>.webp (the colour circle).
-const s = (id, name, price, group, wall, weave, note) => ({ id, name, price, in: group, card: wall, weave, note, photo: `img/photo-${id}.webp` })
+// Pictures: img/cut-<id>.webp (her, background removed, 1024x1536), img/soft-<id>.webp (the same, out of focus),
+// img/cloth-<id>.webp (the cloth), img/sw-<id>.webp (colour circle) and img/piece-<id>-*.webp (what she wears).
+// AT: where she wears the necklace, earrings, blouse and bangles, as [x, y] in her picture.
+const AT = { wine: [[478,265],[405,198],[314,374],[390,573]], royal: [[465,260],[403,202],[295,400],[388,560]], emerald: [[459,268],[394,207],[298,378],[386,548]],
+  coral: [[463,266],[400,198],[294,376],[392,583]], forest: [[393,252],[330,200],[258,374],[292,546]], turquoise: [[456,262],[398,215],[285,385],[378,575]],
+  plum: [[440,262],[383,188],[270,392],[358,572]], navy: [[412,280],[358,192],[262,415],[312,570]], indigo: [[469,268],[404,205],[295,405],[387,575]],
+  maroon: [[463,268],[398,207],[294,408],[376,585]], magenta: [[449,280],[398,215],[290,390],[378,575]], rose: [[467,264],[400,215],[303,386],[400,572]],
+  violet: [[457,276],[412,232],[288,416],[392,571]], bottle: [[440,262],[427,232],[312,405],[399,567]] }
+// The other pieces of a look. SAMPLE names and prices. n: which AT point; zoom: how close the view goes.
+export const PIECES = [
+  { k: 'saree', name: 'Saree', zoom: 1.06 },
+  { k: 'blouse', name: 'Blouse', price: 2200, n: 2, zoom: 2.4 },
+  { k: 'neck', name: 'Necklace', price: 12800, n: 0, zoom: 3.2 },
+  { k: 'ears', name: 'Earrings', price: 4600, n: 1, zoom: 3.6 },
+  { k: 'bangles', name: 'Bangles', price: 6400, n: 3, zoom: 3 },
+]
+export const lookPrice = s => Math.round((s.price + PIECES.reduce((t, p) => t + (p.price || 0), 0)) * .009) * 100 // ten percent less
+const s = (id, name, price, group, wall, weave, note) => ({ id, name, price, in: group, card: wall, weave, note, photo: `img/cut-${id}.webp`, at: AT[id] })
 
 export const SAREES = [
   s('wine', 'Wine and gold butta', 24500, 'maroon', '#6e2440', w('#6d1244', '#8a1c58', '#c98a1c', 1, .24), 'Wine silk, wide gold border and a mustard blouse.'),

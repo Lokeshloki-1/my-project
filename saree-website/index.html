@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Nesavu Sarees</title>
-<meta name="claude:search" content="An animated saree shop website. Full photos of a model in fourteen sarees; touching a colour changes her saree and the background. Scrolling slides in curtain windows that open under the pointer to show each weave worn, then a rail of swinging hangers, a loom to weave your own and a bag that orders on WhatsApp.">
+<meta name="claude:search" content="A saree shop website where cloth moves: a hanging silk that changes with the woman wearing it, six curtained arches, a line of fourteen women you scroll through with each piece of her look shown where she wears it, an endless saree, an arc of all sarees, a swinging rail, bridal lamps, a loom and a bag that orders on WhatsApp.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Handwoven-style silk and cotton sarees. Browse the rail, weave your own and order on WhatsApp.">
 <meta name="theme-color" content="#2a0409">
@@ -14,43 +14,61 @@
 <a class="skip" href="#collections">Skip to the shop</a>
 
 <div id="loader" aria-hidden="true">
-  <i class="glow"></i>
-  <div class="ring3d"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="98"/></svg></div>
+  <svg viewBox="0 0 320 130"><rect class="cloth" x="14" y="14" width="292" height="102" rx="16"/><rect class="stitch" x="24" y="24" width="272" height="82" rx="10"/></svg>
   <b class="mark" data-shop>Nesavu</b>
 </div>
 
 <header id="nav">
   <a class="mark" href="#top" data-shop data-magnetic>Nesavu</a>
   <nav aria-label="Main">
-    <a href="#collections">Collections</a><a href="#rail">Sarees</a><a href="#loom">Loom</a>
+    <i class="pill"></i><a href="#collections">Colours</a><a href="#look">Try the look</a><a href="#endless">Endless</a><a href="#forever">All sarees</a><a href="#rail">Rail</a><a href="#bridal">Bridal</a><a href="#loom">Loom</a>
   </nav>
   <button id="bagBtn" data-magnetic>Bag <span id="bagCount">0</span></button>
 </header>
 
 <main id="top">
-  <section id="stage" aria-label="Choose a saree">
+  <section id="stage" aria-label="Choose a silk">
     <div class="home">
-      <div class="scene a"><img class="bg" alt=""><img class="girl" alt="A woman wearing the chosen saree"></div>
-      <div class="scene b" aria-hidden="true"><img class="bg" alt=""><img class="girl" alt=""></div>
+      <canvas id="silkHome" aria-hidden="true"></canvas>
       <h1 class="say l">Worn<br>once.</h1>
       <p class="say r">Kept<br>for life.</p>
+      <div class="girls"><img class="girl a" alt="A woman wearing the chosen saree"><img class="girl b" alt=""></div>
       <div class="pick">
-        <p class="silkname" aria-live="polite"></p>
-        <p class="hint">Touch a colour. She wears that saree.</p>
         <div class="swatches" role="group" aria-label="Choose the saree she wears"></div>
+        <p class="silkname" aria-live="polite"></p>
+        <div class="acts"><button class="solid" id="heroLook">Try the look</button><button class="solid gold" id="heroAdd">Add to bag</button></div>
       </div>
     </div>
-    <p class="cue" aria-hidden="true">Scroll down</p>
   </section>
 
   <section id="collections">
-    <h2>Six colours. Open a curtain.</h2>
+    <h2>Six colours. <em>Open a curtain.</em></h2>
     <div class="arches"></div>
   </section>
 
-  <section id="new">
-    <h2>Fresh off the loom</h2>
-    <div class="cards"></div>
+  <section id="look" aria-label="Try the look">
+    <div class="lookhead"><h2>Try the <em>look.</em></h2><p>Scroll to meet each woman. Touch a piece to see where she wears it.</p></div>
+    <div class="floor"><div class="line"></div><i class="spot" aria-hidden="true"></i></div>
+    <div class="pieces"></div>
+    <div class="lookbar">
+      <div class="turn"><button data-go="-1" aria-label="Previous woman">‹</button><p><b class="lname" aria-live="polite"></b><small class="lcount"></small></p><button data-go="1" aria-label="Next woman">›</button></div>
+      <p class="lprice"><b></b> <s></s><small>All five pieces, 10% less</small></p>
+      <button class="solid" id="addLook">Add full look to bag</button>
+    </div>
+  </section>
+
+  <section id="endless" aria-label="One endless saree">
+    <h2>One endless <em>saree.</em></h2>
+    <canvas id="ribbon" aria-label="A long saree with photographs woven into it. Drag to pull it."></canvas>
+    <div class="now"><h3></h3><p></p><button class="solid gold" id="endAdd">Add to bag</button></div>
+    <div class="arrows"><button data-go="-1" aria-label="Pull back">‹</button><button data-go="1" aria-label="Pull on">›</button></div>
+  </section>
+
+  <section id="forever">
+    <h2>Find your <em>forever saree.</em></h2>
+    <div class="filters"><div class="chips colour" role="group" aria-label="Filter by colour"></div><div class="chips cost" role="group" aria-label="Filter by price"></div></div>
+    <div class="arc" tabindex="0" role="region" aria-label="All sarees. Use arrow keys to move."></div>
+    <div class="arrows"><button data-go="-1" aria-label="Previous">‹</button><button data-go="1" aria-label="Next">›</button></div>
   </section>
 
   <section id="rail">
@@ -60,6 +78,14 @@
     </div>
     <div class="chips" role="group" aria-label="Filter by collection"></div>
     <div class="rack" tabindex="0" role="region" aria-label="Sarees on the rail"><div class="rod"></div></div>
+  </section>
+
+  <section id="bridal" aria-label="Bridal collection">
+    <div class="btext"><h2>The bridal <em>collection.</em></h2><p>Touch a lamp and its bride steps out of the dark.</p><p class="lit" aria-live="polite"></p></div>
+    <div class="shrine"><svg class="garland" viewBox="0 0 400 520" aria-hidden="true"></svg><img class="bride" alt=""></div>
+    <div class="binfo"><h3></h3><p></p><button class="solid gold" id="bridalAdd">Add to bag</button></div>
+    <div class="lamps"></div>
+    <i class="night" aria-hidden="true"></i>
   </section>
 
   <section id="loom">
@@ -102,6 +128,7 @@
   <small>WhatsApp opens with your list ready. Nothing is sent until you press send.</small></div>
   <button class="x" aria-label="Close" data-close>×</button></dialog>
 
+<div id="ticker" aria-hidden="true"><p></p></div>
 <div id="toast" role="status"></div>
 <div id="cursor" aria-hidden="true"><i></i></div>
 

@@ -10,17 +10,17 @@ Plain HTML, CSS and JavaScript with GSAP. There is no build step.
 Everything is in `js/catalogue.js`:
 - `SHOP.name` is the shop name, `SHOP.whatsapp` is your number with country code (digits only).
 - `SAREES` holds names, prices and descriptions. All of them are samples now.
-- Every saree has three pictures in `img/`: `photo-<id>.webp` (the model wearing it, 1024×1536, full body),
-  `cloth-<id>.webp` (a close crop of the cloth) and `sw-<id>.webp` (the small colour circle). `wall` in the catalogue
-  is the colour behind her in that photo.
-- All sarees appear as colour circles on the landing page. The four in "Fresh off the loom" are the `NEW` list at the
-  top of `js/main.js`.
+- Pictures for each saree are in `img/`: `cut-<id>.webp` (the model with the background removed, 1024×1536),
+  `soft-<id>.webp` (the same, out of focus), `cloth-<id>.webp`, `sw-<id>.webp` and `piece-<id>-*.webp` (blouse,
+  necklace, earrings, bangles). `AT` in the catalogue says where she wears each piece, and `PIECES` holds their prices.
+- The layout follows the public build guide at github.com/alagappan567/aruvi-saree; the code, name and pictures are our own.
+- All sarees appear as colour circles on the landing page. 
 - Loom colours, patterns and prices are at the top of `js/shop.js`.
 
 After changing the `weave` colours of the first saree in a colour group, run `node tools/make-pictures.mjs`
 (needs Playwright) to redraw that curtain.
 
 ## Files
-`js/main.js` scroll story and motion · `js/silk.js` live silk shader · `js/shop.js` bag, product window, WhatsApp order.
+`js/main.js` hero, arches, rail, loom, menu · `js/look.js` Try the Look · `js/scenes.js` endless saree, arc of sarees, bridal lamps · `js/silk.js` live silk shader · `js/shop.js` bag, product window, WhatsApp order.
 
 Visitors who ask their device for reduced motion get a still version.
