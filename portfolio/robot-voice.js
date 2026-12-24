@@ -32,14 +32,14 @@ window.ROBOT_TALK = (() => {
     return all.find((v) => /US/i.test(v.lang)) || all[0] || null;
   }
   // the device's own voice, made deep; false if it has none
-  function device(text, my) {
+  function device(text, my, lively) {
     if (!("speechSynthesis" in window)) return Promise.resolve(false);
     speechSynthesis.cancel(); const tamil = /[\u0B80-\u0BFF]/.test(text), voice = tamil ? speechSynthesis.getVoices().find((v) => /^ta\b/i.test(v.lang)) : man(), parts = text.split(/(?<=[.!?])\s+/).filter(Boolean), L = LOOKS[look];
     return new Promise((res) => {
       let left = parts.length, began = false, done = false; const end = () => { if (done) return; done = true; clearTimeout(guard); if (my === turn) sound.on = false; res(began); }, guard = setTimeout(end, text.length * 95 + 4000);
       setTimeout(() => { if (!began) { if (my === turn) speechSynthesis.cancel(); end(); } }, 2500);
       for (const part of parts) {
-        const u = new SpeechSynthesisUtterance(part); u.lang = tamil ? "ta-IN" : voice ? voice.lang : "en-US"; if (voice) u.voice = voice; u.pitch = L.pitch; u.rate = L.rate;
+        const u = new SpeechSynthesisUtterance(part); u.lang = tamil ? "ta-IN" : voice ? voice.lang : "en-US"; if (voice) u.voice = voice; u.pitch = lively ? 0.95 : L.pitch; u.rate = lively ? 1.15 : L.rate;
         u.onstart = () => { began = true; if (my === turn) sound.on = true; }; u.onboundary = () => { sound.pulse = performance.now(); };
         u.onend = () => { if (my === turn) sound.on = false; if (--left === 0) end(); }; u.onerror = end; speechSynthesis.speak(u);
       }
@@ -56,19 +56,21 @@ window.ROBOT_TALK = (() => {
     }); return true;
   }
   let deaf = false;                                               // the device has no voice: no need to wait for it each time
-  async function speak(text) {
+  async function speak(text, lively) {
     hush(); const my = turn;
     if (caps.gem && await gemini(text, my).catch(() => false)) return true; if (my !== turn) return true;
-    if (!deaf) { if (await device(text, my)) return true; if (my !== turn) return true; deaf = true; }
+    if (!deaf) { if (await device(text, my, lively)) return true; if (my !== turn) return true; deaf = true; }
     await Promise.race([asked, wait(6000)]); if (my !== turn) return true;
     for (let go = 0; caps.tts && go < 2; go++) {
-      try { await caps.tts.speak(text.slice(0, 2000), { voice: LOOKS[look].claude, rate: 0.9, language: "en" }); return true; }
+      try { await caps.tts.speak(text.slice(0, 2000), { voice: LOOKS[look].claude, rate: lively ? 1.15 : 0.9, language: "en" }); return true; }
       catch (e) { const why = e && e.code; if (my !== turn || why === "viewer_stopped") return true; if (why === "not_granted") caps.tts = null; else if (why === "rate_limited") break; else if (!go) { await wait(900); if (my !== turn) return true; } }
     }
     return my !== turn;
   }
   // how open his mouth is now, 0 to 1
+  let openTo = 0, openFrom = 0;
   function level() {
+    const at = performance.now(); if (at < openTo) return 0.55 + 0.4 * Math.sin(Math.min(1, (at - openFrom) / 160) * 1.57) * (0.8 + 0.2 * Math.sin(at / 45));      // a cry
     if (!sound.on) return 0; if (sound.level >= 0) return sound.level;
     const t = performance.now() / 1000, word = Math.exp(-(performance.now() - sound.pulse) / 140); return Math.max(word * 0.9, (0.15 + 0.7 * Math.abs(Math.sin(t * 11))) * (0.55 + 0.45 * Math.sin(t * 3.1)));
   }
@@ -117,8 +119,11 @@ window.ROBOT_TALK = (() => {
   input.addEventListener("input", (e) => { if (e.isTrusted && talkingOn) talk(false); });
   form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
 
+  const busy = () => talkingOn || hearing || sound.on || /^(Thinking|Speaking|Listening)/.test(stateEl.textContent) || !!input.value;
   return {
-    level,
+    level, busy, taken: () => talkingOn || hearing || (sound.on && /^Speaking/.test(stateEl.textContent)), open(sec) { openFrom = performance.now(); openTo = openFrom + sec * 1000; },
+    // a few words of his own while he flies; never over an answer or while you speak
+    react(text) { if (up && !busy()) speak(text, true).catch(() => {}); },
     // he has got up: he says hello and the bar comes
     stand() { if (up) return; up = true; boot.classList.add("talks"); say(`Hi! What would you like to talk about?`); },
     rest() { up = false; run++; hush(); talk(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
