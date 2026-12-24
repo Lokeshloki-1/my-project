@@ -231,13 +231,13 @@ window.ROBOT3D = (() => {
     const sp = lights.spot = new THREE.SpotLight(0xffffff, 1, 0, 0.42, 0.6, 2); sp.position.set(-5.5, 13, 6.5); sp.target.position.set(0, 7, 0.8); sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.camera.near = 4; sp.shadow.camera.far = 18; sp.shadow.bias = -0.0004; sp.shadow.normalBias = 0.02; sp.shadow.radius = 9; sp.shadow.blurSamples = 14; scene.add(sp, sp.target);
     lights.fist = new THREE.PointLight(0x40ffed, 0, 0, 2); lights.fist.position.set(-1, 7.4, 4.7); scene.add(lights.fist);
     // mist
-    fog = new THREE.ShaderMaterial({ depthWrite: false, uniforms: { col: { value: new THREE.Vector3() }, amt: { value: 0.42 }, flare: { value: 0 }, time: mat.uTime },
+    fog = new THREE.ShaderMaterial({ depthWrite: false, uniforms: { col: { value: new THREE.Vector3() }, amt: { value: 0.42 }, flare: { value: 0 }, full: { value: 0 }, time: mat.uTime },
       vertexShader: "varying vec2 p; void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: `varying vec2 p; uniform vec3 col; uniform float amt, flare, time;
+      fragmentShader: `varying vec2 p; uniform vec3 col; uniform float amt, flare, full, time;
         float h(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5); } float n(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
         void main() { vec2 w = p + vec2(time * .12, 0.); float s = n(w * .28) * .5 + n(w * .6) * .27 + n(w * 1.3) * .15 + n(w * 2.7) * .08; vec2 e = (p - vec2(.5, .4)) / vec2(10., 4.8);
           float g = max(0., 1. - length(e) * .8); g *= g * 1.5; vec2 f = p - vec2(4.6, 2.); float b = pow(max(0., 1. - length(f) / 4.2), 1.7);
-          gl_FragColor = vec4(col * amt * g * (.3 + .55 * s) + vec3(1., .33, .12) * b * flare * (.7 + .5 * s), 1.); }` });
+          gl_FragColor = vec4(col * amt * mix(g * (.3 + .55 * s), .55 + .2 * s + .14 * g, full) + vec3(1., .33, .12) * b * flare * (.7 + .5 * s), 1.); }` });
     const back = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), fog); back.position.set(0, 6.6, -9); scene.add(back);
     // cables
     cables = { mat: new THREE.MeshStandardMaterial({ color: 0x030405, roughness: 0.55, metalness: 0.25 }) };
@@ -275,12 +275,12 @@ window.ROBOT3D = (() => {
       bright: sm("uniform sampler2D a;\n" + film + "void main() { vec3 h = clamp(film(texture2D(a, uv0).rgb) - .62, 0., 1.) * 1.6; h.r *= .35; gl_FragColor = vec4(h, 1.); }", { a: U(null), toneMappingExposure: exposure }),
       blur: sm("uniform sampler2D a; uniform vec2 d; void main() { vec4 c = texture2D(a, uv0) * .227; c += (texture2D(a, uv0 + d * 1.385) + texture2D(a, uv0 - d * 1.385)) * .3162; c += (texture2D(a, uv0 + d * 3.231) + texture2D(a, uv0 - d * 3.231)) * .0703; gl_FragColor = c; }", { a: U(null), d: U(new THREE.Vector2()) }),
       back: sm("uniform sampler2D a, depth; uniform float focus, near, far; void main() { float z = near * far / (far - texture2D(depth, uv0).x * (far - near)); float w = smoothstep(focus + 1.3, focus + 3., z) + .0001; gl_FragColor = vec4(texture2D(a, uv0).rgb * w, w); }", { a: U(null), depth: U(null), focus: U(9), near: U(0.5), far: U(60) }),
-      last: sm("uniform sampler2D a, soft, depth, b0, b1, b2; uniform float focus, near, far;\nuniform float time, corner, black, warm, show, asp;\n" + film + `void main() {
+      last: sm("uniform sampler2D a, soft, depth, b0, b1, b2; uniform float focus, near, far;\nuniform float time, corner, black, warm, show, asp, full;\n" + film + `void main() {
         float z = near * far / (far - texture2D(depth, uv0).x * (far - near));      // how far this point is: what is behind goes soft
         vec4 s = texture2D(soft, uv0); vec3 c = film(mix(texture2D(a, uv0).rgb, s.rgb / max(s.a, .0001), smoothstep(focus + 1.3, focus + 6., z))); vec3 g = texture2D(b0, uv0).rgb * .5 + texture2D(b1, uv0).rgb * .6 + texture2D(b2, uv0).rgb * .75; c = 1. - (1. - c) * (1. - clamp(g, 0., 1.));
-        vec2 e = (uv0 - .5) * 2.; c *= 1. - clamp((length(e * vec2(.8, .75)) - .45) * corner, 0., .92);
+        vec2 e = (uv0 - .5) * 2.; c *= 1. - clamp((length(e * vec2(.8, .75)) - .45) * corner * (1. - .9 * full), 0., .92);
         c = 1. - (1. - c) * (1. - warm * vec3(.95, .42, .13) * .5 * pow(max(0., 1. - length((uv0 - vec2(.93, .42)) * vec2(1., .8)) / .8), 1.6));
-        c *= 1. - black; c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5) - .5) * .022; gl_FragColor = vec4(c * show, 1.); }`, { a: U(null), soft: U(null), depth: U(null), focus: U(9), near: U(0.5), far: U(60), b0: U(null), b1: U(null), b2: U(null), time: U(0), corner: U(1.05), black: U(0), warm: U(0), show: U(1), asp: U(1), toneMappingExposure: exposure }) };
+        c *= 1. - black; c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5) - .5) * .022; gl_FragColor = vec4(c * show, 1.); }`, { a: U(null), soft: U(null), depth: U(null), focus: U(9), near: U(0.5), far: U(60), b0: U(null), b1: U(null), b2: U(null), time: U(0), full: U(0), corner: U(1.05), black: U(0), warm: U(0), show: U(1), asp: U(1), toneMappingExposure: exposure }) };
     post.sc.add(post.quad); post.quad.frustumCulled = false;
   }
   function targets(w, h) {
@@ -307,7 +307,7 @@ window.ROBOT3D = (() => {
     const set = (l, i, c) => { l.intensity = i; if (c) l.color.setRGB(...orange(c, l === lights.key || l === lights.spot || l === lights.fill ? WHITE : w), THREE.LinearSRGBColorSpace); }, sh = R.shadowMap.enabled ? 0.55 : 0;
     set(lights.key, L[0] * (1 - sh), L[1]); set(lights.spot, L[0] * 6.76 * sh, L[1]); set(lights.right, L[2], L[3]); set(lights.left, L[2], L[3]); set(lights.fill, L[4], L[5]); lights.warm.color.setRGB(1, 0.42, 0.14, THREE.LinearSRGBColorSpace); lights.warm.intensity = L[6] + 26 * ramp(t, T.warm, T.warm + 0.5);
     lights.fist.intensity = 9 * Math.exp(-since * 8);
-    fog.uniforms.col.value.fromArray(Array.from(L[7], (v, i) => mix(v, [0.95, 0.27, 0.012][i], w))); fog.uniforms.amt.value = L[8] * (1.35 + 0.35 * w); fog.uniforms.flare.value = L[9];
+    fog.uniforms.col.value.fromArray(Array.from(L[7], (v, i) => mix(v, [0.95, 0.27, 0.012][i], w))); fog.uniforms.amt.value = L[8] * (1.35 + 0.35 * w); fog.uniforms.flare.value = L[9]; fog.uniforms.full.value = w;
   }
   const VIEW = {};                                                // tangents of half the picture's height and width
   function frame(w, h) { const a = w / h; if (a >= 16 / 9) { VIEW.x = 0.51; VIEW.y = 0.51 / a; } else if (a >= 1) { VIEW.y = 0.2867; VIEW.x = 0.2867 * a; } else { VIEW.x = 0.41; VIEW.y = 0.41 / a; } VIEW.tall = a < 1; }
@@ -494,7 +494,7 @@ window.ROBOT3D = (() => {
     last.uniforms.soft.value = post.dof.texture; last.uniforms.depth.value = post.main.depthTexture; last.uniforms.focus.value = focus; bright.uniforms.a.value = post.main.texture; pass(bright, post.t0);
     for (let i = 0; i < 3; i++) { const a = post["t" + i], b = post["s" + i]; if (i) { blur.uniforms.a.value = post["t" + (i - 1)].texture; blur.uniforms.d.value.set(0.5 / a.width, 0); pass(blur, a); }
       for (let k = 0; k < 2; k++) { blur.uniforms.a.value = a.texture; blur.uniforms.d.value.set((1 + k) / a.width, 0); pass(blur, b); blur.uniforms.a.value = b.texture; blur.uniforms.d.value.set(0, (1 + k) / a.height); pass(blur, a); } last.uniforms["b" + i].value = a.texture; }
-    const f = clamp((t - T.cut + 0.12) / 0.75), u = last.uniforms; u.a.value = post.main.texture; u.time.value = now % 10; u.show.value = o.show; u.black.value = f > 0 && f < 1 ? Math.max(0, (1 - f) * (0.55 + 0.45 * Math.sin(f * 47)) * 0.85) : 0; u.warm.value = ramp(t, T.warm, T.warm + 0.5); u.corner.value = mix(1.05, 0.7, ramp(t, T.near, 5.7));
+    const f = clamp((t - T.cut + 0.12) / 0.75), u = last.uniforms; u.a.value = post.main.texture; u.time.value = now % 10; u.show.value = o.show; u.full.value = o.warm; u.black.value = f > 0 && f < 1 ? Math.max(0, (1 - f) * (0.55 + 0.45 * Math.sin(f * 47)) * 0.85) : 0; u.warm.value = ramp(t, T.warm, T.warm + 0.5); u.corner.value = mix(1.05, 0.7, ramp(t, T.near, 5.7));
     pass(last, null); tune(o.real);
   }
   // a slower device gets a slightly smaller picture, then no cast shadow: smooth comes first
