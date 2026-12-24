@@ -130,7 +130,12 @@ h2 em,h3 em{font-style:normal;background:linear-gradient(90deg,#8e1b2c,#c8922e);
 .fcard.mid .plus{background:#f2bd55;border-color:#f2bd55;color:#3a0a14}
 
 /* bridal lamps */
-#bridal{--mx:50%;--my:80%;position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden;color:#fff;background:repeating-linear-gradient(90deg,#2a150c 0 90px,#1c0d07 90px 96px,#3a1f10 96px 130px,#1c0d07 130px 140px)}
+#bridal{--mx:50%;--my:80%;position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden;color:#fff;background:repeating-linear-gradient(90deg,var(--w1) 0 90px,var(--w2) 90px 96px,var(--w3) 96px 130px,var(--w2) 130px 140px);transition:--w1 .9s,--w2 .9s,--w3 .9s,color .9s}
+@property --w1{syntax:"<color>";inherits:false;initial-value:#2a150c}@property --w2{syntax:"<color>";inherits:false;initial-value:#1c0d07}@property --w3{syntax:"<color>";inherits:false;initial-value:#3a1f10}
+#bridal{--w1:#2a150c;--w2:#1c0d07;--w3:#3a1f10}
+#bridal.pale{color:#3a0a14}
+#bridal.pale .btext h2 em{background-image:linear-gradient(90deg,#8c0c2e,#b3621c)}#bridal.pale .lit{color:#8a4b0c}
+#bridal.pale .night{opacity:0}#bridal.pale .bride{filter:drop-shadow(0 10px 18px #3a0a1455)}#bridal.pale .lamp svg{filter:drop-shadow(0 3px 3px #3a0a1488)}
 .btext{position:absolute;z-index:3;left:var(--gut);top:100px;max-width:19em}
 .btext h2 em{background-image:linear-gradient(90deg,#e0ac4c,#ffe9b0)}.btext p{margin-top:12px}.lit{letter-spacing:3px;color:var(--zari)}
 .shrine{position:absolute;z-index:2;left:50%;top:80px;bottom:150px;aspect-ratio:400/520;transform:translateX(-50%)}

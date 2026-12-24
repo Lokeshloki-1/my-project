@@ -131,6 +131,9 @@ export function initBridal(still) {
   paintGarland($('.garland'))
   const lamp = '<svg viewBox="0 0 80 110" fill="#c9932f"><ellipse cx="40" cy="14" rx="30" ry="9" fill="#f0c56a"/><path d="M14 16q26 20 52 0l-14 14H28z"/><rect x="35" y="28" width="10" height="56"/><circle cx="40" cy="46" r="10"/><path d="M28 84h24l18 22H10z"/></svg>'
   const lamps = $('.lamps')
+  // each lamp paints the room its own colour, pale and deep by turns: [stripe, groove, panel, pale?]
+  const ROOMS = [['#f8e7b8', '#e6c985', '#fdf2d2', true], ['#0b3b2e', '#062419', '#125241'], ['#f8cdd8', '#e8a5b8', '#fde2e9', true], ['#14235c', '#0a1438', '#1e337c'],
+    ['#ffd6b8', '#efb08a', '#ffe7d5', true], ['#3d1152', '#260935', '#541a70'], ['#c8e6f5', '#97c8e0', '#e0f2fb', true]]
   lamps.innerHTML = BRIDES.map((s, i) => `<button class="lamp" data-i="${i}" aria-label="Light the lamp for ${s.name}" aria-pressed="false"><i></i>${lamp}</button>`).join('')
   let now = null
   const count = () => $('.lit').textContent = `${$$('.lamp.on').length} of ${BRIDES.length} lamps lit`
@@ -138,6 +141,8 @@ export function initBridal(still) {
     const s = BRIDES[+b.dataset.i], img = $('.bride')
     b.classList.add('on'); b.setAttribute('aria-pressed', true); count()
     if (now === s) return
+    const [w1, w2, w3, pale] = ROOMS[+b.dataset.i]
+    Object.entries({ '--w1': w1, '--w2': w2, '--w3': w3 }).forEach(([k, v]) => sec.style.setProperty(k, v)); sec.classList.toggle('pale', !!pale)
     now = s; img.src = worn(s); img.alt = `A bride wearing the ${s.name} saree`
     sec.classList.remove('has'); sec.offsetWidth; sec.classList.add('has')
     $('.binfo h3').textContent = s.name; $('.binfo p').textContent = rupees(s.price)
