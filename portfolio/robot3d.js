@@ -322,9 +322,9 @@ window.ROBOT3D = (() => {
   }
 
   /* ---------- the fall: with both thick wires gone his weight takes him down; he hits, bounces, and slumps ---------- */
-  const BASE = 0.975, DEEP = 28, FLOOR = -9.3 - DEEP, LOW = 4.18, DROP = BASE - (FLOOR + LOW), GRAV = 16, HIT = 2.9, HOLDS = 1.6, RISE = HIT + 1.55 + HOLDS, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls
+  const BASE = 0.975, DEEP = 28, FLOOR = -9.3 - DEEP, LOW = 3.9, DROP = BASE - (FLOOR + LOW), GRAV = 16, HIT = 2.9, HOLDS = 1.6, RISE = HIT + 1.55 + HOLDS, STANDS = HIT + 3.7 + HOLDS;      // BASE: his hips; LOW: how high they are above the floor as he lands; DEEP: how much farther than one body length he falls
   // the way down: he drops, the lights in his hands and feet come on and hold him to a steady fall, he turns over once as he comes down, and hits hard
-  const turnOver = new THREE.Quaternion(), TURN = [1.2, 2.5];     // when the turn starts and ends
+  const turnOver = new THREE.Quaternion(), TURN = [1.05, 2.5];     // when the turn starts and ends
   const WAY = [[0, 0, 0], [0.45, 1.62, 7.2], [1.1, 8.4, 13], [2.5, 27.2, 13.5], [HIT, DROP, 20]];      // time, how far down, how fast: always downward
   function dropAt(s) {
     let i = 0; while (i < WAY.length - 2 && WAY[i + 1][0] <= s) i++; const [t0, a, va0] = WAY[i], [t1, b, vb] = WAY[i + 1], h = t1 - t0, k = clamp((s - t0) / h), k2 = k * k, k3 = k2 * k;
@@ -334,12 +334,10 @@ window.ROBOT3D = (() => {
   const dropped = () => (fallT >= 0 ? fall.drop : 0);
   const recoil = () => (fallT > 0 ? 16 * Math.min(1, fallT / 0.5) ** 2 : 0);
   /* ---------- both palms to the floor: he lifts off as on a first try: a hop, a drop, then high up;
-     on the way up and at the top the jets choke one at a time, mostly under his feet; each one jolts him and he catches himself.
-     he comes down in jerks, touches the floor on one leg, wobbles, and puts the other one down ---------- */
-  // which jet chokes, one after the other: 0 and 1 are his hands, 2 and 3 his feet (left, right)
-  const ORDER = [3, 2, 0, 3, 1, 2, 3, 0, 2, 1];
-  // [the jet that is out, or -1]: short and far apart on the way up, longer and closer together on the way down
-  const choke = (since, every, long) => (since < 0 || since % every > long * (1 + 0.35 * Math.sin(Math.floor(since / every) * 2.3)) ? -1 : ORDER[Math.floor(since / every) % ORDER.length]);
+     up there the jets begin to choke, one at a time; each one jolts him and he catches himself.
+     he comes down shaking and swaying, touches the floor on one leg, wobbles, and puts the other one down ---------- */
+  // the jets are steady on the way up; coming down they choke four times in all: from, to, which one (0 and 1 his hands, 2 and 3 his feet; left, right)
+  const FAULTS = [[0.1, 0.42, 3], [0.85, 1.15, 2], [1.55, 1.8, 0], [2.15, 2.4, 3]];
   const STAND = 1.5;                                               // how long he balances on one leg
   const TOP = 9;                                                   // how high he gets
   const sky = { t: -1, h: 0, v: 0, dip: 0, dv: 0, power: 0, sway: 0, roll: 0, x: 0, down: -1, asked: -9, falls: 0, on: 0, rv: 0, xv: 0, late: 0, j: [1, 1, 1, 1], dead: [false, false, false, false], pops: 0, cuts: 0, bad: 0, stand: -1, one: 0, wide: 0 };
@@ -353,18 +351,18 @@ window.ROBOT3D = (() => {
     const flying = sky.t >= 0; let want = 0, push = 0;
     if (flying) {
       const t = (sky.t += dt), up = t - 0.75; if (sky.stand >= 0) { sky.stand += dt; if (sky.stand > STAND) { sky.t = -1; sky.stand = -1; } }
-      else if (sky.down < 0 && ((up > 4.5 && t - sky.held > 0.7) || up > 8.5)) sky.down = t;
-      const land = sky.down < 0 ? -1 : t - sky.down, saved = land > 0.8 && sky.h < 1.7 && sky.v < -1.3, out = sky.stand >= 0 || sky.t < 0 || saved ? -1 : land < 0 ? choke(up - 2, 0.95, 0.17) : choke(land, 0.5, 0.25), foot = out > 1;      // saved: near the floor all four catch once more
+      else if (sky.down < 0 && ((up > 5.4 && t - sky.held > 0.7) || up > 9.4)) sky.down = t;
+      const land = sky.down < 0 ? -1 : t - sky.down, cut = land < 0 || sky.stand >= 0 || sky.t < 0 ? null : FAULTS.find((c) => land >= c[0] && land < c[1]), out = cut ? cut[2] : -1, foot = out > 1;
       if (sky.stand >= 0 || sky.t < 0) push = 0;
       else if (up < 0) push = 0.25 + 0.25 * ramp(t, 0.1, 0.7) + 0.2 * Math.sin(t * 47) * (t < 0.5 ? 1 : 0);      // the jets cough and catch
       else {
         if (land < 0) {
-          want = 2.4 * ramp(up, 0, 0.6) - 1.5 * Math.exp(-(((up - 1.35) / 0.38) ** 2)) + (TOP - 2.4) * ramp(up, 1.6, 4.1) + 0.35 * Math.sin(up * 1.9); sky.v += ((want - sky.h) * 16 - sky.v * 5 - (foot ? 26 : out < 0 ? 0 : 12)) * dt; push = clamp(0.72 + sky.v * 0.12 + 0.08 * Math.sin(t * 31) * Math.sin(t * 7));
-        } else { const on = saved ? 1.55 : foot ? 0.1 : out >= 0 ? 0.5 : 1.12 - 0.03 * land; sky.v = clamp(sky.v + ((saved ? 13 : 11) * (on - 1) - sky.v * 0.5) * dt, -4.6, 0.8); push = 0.85; }
+          want = 2.4 * ramp(up, 0, 0.6) - 0.7 * Math.exp(-(((up - 1.35) / 0.42) ** 2)) + (TOP - 2.4) * ramp(up, 1.6, 4.1) + 0.35 * Math.sin(up * 1.9); sky.v += ((want - sky.h) * 16 - sky.v * 5) * dt; push = clamp(0.72 + sky.v * 0.12 + 0.08 * Math.sin(t * 31) * Math.sin(t * 7));
+        } else { const to = sky.h < 1.8 ? -1.15 : -2.1 - 0.5 * Math.sin(land * 5.2); sky.v += (cut ? (foot ? -11 : -6) : clamp((to - sky.v) * 5, -7, 16)) * dt; sky.v = Math.max(sky.v, -4.8); push = 0.85; }
         sky.h += sky.v * dt; if (sky.h <= 0) { sky.h = 0; if (up > 0.5) { sky.dv = 4 + 1.3 * Math.abs(sky.v); sky.v = 0; sky.stand = 0; sky.falls++; } }      // down: his knees take it
       }
       // each jet by itself: gone at once, back with a stutter and a flare
-      sky.j.forEach((had, i) => { const gone = i === out, to = gone ? 0.04 * (Math.sin(t * 90 + i) > 0.6 ? 6 : 1) : sky.dead[i] ? 1.25 : 1 - (land >= 0 ? 0.22 * (Math.sin(t * 53 + i * 2.1) > 0.55 ? 1 : 0) : 0); if (gone && !sky.dead[i]) sky.cuts++; else if (!gone && sky.dead[i]) sky.pops++; sky.dead[i] = gone; sky.j[i] = had + (to - had) * (1 - Math.exp(-dt * (gone ? 38 : 22))); });
+      sky.j.forEach((had, i) => { const gone = i === out, to = gone ? 0.04 * (Math.sin(t * 90 + i) > 0.6 ? 6 : 1) : sky.dead[i] ? 1.25 : 1 - (land >= 0 ? 0.09 * (1 + Math.sin(t * 53 + i * 2.1)) : 0); if (gone && !sky.dead[i]) sky.cuts++; else if (!gone && sky.dead[i]) sky.pops++; sky.dead[i] = gone; sky.j[i] = had + (to - had) * (1 - Math.exp(-dt * (gone ? 38 : 22))); });
       sky.bad = out < 0 ? 0 : (out % 2 ? -1 : 1) * (foot ? 1 : 0.6);      // the side that dips
     } else { sky.j.fill(1); sky.dead.fill(false); sky.bad = 0; }
     sky.power += (push - sky.power) * (1 - Math.exp(-dt * (flying ? 14 : 7))); const air = clamp(sky.h / 0.8);
@@ -373,10 +371,11 @@ window.ROBOT3D = (() => {
     // one leg reaches for the floor, the other stays drawn up until he has his balance
     sky.one += ((flying && (st >= 0 ? st < 0.85 : sky.down >= 0 && sky.h < 3.2) ? 1 : 0) - sky.one) * (1 - Math.exp(-dt * (st >= 0 ? 6 : 5))); const wobble = st < 0 ? 0 : 0.13 * Math.sin(st * 8.5) * Math.exp(-st * 1.9);
     // a dead jet lets that side dip, a short jolt, and he pulls himself upright again
-    const lean = sway - air * 0.2 * sky.bad + wobble + 0.06 * fall.side * sky.one;
+    const down = flying && sky.down >= 0 && st < 0 ? ramp(t - sky.down, 0, 0.8) * clamp(sky.h / 1.6) : 0, d = Math.max(0, t - sky.down), rock = Math.sin(d * 4.2);      // coming down he shakes, and rocks from side to side
+    const lean = sway * (1 - down) + down * (0.17 * rock + 0.05 * Math.sin(d * 13) + 0.03 * Math.sin(d * 23)) - air * 0.14 * sky.bad + wobble + 0.06 * fall.side * sky.one;
     sky.rv += ((lean - sky.roll) * 60 - sky.rv * 9) * dt; sky.roll += sky.rv * dt; sky.late += (sky.roll - sky.late) * (1 - Math.exp(-dt * 5)); sky.wide += ((sky.bad ? 1 : 0) + 0.9 * sky.one - sky.wide) * (1 - Math.exp(-dt * 8));
-    const drift = air * calm * -0.45 * Math.sin(t * 2.5 - 0.7) + air * 0.25 * sky.bad + 0.75 * fall.side * sky.one; sky.xv += ((drift - sky.x) * 14 - sky.xv * 7) * dt; sky.x += sky.xv * dt; sky.on = air; if (!flying && Math.abs(sky.roll) + Math.abs(sky.rv) + Math.abs(sky.x) < 0.002) sky.roll = sky.rv = sky.x = sky.xv = sky.one = sky.wide = 0;
-    sky.bow = air * (0.07 + 0.08 * Math.sin(t * 1.7 + 0.5) * calm);
+    const drift = air * calm * -0.45 * Math.sin(t * 2.5 - 0.7) * (1 - down) - down * 1.5 * Math.sin(d * 4.2 - 0.5) + air * 0.25 * sky.bad + 0.75 * fall.side * sky.one; sky.xv += ((drift - sky.x) * 14 - sky.xv * 7) * dt; sky.x += sky.xv * dt; sky.on = air; if (!flying && Math.abs(sky.roll) + Math.abs(sky.rv) + Math.abs(sky.x) < 0.002) sky.roll = sky.rv = sky.x = sky.xv = sky.one = sky.wide = 0;
+    sky.bow = air * (0.07 + 0.08 * Math.sin(t * 1.7 + 0.5) * calm) + down * (0.09 * Math.sin(d * 3.1) + 0.025 * Math.sin(d * 19));
   }
   // his arms while he flies: down and out, palms to the floor, each one correcting the sway
   function flying(q) {
@@ -403,8 +402,10 @@ window.ROBOT3D = (() => {
     fall.u = u; fall.drop = u < 0 ? dropAt(fallT) : BASE - (FLOOR + k[1] - 0.45 * jar);      // the knees and the arm take the blow
     if (me.legs > 0.002) { const long = (m) => -(m.thigh.y * THIGH + m.shin.y * SHIN), high = clamp(Math.max(long(me.L), long(me.R)) + M.legs.ankle - (M.legs.hip[1] - BASE), 3.4, 8.9); fall.drop = mix(fall.drop, BASE - (FLOOR + high), me.legs); }      // your knees bend: his hips go down with them
     fall.slump = 0; fall.lag = 0; fall.limp = ramp(fallT, 0, 0.55);
-    const over = clamp((fallT - TURN[0]) / (TURN[1] - TURN[0])), spin = over + 0.09 * Math.sin(over * Math.PI * 2) * -1, turned = over < 1 ? -Math.PI * 2 * spin : 0;      // a back flip
-    fall.tuck = Math.sin(over * Math.PI) ** 1.5; turnOver.setFromAxisAngle(V1.set(1, 0, 0), turned); if (sky.on > 0.002) turnOver.premultiply(T1.setFromAxisAngle(V1.set(0, 0, 1), sky.late * 0.85 * sky.on)); fall.jets = Math.max(sky.power > 0.02 ? sky.power : 0, ramp(fallT, 0.35, 0.6) * (1 - ramp(fallT, 2.2, 2.5)));
+    const over = clamp((fallT - TURN[0]) / (TURN[1] - TURN[0])), spin = over - 0.13 * Math.sin(over * Math.PI * 2), wind = Math.sin(clamp((fallT - 0.6) / 0.6) * Math.PI), turned = (over < 1 ? -Math.PI * 2 * spin : 0) + 0.2 * wind;
+    fall.yaw = 0.95 * fall.side * ramp(fallT, 0.75, 1.5) * (1 - ramp(fallT, 2.0, 2.6));      // a back flip
+    fall.tuck = Math.min(1, 1.25 * Math.sin(over * Math.PI) ** 1.6); turnOver.setFromAxisAngle(V1.set(0, 1, 0), fall.yaw).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), turned));      // half turned away, so the turn is seen from the side
+    if (sky.on > 0.002) turnOver.premultiply(T1.setFromAxisAngle(V1.set(0, 0, 1), sky.late * 0.85 * sky.on)); fall.jets = Math.max(sky.power > 0.02 ? sky.power : 0, ramp(fallT, 0.35, 0.6) * (1 - ramp(fallT, 2.2, 2.5)));
     fall.pitch = turned + k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
     const v = u - HOLDS; fall.rise = ramp(v, 2.0, 3.5); fall.lift = ramp(v, 1.6, 3.0); fall.last = ramp(v, 8.4, 10.3); fall.aim = ramp(v, 4.5, 5.5) * (1 - ramp(v, 8.4, 9.4));
     fall.round = ramp(v, 4.5, 5.9);
@@ -415,10 +416,10 @@ window.ROBOT3D = (() => {
      the head comes up, then he pushes up off the front leg and the back foot steps in ---------- */
   const UP = [
     // time, hips: height, forward | lean, -, head | front foot x y z | back foot x y z | its toes down | front hand: on the knee, hanging | back hand hanging | fist on the floor: x, z | knees outward: front, back | roll, twist
-    [0.00, 4.18, 0.0, 1.07, 0, -10, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
-    [0.75, 4.18, 0.0, 1.07, 0, -12, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
-    [1.70, 4.18, 0.0, 1.07, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
-    [3.50, 4.18, 0.0, 1.07, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [0.00, 3.90, 0.0, 1.02, 0, -10, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [0.75, 3.90, 0.0, 1.02, 0, -12, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [1.70, 3.90, 0.0, 1.02, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
+    [3.50, 3.90, 0.0, 1.02, 0, -53, 3.0, 0.8, 4.9, 1.4, 1.5, -3.9, 1.0, 0, 0, 0, 2.95, 3.1, 0.55, 0.25, 0.52, 0.34],
     [4.10, 5.45, 1.6, 0.76, 0, -30, 3.0, 0.8, 4.9, 1.4, 1.5, -3.0, 1.0, 0.8, 0.1, 0.55, 3.0, 3.9, 0.45, 0.25, 0.10, 0.10],
     [4.60, 7.50, 3.2, 0.32, 0, -14, 2.7, 0.8, 4.9, 1.5, 1.5, 0.9, 0.7, 0.3, 0.7, 1, 3.0, 4.3, 0.30, 0.20, 0.02, 0.03],
     [4.95, 8.20, 4.0, 0.08, 0, -6, 2.4, 0.85, 4.8, 1.55, 0.82, 4.2, 0.05, 0, 1, 1, 3.0, 4.3, 0.24, 0.18, 0, 0],
@@ -433,7 +434,7 @@ window.ROBOT3D = (() => {
     return a.map((v, c) => (2 * k3 - 3 * k2 + 1) * v + (k3 - 2 * k2 + k) * h * slope(i, c) + (3 * k2 - 2 * k3) * b[c] + (k3 - k2) * h * slope(i + 1, c));
   }
   function bodyFall() {
-    const q = new THREE.Quaternion().setFromAxisAngle(v3([1, 0, 0]), (fall.pitch || 0) + 0.05 * sag).multiply(T1.setFromAxisAngle(V1.set(0, 0, 1), (fall.roll || 0) * fall.side - 0.11 * lean)).multiply(T1.setFromAxisAngle(V1.set(0, 1, 0), (fall.twist || 0) * fall.side));
+    const q = new THREE.Quaternion().setFromAxisAngle(v3([0, 1, 0]), fall.yaw || 0).multiply(T1.setFromAxisAngle(V1.set(1, 0, 0), (fall.pitch || 0) + 0.05 * sag)).multiply(T1.setFromAxisAngle(V1.set(0, 0, 1), (fall.roll || 0) * fall.side - 0.11 * lean)).multiply(T1.setFromAxisAngle(V1.set(0, 1, 0), (fall.twist || 0) * fall.side));
     const pivot = v3([0, BASE, 0]), move = pivot.clone().sub(pivot.clone().applyQuaternion(q));
     robot.quaternion.premultiply(q); robot.position.add(move); robot.position.y -= fall.drop + 0.25 * sag; robot.position.x += 0.2 * lean; robot.position.z += fall.ahead || 0;
     if (life.on || me.on) {                                      // about his hips: how you lean and turn, or his own small movements
@@ -459,7 +460,7 @@ window.ROBOT3D = (() => {
       const s = g.s, hip = robot.localToWorld(v3([s * M.legs.hip[0], M.legs.hip[1], M.legs.hip[2]])), front = s === fall.side, c = front ? 6 : 9, toes = front ? 0 : k[12];
       const foot = v3([s * k[c], FLOOR + Math.max(M.legs.ankle, k[c + 1]), k[c + 2]]);
       // in the air the legs hang, a little drawn up, and reach for the floor
-      foot.lerp(v3([s * 0.4, -(front ? 7.75 : 7.7) + (front ? 3.6 : 2.6) * fall.tuck, (front ? 0.15 : -0.2) + (front ? 2.4 : 0.6) * fall.tuck]).applyQuaternion(turnOver).add(hip), air); const m = me[s > 0 ? "L" : "R"]; if (me.legs > 0.002) foot.lerp(hip.clone().addScaledVector(m.thigh, THIGH).addScaledVector(m.shin, SHIN), me.legs); if (sky.on > 0.002) { const late = Math.sin(sky.t * 2.5 - 1.1) * 0.5 / (1 + 0.16 * sky.t); foot.x += sky.x * sky.on; const jolt = clamp(1 - sky.j[s > 0 ? 2 : 3]) * (sky.t > 0.75 ? 1 : 0); foot.lerp(hip.clone().add(V1.set(s * 1.25 - late * sky.on, -7.6 + (front ? 0.2 : 0) + 0.12 * Math.sin(sky.t * 5 + s) + 0.9 * jolt, -0.6 + s * late * 0.5 - 1.1 * jolt).applyQuaternion(turnOver)), sky.on); }      // off the floor his legs hang, a little apart, and swing a little late; the one that lost its jet kicks
+      foot.lerp(v3([s * 0.4, -(front ? 7.75 : 7.7) + (front ? 4.0 : 3.7) * fall.tuck, (front ? 0.15 : -0.2) + (front ? 2.3 : 1.7) * fall.tuck]).applyQuaternion(turnOver).add(hip), air); const m = me[s > 0 ? "L" : "R"]; if (me.legs > 0.002) foot.lerp(hip.clone().addScaledVector(m.thigh, THIGH).addScaledVector(m.shin, SHIN), me.legs); if (sky.on > 0.002) { const late = Math.sin(sky.t * 2.5 - 1.1) * 0.5 / (1 + 0.16 * sky.t); foot.x += sky.x * sky.on; const jolt = clamp(1 - sky.j[s > 0 ? 2 : 3]) * (sky.t > 0.75 ? 1 : 0); foot.lerp(hip.clone().add(V1.set(s * 1.25 - late * sky.on, -7.6 + (front ? 0.2 : 0) + 0.12 * Math.sin(sky.t * 5 + s) + 0.9 * jolt, -0.6 + s * late * 0.5 - 1.1 * jolt).applyQuaternion(turnOver)), sky.on); }      // off the floor his legs hang, a little apart, and swing a little late; the one that lost its jet kicks
       const up1 = front ? 0 : sky.one; if (up1 > 0.002) foot.lerp(hip.clone().add(V1.set(s * 1.1, -5.7, 0.5).applyQuaternion(turnOver)), up1);
       if (foot.y < FLOOR + M.legs.ankle) foot.y = FLOOR + M.legs.ankle;
       const to = foot.clone().sub(hip), dist = clamp(to.length(), 0.5, THIGH + SHIN - 0.02); to.normalize(); foot.copy(hip).addScaledVector(to, dist);
@@ -554,7 +555,7 @@ window.ROBOT3D = (() => {
       { const m = me[side]; robot.pose8[M.bones.indexOf("upperarm01." + side)].p.add(V1.set(s * 0.12, 1.15, 0).multiplyScalar(me.on * m.arm * ease(clamp((m.up.y - 0.1) / 0.8)))); }      // an arm held up high lifts its shoulder
       const leg = legs[side], shoulder = robot.localToWorld(place(robot.pose8[M.bones.indexOf("upperarm01." + side)], Sr.clone())), sway = Math.sin(now * 1.1 + s) * 0.04;
       // where the wrist goes, in the room
-      const tk = fall.tuck, jet = fall.jets, fly = V1.set(s * mix(2.5, 2.0, tk), mix(-2.45, -2.1, tk), mix(0.1, 1.6, tk)).applyQuaternion(turnOver).add(shoulder), target = front ? fly.clone().lerp(V2.set(s * 3.0, 1.15, -1.5).add(shoulder), slam) : fly.clone().lerp(V2.set(s * k[16], FLOOR + 1.13, k[17]), slam);
+      const tk = fall.tuck, jet = fall.jets, fly = V1.set(s * mix(2.5, 2.0, tk), mix(-2.45, -2.3, tk) + 4.2 * Math.sin(clamp((fallT - 0.7) / 0.7) * Math.PI), mix(0.1, 2.3, tk)).applyQuaternion(turnOver).add(shoulder), target = front ? fly.clone().lerp(V2.set(s * 3.5, 2.1, -2.6).add(shoulder), slam) : fly.clone().lerp(V2.set(s * k[16], FLOOR + 1.13, k[17]), slam);
       if (knee) target.lerp(leg.at.clone().add(V1.set(s * 0.1, 0.95, -0.25)), knee);
       if (hang) target.lerp(V1.copy(shoulder).add(V2.set(s * 0.78, -3.6, 0.45 + sway)), hang);
       const W = place(hand, Wr.clone()).lerp(robot.worldToLocal(target), w), rested = ease(rest), up = ease(s > 0 ? gun : other), last = s > 0 ? ramp(fall.last || 0, 0.1, 0.95) * (1 - rested) * (1 - up) : 0;
@@ -567,7 +568,7 @@ window.ROBOT3D = (() => {
         bent.copy(E.sub(from)).normalize().addScaledVector(C.clone().sub(from).normalize(), -E.dot(C.clone().sub(from).normalize()) / Math.max(1e-3, E.length())).add(V3.set(s * 0.04, -0.06, -0.06)).normalize(); W.lerp(C, cw);
       }
       // the hand: open and thrown back, or a fist with the knuckles down; over the knee; at his side with the thumb to the front
-      const dir = turnBack(be([mix(s * 0.62, s * 0.92, jet), mix(-0.78, -0.12, jet), 0.1], front ? [s * 0.8, -0.6, 0.05] : [0, -1, 0.12])).lerp(turnBack([-s * 0.1, -0.7, 0.75]), knee).lerp(turnBack([s * 0.06, -1, 0.1]), hang).lerp(V2.set(s * 0.08, 0.97, -0.05), aim).lerp(V2.set(-0.25, -0.95, 0.05), grip).lerp(V2.set(0.18, 0.9, 0.39), last); if (cw > 0.002) dir.normalize().lerp(here(m.fore.clone().lerp(m.dir, m.hand)), cw); dir.normalize();
+      const dir = turnBack(be([mix(s * 0.62, s * 0.92, jet), mix(-0.78, -0.12, jet), 0.1], front ? [s * 0.8, 0.36, -0.5] : [0, -1, 0.12])).lerp(turnBack([-s * 0.1, -0.7, 0.75]), knee).lerp(turnBack([s * 0.06, -1, 0.1]), hang).lerp(V2.set(s * 0.08, 0.97, -0.05), aim).lerp(V2.set(-0.25, -0.95, 0.05), grip).lerp(V2.set(0.18, 0.9, 0.39), last); if (cw > 0.002) dir.normalize().lerp(here(m.fore.clone().lerp(m.dir, m.hand)), cw); dir.normalize();
       const face = turnBack(be([mix(-s * 0.75, -s * 0.12, jet), mix(-0.6, -1, jet), mix(-0.25, 0, jet)], front ? [-s * 0.55, -0.75, -0.3] : [-s * 0.35, -0.1, -1])).lerp(turnBack([-s * 0.1, -0.7, -0.7]), knee).lerp(turnBack([-s * 0.95, 0, -0.3]), hang).lerp(V2.set(s * 0.1, 0.04, 1), aim).lerp(V2.set(0.85, -0.2, 0.3), grip).lerp(V2.set(-0.02, -0.39, 0.92), last); if (cw > 0.002) { const high = clamp(m.fore.y * 1.5 + 0.6); face.normalize().lerp(here(v3([-s * (1 - high), 0, mix(-0.3, 1, high)]).lerp(m.face, m.hand)), cw); }
       face.addScaledVector(dir, -face.dot(dir)).normalize();
       const elbow = turnBack(be([s * 0.2, 0.1, -1], front ? [s * 0.25, 1, -0.6] : [s, 0.15, -0.35])).lerp(turnBack([s * 0.8, 0.1, -0.7]), knee).lerp(turnBack([s * 0.35, 0, -1]), hang).lerp(V2.set(s * 0.7, -0.75, 0), aim).lerp(V2.set(-0.6, 0, -1), grip).lerp(V2.set(0.35, -1, 0), last); if (cw > 0.002) elbow.normalize().lerp(bent, cw);
@@ -1062,7 +1063,8 @@ window.ROBOT3D = (() => {
       const hand = i < 2, side = i % 2 ? "R" : "L", from = va(), dir = va();
       if (hand) { const o = robot.pose8[M.bones.indexOf("wrist." + side)], F = M.fold[side], F2 = F.fingers[2], along = v3(F2[1][1]).sub(v3(F2[0][1])).normalize(), P = v3(F2[0][2]).cross(along).normalize(); from.copy(place(o, v3(F.palm))).applyMatrix4(robot.matrixWorld); dir.copy(P).applyQuaternion(o.q).transformDirection(robot.matrixWorld); }
       else { const g = legs[side]; from.set(0, -M.legs.ankle * 0.8, 0.3).applyQuaternion(g.foot.quaternion).add(g.foot.position); dir.set(0, -1, 0).applyQuaternion(g.foot.quaternion); }
-      const long = (hand ? 4.2 : 5.6) * (0.55 + 0.45 * w), wide = hand ? 1.7 : 2.1, y = dir.clone().negate(), z = camera.position.clone().sub(from); z.addScaledVector(y, -z.dot(y)).normalize(); const x = y.clone().cross(z);
+      const full = (hand ? 4.2 : 5.6) * (0.55 + 0.45 * w), room = dir.y < -0.05 && fallT > HIT ? (from.y - FLOOR - 0.06) / -dir.y : 99, long = Math.min(full, room), wide = (hand ? 1.7 : 2.1) * (1 + 0.35 * (1 - long / full)); if (long < 0.3) { m.visible = false; return; }      // nothing burns below the floor
+      const y = dir.clone().negate(), z = camera.position.clone().sub(from); z.addScaledVector(y, -z.dot(y)).normalize(); const x = y.clone().cross(z);
       m.userData.end.copy(from).addScaledVector(dir, long * 0.75); m.matrix.makeBasis(x.multiplyScalar(wide), y.multiplyScalar(long), z).setPosition(from.addScaledVector(dir, long / 2)); m.matrixWorldNeedsUpdate = true; m.material.uniforms.on.value = w; m.material.uniforms.time.value = now;
     });
     if (sky.power > 0.03 && lights.fist) { const l = lights.fist; l.userData.tint = l.userData.tint || l.color.clone(); l.color.setRGB(0.5, 0.72, 1); l.position.set(robot.position.x, FLOOR + 1.6, 6.5); l.intensity = 14 * sky.power * (sky.t >= 0 ? (sky.j[2] + sky.j[3]) / 2 : 1) * (0.85 + 0.15 * Math.sin(now * 60)) / (1 + 0.25 * sky.h); }      // their light on the floor

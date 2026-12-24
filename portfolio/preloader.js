@@ -359,10 +359,10 @@
   function paint() { const to = R3.paint(); if (to && ac && ac.state === "running") { const n = ac.currentTime; tink(); hiss(n, "bandpass", 900, 0.1, 1.7); tone(n, to === "red" ? 140 : 420, to === "red" ? 620 : 120, 0.08, 1.7); } return to; }      // his colours
   // a dying jet spits sparks and a puff of dark smoke
   let spits = [];
-  function spit(s) { const p = R3.palms(), feet = R3.feet(); for (const [i, a] of [p[1], p[0], feet[0], feet[1]].entries()) { if (!s.dead[i] || !a) continue; for (let k = 0; k < 14; k++) spits.push({ x: a.x, y: a.y, vx: rr(-0.13, 0.13), vy: rr(-0.1, 0.22), at: now, life: rr(0.25, 0.7), w: rr(0.8, 2.2), smoke: k < 3 }); } }
+  function spit(s) { const p = R3.palms(), feet = R3.feet(); for (const [i, a] of [p[1], p[0], feet[0], feet[1]].entries()) { if (!s.dead[i] || !a) continue; const low = R3.at(0, R3.floorY, 3)[1]; for (let k = 0; k < 14; k++) spits.push({ x: a.x, y: a.y, vx: rr(-0.13, 0.13), vy: rr(-0.1, 0.22), at: now, life: rr(0.25, 0.7), w: rr(0.8, 2.2), smoke: k < 3, low }); } }
   function drawSpits() {
     if (!spits.length) return; spits = spits.filter((s) => now - s.at < s.life * (s.smoke ? 1.6 : 1));
-    for (const s of spits) { const a = now - s.at, k = a / s.life, x = (v) => (s.x + s.vx * v - 0.5) * W / U, y = (v) => (s.y + s.vy * v + 0.35 * v * v - 0.5) * H / U;
+    for (const s of spits) { const a = now - s.at, k = a / s.life, x = (v) => (s.x + s.vx * v - 0.5) * W / U, y = (v) => (Math.min(s.y + s.vy * v + 0.35 * v * v, s.low) - 0.5) * H / U;
       if (s.smoke) { const q = k / 1.6, r = 10 + 34 * q, X = x(a * 0.5), Y = y(0) - 40 * q, c = g.createRadialGradient(X, Y, 0, X, Y, r); c.addColorStop(0, `rgba(96,104,116,${0.3 * (1 - q)})`); c.addColorStop(1, "rgba(96,104,116,0)"); g.fillStyle = c; g.fillRect(X - r, Y - r, r * 2, r * 2); continue; }
       g.strokeStyle = `rgba(255,${Math.round(150 + 90 * (1 - k))},${Math.round(70 + 130 * (1 - k))},${1 - k})`; g.lineWidth = s.w; g.lineCap = "round"; g.beginPath(); g.moveTo(x(a), y(a)); g.lineTo(x(Math.max(0, a - 0.035)), y(Math.max(0, a - 0.035))); g.stroke(); }
   }
