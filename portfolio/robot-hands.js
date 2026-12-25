@@ -3,7 +3,7 @@
 
    While he hangs behind the glass:  your hand moves his; a fast sideways swipe cuts the wires; a fist is a punch
    Once he stands:                   he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
-                                     close either hand and open it: his hand on that side shoots; close both and open them together: light streams from both his palms, and goes where you move your hands, until you close or lower one; thumb and first finger together: you pick him up, carry him and put him down anywhere; the same with both hands, apart or together: his size; a finger heart: the burned chat box comes back; two fingers (V): the mask; your hand held on your chest: his colour; both arms down and a little out with the palms to the floor: he lifts off.
+                                     close either hand and open it: his hand on that side shoots; close both and open them together: light streams from both his palms, and goes where you move your hands, until you close or lower one; thumb and first finger together: you pick him up, carry him and put him down anywhere; the same with both hands, apart or together: his size; a finger heart: the burned chat box comes back; two fingers (V): the mask; your hand held on your chest: his colour; both arms hanging straight down with both palms to the floor, held for a second: he lifts off.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
   const boot = document.getElementById("boot"), DO = window.ROBOT_HANDS; if (!boot || !DO) return;      // DO: what the hands can do, from preloader.js
@@ -124,7 +124,9 @@
       const tip = middle(middle(q[first], q[little]), q[wr]); if (fore) out.touch = Math.min(out.touch, Math.hypot(tip.x - chest.x, (tip.y - chest.y) * high) / wide);
     }
     // both arms down, both palms to the floor
-    const press = (g) => g.up && g.up[1] < -0.5 && g.fore[1] < -0.25 && (g.dir ? (g.face[1] < -0.35 && g.dir[1] > -0.85 ? 1 : 0) : 0.5); out.fly = press(out.L) + press(out.R) >= 1.5;
+    const press = (g) => g.up && g.up[1] < -0.5 && g.fore[1] < -0.25 && (g.dir ? (g.face[1] < -0.35 && g.dir[1] > -0.85 ? 1 : 0) : 0.5); out.stay = press(out.L) + press(out.R) >= 1.5;      // enough to keep him up once he flies
+    // to take off, nothing by chance: both arms hang straight down, and both hands are shown flat, palms to the floor (or, when the fingers are seen, to the camera)
+    const shown = (g) => g.up && g.dir && g.up[1] < -0.72 && g.fore[1] < -0.72 && g.up[0] * g.fore[0] + g.up[1] * g.fore[1] + g.up[2] * g.fore[2] > 0.8 && (!g.curl || g.curl.slice(1).every((c) => c[0] + c[1] < 95)) && ((g.face[1] < -0.5 && g.dir[1] > -0.8) || (g.curl && g.face[2] > 0.6 && g.dir[1] < -0.6)); out.fly = !!(shown(out.L) && shown(out.R));
     return out;
   }
 
@@ -142,12 +144,12 @@
     return aim;
   }
   function read(hands, now, body) {
-    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Palms to the floor: fly · Fist, then open: shoot · Both together: beam · Pinch: pick him up · Pinch with both: size"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
+    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Both arms down, palms to the floor: fly · Fist, then open: shoot · Both together: beam · Pinch: pick him up · Pinch with both: size"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
     if (stands && DO.burned() && !grip && !streams && hearted(hands, now) && DO.unburn()) say("Finger heart · The chat is back");
     const pinch = stands && !(you && you.fly && !grip) && pinching(hands, now, !streams), V = !pinch && hands.some((h) => h.sign === "Victory");
     const busy = streams || pinch || (side.left && side.left.fist) || (side.right && side.right.fist);      // hands that shoot can pass in front of your chest
     if (you && you.touch < 0.27 && !V && !busy) { touched = touched || now; if (!toggled && now - touched > 0.4 && now > quietMask) { toggled = true; quietMask = now + 2; if (DO.paint()) say("Colour"); } } else if (you) { touched = 0; if (you.touch > 0.36) toggled = false; }      // it counts once; take your hand away before the next time
-    if (you && you.fly && !pinch) { flyFrom = flyFrom || now; flyLast = now; if (now - flyFrom > 0.45 && !flown) { if (flying) { if (!DO.hover(true)) flown = true; } else if (DO.hover()) { flying = true; say("Flying"); } } } else if (now - flyLast > 0.5) { flyFrom = 0; flown = flying = false; }      // held: he stays up a while; let go, and he comes down
+    if (you && !pinch && (flying ? you.stay : you.fly)) { flyFrom = flyFrom || now; flyLast = now; if (now - flyFrom > 0.9 && !flown) { if (flying) { if (!DO.hover(true)) flown = true; } else if (DO.hover()) { flying = true; say("Flying"); } } } else if (now - flyLast > (flying ? 0.5 : 0.2)) { flyFrom = 0; flown = flying = false; }      // held: he stays up a while; let go, and he comes down
     if (stands && DO.burned() && !streams && !pinch && !/heart/.test(note.textContent)) say("Finger heart: the chat comes back");
     else if (!hands.length && !copied && !(stands && DO.burned())) say("Show me your hand");
     if (!stands) {                                          // behind the glass
