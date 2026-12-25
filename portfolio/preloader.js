@@ -336,7 +336,7 @@
     g.setTransform(U, 0, 0, U, W / 2, H / 2); ripple(t); if (!plain) drawBits();
     g.setTransform(U, 0, 0, U, W / 2, H / 2); if (!plain) { drawTrail(dt); drawEmbers(dt); drawSpits(); g.setTransform(U, 0, 0, U, W / 2, H / 2); for (const side of ["left", "right"]) { g.setTransform(U, 0, 0, U, W / 2, H / 2); drawShot(side); } g.setTransform(U, 0, 0, U, W / 2, H / 2); drawStream(); }
     g.setTransform(U, 0, 0, U, W / 2, H / 2);
-    if (down() < 0) word(TITLE, t, NAME, 4.85, 168, 0.82); if (down() < 0) word("HELLO", t, T.hello, 6.9, 215, 0.36, true); if (down() < 0) word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); if (down() < 0) word("COME IN", t, T.word, 0, 215, 0.42, true);
+    if (!alone && down() < 0) { word(TITLE, t, NAME, 4.85, 168, 0.82); word("HELLO", t, T.hello, 6.9, 215, 0.36, true); word("I AM HERE", t, T.here, T.word - 0.4, 215, 0.46, true); word("COME IN", t, T.word, 0, 215, 0.42, true); }      // the big words; on his own page there are none
     if (since >= 0 && since < 0.09) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(190,255,250,${0.16 * hard * (1 - since / 0.09)})`; g.fillRect(0, 0, W, H); }
   }
 
