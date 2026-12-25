@@ -452,7 +452,7 @@ window.ROBOT3D = (() => {
     fall.hop = 1.3 * Math.sin(clamp((fallT - 1.12) / 0.65) * Math.PI);      // the jerk it gives him
     fall.pitch = turned + k[3] * into + 0.1 * jar; fall.bow = k[5] * into + 14 * jar; fall.roll = k[20] * into; fall.twist = k[21] * into - 0.2 * (fall.aim || 0) * fall.side; fall.ahead = k[2] * into;
     fall.walk = k.walk || null; fall.sway = 0; fall.tread = 0; fall.steps = 0; if (k.walk) { const g = k.walk; fall.sway = g.sway; fall.twist = -0.09 * g.wide * fall.side; fall.steps = g.steps; fall.tread = g.steps && u < ARRIVES + 1 ? Math.exp(-(g.steps < STEPS ? g.since : u - ARRIVES) * 11) : 0; }
-    const v = u - HOLDS; fall.rise = ramp(v, 2.0, 3.5); fall.lift = ramp(v, 1.6, 3.0); fall.last = ramp(v, 8.4, 10.3); fall.aim = ramp(v, 4.5, 5.5) * (1 - ramp(v, 8.4, 9.4));
+    const v = u - HOLDS; fall.rise = ramp(v, 2.0, 3.5); fall.lift = ramp(v, 1.6, 3.0); fall.last = ramp(v, 8.4, 10.3); fall.aim = 0;      // his hands stay down until a gesture or a click asks for them
     fall.round = ramp(v, 4.5, 5.9);
          // last: the closing picture, head down and one hand raised in blue light
     fall.dead = u < 0 ? 0 : ramp(u, 0, 0.15) * (1 - ramp(u, 0.8, 1.2)) * 0.8;
@@ -554,7 +554,7 @@ window.ROBOT3D = (() => {
     else beam.want = beam.aim = [[0, 0], [0, 0]];
     beam.k = clamp(beam.k + (beam.on && beam.s > CHARGE ? dt / 0.12 : beam.on ? 0 : -dt / 0.3)); if (beam.on && me.on < 0.5) out = wave = true;
     if (sky.t >= 0) out = wave = false;
-    if (fallT < HIT + 6 + HOLDS) { dips = rest = gun = other = kick = 0; inside = out = wave = false; for (const a of arms) { a.loaded = false; a.shot = -1; a.kick = 0; } return; }
+    if (fallT < HIT + 6 + HOLDS) { gun = other = kick = 0; dips = rest = 1; inside = out = wave = false; for (const a of arms) { a.loaded = false; a.shot = -1; a.kick = 0; } return; }
     if (!inside && zoomTo < IN) { inside = true; dips++; } else if (inside && zoomTo > OUT) inside = false;
     if (!inside && dips) rest = clamp(rest + dt / 1.1); gun = clamp(gun + (out ? dt : -dt) / 0.6); other = clamp(other + (wave ? dt : -dt) / 0.6);
     for (const a of arms) {
