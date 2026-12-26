@@ -606,6 +606,7 @@ html, body { height: 100%; }
 .talk button { flex: none; height: 44px; padding: 0 15px; border: 0; border-radius: 22px; font: 500 15px Inter, system-ui, sans-serif; color: #dffaf7; background: rgba(150, 235, 235, 0.14); cursor: pointer; }
 .talk .talk__mic { background: #8ff0ea; color: #04211f; } .talk .talk__mic.on { background: #ff8a4c; color: #2a0d00; } .talk .talk__lang { padding: 0 10px; font-size: 14px; background: none; border: 1px solid rgba(150, 235, 235, 0.4); color: #c9f3f0; } .talk .talk__lang[hidden] { display: none; }
 .talk__in { flex: 1; width: 0; min-width: 0; height: 44px; padding: 0 8px; border: 0; background: none; color: #fff; font: 400 16px Inter, system-ui, sans-serif; user-select: text; -webkit-user-select: text; }
+.talk:not(.box) .talk__in, .talk:not(.box) .talk__go { display: none; } .talk:not(.box) .talk__bar { align-self: flex-start; }
 .talk__in::placeholder { color: #93aeb0; } .talk__in:focus { outline: none; } .talk button:focus-visible, .talk__log:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #boot.talks .boot__hint { left: calc(min(340px, 32vw) + 48px); right: 24px; } #boot.talked .boot__hint { opacity: 0; } #boot.talks .boot__n { visibility: hidden; }
 @media (max-aspect-ratio: 1/1) { .talk { left: 16px; right: 16px; width: auto; max-height: 38%; } #boot.talks .boot__hint { display: none; } }
@@ -618,8 +619,8 @@ html, body { height: 100%; }
 .hands.on .hands__b { background: #ff8a4c; color: #2a0d00; } .hands__b:disabled { opacity: 0.6; } .hands__b:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .burn { position: absolute; z-index: 5; pointer-events: none; } .burn[hidden] { display: none; }      /* the fire on the chat box (robot-burn.js) */
 
-/* LUSY, the hologram at the left while he hangs, under the cracks; and the ten cards once he stands (robot-hud.js) */
-.lusy { position: absolute; left: clamp(2px, 0.9vw, 16px); bottom: 58px; width: clamp(48px, min(9.6vw, 17.5vh), 170px); pointer-events: none; perspective: 500px; transition: opacity 0.4s, transform 0.4s, filter 0.4s; animation: lusyFlick 6.5s linear infinite; }
+/* LUSY, the hologram at the top left while he hangs, under the cracks; and the ten cards once he stands (robot-hud.js) */
+.lusy { position: absolute; left: clamp(2px, 0.9vw, 16px); top: 14px; width: clamp(48px, min(9.6vw, 17.5vh), 170px); pointer-events: none; perspective: 500px; transition: opacity 0.4s, transform 0.4s, filter 0.4s; animation: lusyFlick 6.5s linear infinite; }
 .lusy svg { display: block; width: 100%; overflow: visible; }
 .lusy text { font: 800 80px Inter, system-ui, sans-serif; text-anchor: middle; }
 .lusy__glow { fill: #2aa8ff; opacity: 0.85; filter: blur(5px); } .lusy__line { fill: none; stroke: #bdf1ff; stroke-width: 1.1; }
@@ -633,7 +634,7 @@ html, body { height: 100%; }
 #boot.cut .lusy, #boot.open .lusy { opacity: 0; visibility: hidden; animation: none; transform: scaleY(0.04); transform-origin: 50% 92%; filter: brightness(3); transition: opacity 0.4s, transform 0.4s, filter 0.2s, visibility 0s 0.4s; }
 .hud, .hudbig { --edge: rgba(234, 243, 255, 0.5); --edge2: rgba(234, 243, 255, 0.2); --lit: #4abeff; --lit2: #59dbff; --ink: #eaf3ff; --soft: #9db0c4; }
 .hud { --u: min(1.62vh, 0.94vw); position: absolute; z-index: 3; display: none; grid-template-columns: repeat(12, 1fr); gap: 1.1em; width: 39em; font-size: var(--u); perspective: 900px; transition: opacity 0.35s; }
-.hud--l { left: 20px; top: 20px; grid-template-rows: 14.5em 9em 9em; } .hud--r { right: 20px; bottom: 52px; grid-template-rows: 13em 12.2em 7.4em; } #boot.huds .hud { display: grid; } .hud.dim { opacity: 0.14; }
+.hud--l { left: 20px; top: 20px; grid-template-rows: 13em 9.8em 9.8em; } .hud--r { right: 20px; top: 20px; grid-template-rows: 13em 12.2em 7.4em; } #boot.huds .hud { display: grid; } .hud.dim { opacity: 0.14; }
 .hud__c { position: relative; display: flex; flex-direction: column; gap: 0.5em; min-width: 0; min-height: 0; padding: 0.6em 0.7em 0.7em; font-size: 1em; border: 1px solid var(--edge); border-radius: 3px; background: rgba(8, 13, 21, 0.9); box-shadow: 0 0 16px rgba(74, 190, 255, 0.22), inset 0 1px 0 rgba(234, 243, 255, 0.08); color: var(--ink); text-align: left; cursor: pointer; }
 .hud__h { flex: none; margin: 0; overflow: hidden; font: 400 max(8px, 0.86em)/1.3 "JetBrains Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: #a9c6dc; }
 .hud__f { display: none; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--edge2); background: #010611; }
@@ -678,8 +679,10 @@ html, body { height: 100%; }
 .hudbig__b { height: 44px; padding: 0 16px; border: 1px solid var(--edge2); border-radius: 3px; background: rgba(5, 7, 11, 0.8); color: var(--ink); font: 500 14px Inter, system-ui, sans-serif; cursor: pointer; } .hudbig__b:hover { border-color: var(--lit); } .hudbig__b:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 640px) { .hudbig__box { padding: 14px 14px 12px; } .hudbig__in { grid-template-columns: 1fr; gap: 14px; } .hudbig__f { height: 38vh; justify-self: center; } .hudbig__t { align-self: start; width: 100%; } .hudbig__h { margin: 6px 0 8px; } .hudbig__b { padding: 0 12px; } .hudbig__n { min-width: 58px; } }
 #boot.huds .talk { max-height: calc(100% - 57vh - 88px); } #boot.huds .boot__hint { bottom: 26px; font-size: 11px; letter-spacing: 0.02em; white-space: nowrap; } @media (max-width: 1000px) { #boot.huds .boot__hint { display: none; } }
-@media (max-aspect-ratio: 1/1) { #boot.huds .hud { --h: min(13vh, 25vw); display: flex; flex-wrap: wrap; justify-content: center; width: calc(var(--h) * 1.4 + 10px); gap: 8px; } .hud .hud__c { flex: none; width: calc(var(--h) * 0.694); height: var(--h); padding: 3px; } .hud .hud__h, .hud .hud__b { display: none; } .hud .hud__f { display: block; } .lusy { bottom: 116px; } .hud--l { left: 10px; top: 218px; } .hud--r { right: 10px; bottom: auto; top: 218px; } #boot.huds .talk { max-height: max(140px, calc(100% - 39vh - 290px)); } }
+@media (max-aspect-ratio: 1/1) { #boot.huds .hud { --h: min(13vh, 25vw); display: flex; flex-wrap: wrap; justify-content: center; width: calc(var(--h) * 1.4 + 10px); gap: 8px; } .hud .hud__c { flex: none; width: calc(var(--h) * 0.694); height: var(--h); padding: 3px; } .hud .hud__h, .hud .hud__b { display: none; } .hud .hud__f { display: block; } .hud--l { left: 10px; top: 218px; } .hud--r { right: 10px; top: 218px; } #boot.huds .talk { max-height: max(140px, calc(100% - 39vh - 290px)); } }
 /* with the screens there, the words of gesture control stand beside the camera picture, not under it */
 #boot.huds .hands__s { position: absolute; top: 0; right: calc(min(168px, 34vw) + 14px); width: min(230px, calc(66vw - 56px)); font-size: 13px; }
 /* gesture control is not there until he stands */
 #boot:not(.talks) .hands { display: none; }
+/* the two boards stand level at the top, so on a wide screen the camera goes under the right one */
+@media (min-aspect-ratio: 1001/1000) { #boot.huds .hands { top: auto; bottom: 52px; } #boot.huds .hands__v { width: min(168px, 24vh); } }
