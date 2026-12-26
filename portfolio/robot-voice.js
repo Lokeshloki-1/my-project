@@ -82,8 +82,22 @@ window.ROBOT_TALK = (() => {
   /* ---------- answering ---------- */
   // the box to type in is away until you ask for it ("open the search box"), and goes when you say so ("close the search box"); true if that was all you said
   const BOX = /\b(search|se?a?rch|chat|message|text|typing)\s*(box|bar)\b|(சர்ச்|செர்ச்|சேர்ச்|ஸர்ச்|சாட்|தேடல்|தேடும்)\s*-?\s*(பாக்ஸ்|பார்|பாக்|பெட்டி)/i, AWAY = /\b(close|hide|remove|away|off|don'?t|no|vend?[ao]m|venam|vena|moodu|edu|eduthu)\b|வேண்டாம்|வேணாம்|வேண்டா|வேணா(?!ும்)|மூடு|க்ளோஸ்|குளோஸ்|எடு|ரிமூவ்|மறை/i, ABOUT = /\b(what|how|why|who|when|which|enna|epp?adi|en)\b|என்ன|எப்படி|ஏன்/i;
+  // the ten cards by name ("products", "open security", "விஷன் ஓபன் பண்ணு") or number; "next", "back" and "close" while one is open
+  const CARD = [/over\s*view|ஓவர்\s*வி[யவ]ூ?/i, /\bproducts?\b|(ப்ரா|புரா|பிரா|ப்ரோ)டக்ட்(ஸ்)?/i, /work\s*forces?|(வொர்க்|ஒர்க்|வர்க்)\s*(ஃபோர்ஸ்|போர்ஸ்|ஃபோர்ஸ)/i, /\b(instructions? to )?actions?\b|ஆக்\u200c?[ஷச]ன்(ஸ்)?/i, /\bprocess(es)?\b|\bhow (it|this) works?\b|(ப்ரா|பிரா|புரா|ப்ரோ)[சஸ][ஸெ]?ஸ்?/i, /\bbusiness\b|பிசினஸ்|பிஸினஸ்|பிஸ்னஸ்/i, /\bcompar(e|ison)\b|traditional software|கம்பேர்/i, /\bbenefits?\b|\bwhy choose( our platform| us)?\b|பெனிஃ?பிட்(ஸ்)?/i, /\bsecurity\b|செக்யூரிட்டி|செக்யூரிடி|செக்கியூரிட்டி/i, /\bvisions?\b|வி[ஷச]ன்/i];
+  const NUMBER = ["one|1|first|ஒன்று|ஒன்னு|ஒண்ணு", "two|2|second|ரெண்டு|இரண்டு", "three|3|third|மூணு|மூன்று", "four|4|fourth|நாலு|நான்கு", "five|5|fifth|அஞ்சு|ஐந்து", "six|6|sixth|ஆறு", "seven|7|seventh|ஏழு", "eight|8|eighth|எட்டு", "nine|9|ninth|ஒன்பது|ஒம்பது", "ten|10|tenth|பத்து"].map((n) => new RegExp("(^|\\s)0?(" + n + ")(?=\\s|$)", "i"));
+  const SHOW = /(^|\s)(open|show|go to|see|display|kaa?tt?u|ஓபன்|ஓப்பன்|திற|காட்டு|காமி)/i, FILL = /(^|\s)(open|show|go|to|see|display|me|the|a|an|our|your|my|and|please|now|card|cards|image|images|img|picture|page|screen|number|no|pannu|panu|panunga|kaa?tt?u|anuku|vandhu|ஓபன்|ஓப்பன்|திற|திறங்க|காட்டு|காட்டுங்க|காமி|பண்ணு|பண்ணுங்க|பண்|கார்டு?|இமேஜ்|படம்|படத்தை|நம்பர்|எனக்கு|அந்த|அத|அதை|வந்து|ஐ|ஆ|ப்ளீஸ்)(?=\s|$)/gi;
+  const NEXT = /^(go )?(to )?(the )?next( one| card| image)?$|^(நெக்ஸ்ட்|அடுத்தது|அடுத்த)( .*)?$/i, BACK = /^(go )?(to )?(the )?(previous|back)( one| card| image)?$|^(பேக்|முந்தைய|முன்னாடி)( .*)?$/i, SHUT = /^(please )?(close|shut|hide)( it| this| that| the)?( card| image| picture)?( pannu| panu)?$|^(க்ளோஸ்|குளோஸ்|மூடு|மூடுங்க)( .*)?$/i;
+  // what was said about the cards, done; the words he answers with, or "" if it was something else
+  function card(q) {
+    const H = window.ROBOT_HUD; if (!H || !H.names) return ""; const t = q.replace(/[.,!?'"]/g, " ").replace(/\s+/g, " ").trim(), ta = tongue(q) === "ta", tell = (i) => (ta ? `இதோ, ${H.names[i]}.` : `Here is ${H.names[i].replace(/[.?]$/, "")}.`);
+    if (H.at >= 0) { if (SHUT.test(t)) { H.close(); return ta ? "சரி." : "Closed."; } if (NEXT.test(t) || BACK.test(t)) { H.turn(NEXT.test(t) ? 1 : -1); return tell(H.at); } }
+    if (t.split(" ").length > 9) return ""; const rest = (re) => t.replace(re, " ").replace(FILL, " ").replace(FILL, " ").trim(), wants = SHOW.test(t);
+    let i = CARD.findIndex((re) => re.test(t) && (!rest(re) || (wants && !/^(what|why|who|when|which)\b/i.test(t)))); if (i < 0 && (wants || /\b(card|image|number)\b|கார்டு?|இமேஜ்|நம்பர்/i.test(t))) i = NUMBER.findIndex((re) => re.test(t) && !rest(re));
+    return i >= 0 && H.open(i) ? tell(i) : "";
+  }
   const boxed = (on) => form.classList.toggle("box", on);
   function command(q, my) {
+    const done = BOX.test(q) ? "" : card(q); if (done) { say(done, my); return true; }
     if (!BOX.test(q) || ABOUT.test(q) || q.split(/\s+/).length > 9) return false; const on = !AWAY.test(q), ta = tongue(q) === "ta"; boxed(on); if (on) { if (window.ROBOT_HANDS && window.ROBOT_HANDS.burned()) window.ROBOT_HANDS.unburn(); input.focus({ preventScroll: true }); }
     say(on ? (ta ? "இதோ, சர்ச் பாக்ஸ்." : "Here is the search box.") : (ta ? "சரி, எடுத்துட்டேன்." : "Okay, it's gone."), my); return true;
   }

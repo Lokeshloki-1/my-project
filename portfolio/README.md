@@ -31,6 +31,6 @@ The robot's armour (silver; red and gold when his chest is touched) is based on 
 
 The chat box burns when the light from both his hands is held on it, and comes back when you show a finger heart (`robot-burn.js`). A pinch picks him up and carries him anywhere on the screen; a pinch with both hands changes his size.
 
-`robot-hud.js` puts ten cards (pictures in `hud/`) round the robot once he stands; press one to bring it to the front. It also draws the hologram LUSY at the left before the wires are cut. Gesture control is not shown until he stands. The box to type in is hidden until you say "search box" (`robot-voice.js`). The mic and the camera open by themselves when he stands; the camera goes off after 30 seconds (`LASTS` in `robot-hands.js`).
+`robot-hud.js` puts ten cards (pictures in `hud/`) round the robot once he stands; press one, or say its name ("products", "open security"), to bring it to the front; "next", "back" and "close" work by voice too. It also draws the hologram LUSY at the left before the wires are cut. Gesture control is not shown until he stands. The box to type in is hidden until you say "search box" (`robot-voice.js`). The mic and the camera open by themselves when he stands; the camera goes off after 30 seconds (`LASTS` in `robot-hands.js`).
 
 Gesture control (`robot-hands.js`) uses the MediaPipe Tasks Vision hand and body readers by Google in `hands/`, [Apache License 2.0](hands/LICENSE). The camera picture stays on the device. Once the robot stands, it copies your arms, hands, head, body and legs as in a mirror.
