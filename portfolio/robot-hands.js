@@ -10,19 +10,20 @@
   const make = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
   const box = make("div", "hands"), video = make("video", "hands__v"), note = make("p", "hands__s"), btn = make("button", "hands__b", "Gesture control");
   btn.type = "button"; btn.setAttribute("aria-pressed", "false"); note.setAttribute("role", "status"); video.muted = video.playsInline = true; box.append(video, note, btn); boot.append(box);
-  let reader = null, poser = null, stream = null, on = false, run = 0;
+  const LASTS = 30;                                                 // seconds: then the camera goes off by itself. Press the button for another 30
+  let left = 0, clock = 0, reader = null, poser = null, stream = null, on = false, run = 0;
   const say = (s) => { if (note.textContent !== s) note.textContent = s; };
 
   function stop(why = "") {
-    on = false; run++; if (stream) for (const t of stream.getTracks()) t.stop(); stream = null; video.srcObject = null;
+    clearInterval(clock); on = false; run++; if (stream) for (const t of stream.getTracks()) t.stop(); stream = null; video.srcObject = null;
     box.classList.remove("on"); btn.textContent = "Gesture control"; btn.setAttribute("aria-pressed", "false"); btn.disabled = false; say(why); forget();
   }
   async function start() {
     const my = ++run; btn.disabled = true; say("Asking for the camera");
     let cam;
     try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
-    catch (e) { return stop(e && e.name === "NotFoundError" ? "No camera found" : e && e.name === "NotReadableError" ? "Another app is using the camera" : "The camera is not available here. Open this page in Chrome and allow the camera"); }
-    if (my !== run) { for (const t of cam.getTracks()) t.stop(); return; }
+    catch (e) { settle(); return stop(e && e.name === "NotFoundError" ? "No camera found" : e && e.name === "NotReadableError" ? "Another app is using the camera" : "The camera is not available here. Open this page in Chrome and allow the camera"); }
+    settle(); if (my !== run) { for (const t of cam.getTracks()) t.stop(); return; }
     stream = cam; video.srcObject = cam; box.classList.add("on"); btn.textContent = "Stop camera"; btn.setAttribute("aria-pressed", "true"); btn.disabled = false; on = true; say("Getting ready");
     for (const t of cam.getTracks()) t.addEventListener("ended", () => { if (stream === cam) stop("The camera stopped"); });
     try {
@@ -35,8 +36,14 @@
         const hands = await open("GPU").catch(() => open("CPU")); poser = await body("GPU").catch(() => body("CPU")).catch((e) => { console.warn(e); return null; }); reader = hands;      // without the body reader the hands still work
       }
     } catch (e) { console.warn(e); return my === run && stop("Gesture control could not load. Try again"); }
-    if (my === run) { say("Show me your hand"); look(my); }
+    if (my === run) { say("Show me your hand"); look(my); if (my === run) count(); }
   }
+  function count() {                                                // the seconds begin when he can see you, not while the reader is still loading
+    clearInterval(clock); const until = performance.now() + LASTS * 1000, tell = () => { left = Math.ceil((until - performance.now()) / 1000); if (left <= 0) return stop(); btn.textContent = "Stop camera · " + left; }; tell(); clock = setInterval(tell, 250);
+  }
+  // he stands: the camera opens by itself, once for each landing. asked: settled when the question about the camera is answered
+  let opened = false, settle; const answered = new Promise((r) => { settle = r; });
+  window.ROBOT_CAMERA = { asked: () => answered, again() { opened = false; }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
   btn.addEventListener("click", () => (on ? stop() : start()));
   document.addEventListener("visibilitychange", () => { if (document.hidden && on) stop("The camera is off"); });
 
