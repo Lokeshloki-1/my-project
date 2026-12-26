@@ -32,21 +32,27 @@ def test_notepad_from_open_to_close():
 
 
 def test_chrome_from_open_to_close():
+    assert do("open_app", "Chrome")["ok"]  # the very first start of Chrome can take longer than Mark waits
+    assert desktop._until(lambda: any(program == "chrome" for *_, program in desktop.windows()), 30)
     assert do("open_app", "Chrome") == {"ok": True, "message": "Opened Google Chrome"}
     assert do("switch_tab", "next")["ok"] and do("scroll_down")["ok"]
     assert do("close_app", "Chrome") == {"ok": True, "message": "Closed Chrome"}
 
 
 def test_typing_tamil_and_unsaved_work_is_kept():
-    assert do("open_app", "Notepad")["ok"]
-    assert do("type_text", "வணக்கம் hello")["ok"]
+    steps = desktop.run([{"name": "open_app", "target": "Notepad"}, {"name": "type_text", "target": "வணக்கம் hello"}], "Mark")
+    assert [s["ok"] for s in steps] == [True, True]
     from ctypes import create_unicode_buffer
     front = desktop.user32.GetForegroundWindow()
     edit = desktop.user32.FindWindowExW(front, None, "Edit", None)
     if edit:  # the classic Notepad, as on Windows 10
         text = create_unicode_buffer(100)
-        desktop.user32.SendMessageW(edit, 0x000D, 100, text)
-        assert text.value == "வணக்கம் hello"
+
+        def arrived():
+            desktop.user32.SendMessageW(edit, 0x000D, 100, text)
+            return text.value == "வணக்கம் hello"
+
+        assert desktop._until(arrived, 3), text.value
         step = do("close_app", "Notepad")
         assert not step["ok"] and "save" in step["message"]
     subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)

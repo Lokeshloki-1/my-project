@@ -168,6 +168,7 @@ def _bring_forward(handle):
         user32.ShowWindow(handle, 9)  # restore
     _gui().press("alt")  # Windows lets a program change the front window only after a key press
     user32.SetForegroundWindow(handle)
+    _until(lambda: user32.GetForegroundWindow() == handle, 1)  # so the next command reaches it
 
 
 def _until(check, seconds):
