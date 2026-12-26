@@ -70,12 +70,12 @@ jobs:
       - name: Build
         run: npm run build
 
-  jarvis:
-    name: JARVIS tests
+  mark-assistant:
+    name: Mark tests
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: jarvis
+        working-directory: mark-assistant
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

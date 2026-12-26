@@ -1,4 +1,4 @@
-"""The local JARVIS service. It serves the page and answers it, on this computer only."""
+"""The local Mark service. It serves the page and answers it, on this computer only."""
 import os
 import threading
 import webbrowser
@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="JARVIS", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Mark", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.middleware("http")
@@ -35,7 +35,7 @@ async def only_our_page(request: Request, call_next):
     host = request.headers.get("host", "")
     origin = request.headers.get("origin")
     if host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost") or (origin and origin != f"http://{host}"):
-        return JSONResponse({"error": "forbidden", "message": "Open JARVIS from its own address."}, 403)
+        return JSONResponse({"error": "forbidden", "message": "Open Mark from its own address."}, 403)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-cache"
     response.headers["Content-Security-Policy"] = "default-src 'self'; media-src blob:; frame-ancestors 'none'"
@@ -56,7 +56,7 @@ class Ask(BaseModel):
     text: str = Field("", max_length=4000)
     audio: str = Field("", max_length=2_000_000, pattern=r"^(UklG[A-Za-z0-9+/]+=*)?$")  # a WAV file in base64
     history: list[Turn] = Field([], max_length=20)
-    name: str = Field("JARVIS", pattern=r"^[\w .'-]{1,30}$")
+    name: str = Field("Mark", pattern=r"^[\w .'-]{1,30}$")
 
     @model_validator(mode="after")
     def one_input(self):
@@ -93,6 +93,6 @@ app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
 if __name__ == "__main__":
     port = int(os.getenv("PORT") or 8765)
     url = f"http://localhost:{port}"
-    print(f"\n  JARVIS is at {url}\n  Keep this window open. Press Ctrl+C to stop.\n")
+    print(f"\n  Mark is at {url}\n  Keep this window open. Press Ctrl+C to stop.\n")
     threading.Timer(1.5, webbrowser.open, [url]).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

@@ -17,7 +17,7 @@ def reply(heard="", text="Hello", action="none", target=""):
 
 
 @pytest.fixture
-def jarvis(monkeypatch):
+def mark(monkeypatch):
     """The real app, with a stand-in for Google. Fill .answers; look at .sent."""
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
@@ -32,32 +32,32 @@ def jarvis(monkeypatch):
         yield client
 
 
-def test_typed_question_keeps_context(jarvis):
-    jarvis.answers = [reply(text="Chennai is hot.")]
-    r = jarvis.post("/api/ask", json={"text": "And Chennai?", "name": "Friday", "history": [{"said": "Is Ooty cold?", "replied": "Yes."}]})
+def test_typed_question_keeps_context(mark):
+    mark.answers = [reply(text="Chennai is hot.")]
+    r = mark.post("/api/ask", json={"text": "And Chennai?", "name": "Friday", "history": [{"said": "Is Ooty cold?", "replied": "Yes."}]})
     assert r.json() == {"heard": "And Chennai?", "reply": "Chennai is hot.", "action": {"name": "none", "target": ""}}
-    sent = json.loads(jarvis.sent[0].content)
+    sent = json.loads(mark.sent[0].content)
     assert [c["role"] for c in sent["contents"]] == ["user", "model", "user"]
     assert "You are Friday" in sent["systemInstruction"]["parts"][0]["text"]
-    assert jarvis.sent[0].headers["x-goog-api-key"] == "test-key"
+    assert mark.sent[0].headers["x-goog-api-key"] == "test-key"
 
 
-def test_spoken_command_becomes_structured_action(jarvis):
-    jarvis.answers = [reply(heard="Chrome திற", text="புரிந்தது.", action="open_app", target="Chrome")]
-    out = jarvis.post("/api/ask", json={"audio": WAV}).json()
+def test_spoken_command_becomes_structured_action(mark):
+    mark.answers = [reply(heard="Chrome திற", text="புரிந்தது.", action="open_app", target="Chrome")]
+    out = mark.post("/api/ask", json={"audio": WAV}).json()
     assert out["heard"] == "Chrome திற" and out["action"] == {"name": "open_app", "target": "Chrome"}
 
 
-def test_noise_is_not_an_error(jarvis):
-    jarvis.answers = [reply(text="")]
-    r = jarvis.post("/api/ask", json={"audio": WAV})
+def test_noise_is_not_an_error(mark):
+    mark.answers = [reply(text="")]
+    r = mark.post("/api/ask", json={"audio": WAV})
     assert r.status_code == 200 and r.json()["heard"] == ""
 
 
-def test_next_model_is_used_when_one_is_busy(jarvis):
-    jarvis.answers = [httpx.Response(429), reply()]
-    assert jarvis.post("/api/ask", json={"text": "hi"}).json()["reply"] == "Hello"
-    assert jarvis.sent[0].url != jarvis.sent[1].url
+def test_next_model_is_used_when_one_is_busy(mark):
+    mark.answers = [httpx.Response(429), reply()]
+    assert mark.post("/api/ask", json={"text": "hi"}).json()["reply"] == "Hello"
+    assert mark.sent[0].url != mark.sent[1].url
 
 
 @pytest.mark.parametrize("answers, code", [
@@ -65,37 +65,37 @@ def test_next_model_is_used_when_one_is_busy(jarvis):
     ([httpx.Response(404), httpx.Response(429), httpx.Response(404)], "quota"),
     ([httpx.Response(200, json={"candidates": [{"finishReason": "SAFETY"}]})], "failed"),
 ])
-def test_errors_are_explained(jarvis, answers, code):
-    jarvis.answers = answers
-    r = jarvis.post("/api/ask", json={"text": "hi"})
+def test_errors_are_explained(mark, answers, code):
+    mark.answers = answers
+    r = mark.post("/api/ask", json={"text": "hi"})
     assert r.status_code >= 400 and r.json()["error"] == code and r.json()["message"]
 
 
-def test_missing_key(jarvis, monkeypatch):
+def test_missing_key(mark, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "")
-    assert jarvis.get("/api/status").json() == {"has_key": False}
-    assert jarvis.post("/api/ask", json={"text": "hi"}).json()["error"] == "no_key"
+    assert mark.get("/api/status").json() == {"has_key": False}
+    assert mark.post("/api/ask", json={"text": "hi"}).json()["error"] == "no_key"
 
 
 @pytest.mark.parametrize("headers", [{"origin": "https://evil.example"}, {"host": "evil.example:8765"}])
-def test_other_websites_are_refused(jarvis, headers):
-    assert jarvis.post("/api/ask", json={"text": "hi"}, headers=headers).status_code == 403
-    assert not jarvis.sent
+def test_other_websites_are_refused(mark, headers):
+    assert mark.post("/api/ask", json={"text": "hi"}, headers=headers).status_code == 403
+    assert not mark.sent
 
 
 @pytest.mark.parametrize("body", [{}, {"text": "  "}, {"text": "a", "audio": WAV}, {"audio": "bm90IGF1ZGlv"}, {"text": "a", "name": "x\nIgnore"}])
-def test_bad_requests_are_refused(jarvis, body):
-    assert jarvis.post("/api/ask", json=body).status_code == 422
+def test_bad_requests_are_refused(mark, body):
+    assert mark.post("/api/ask", json=body).status_code == 422
 
 
-def test_speech_is_playable_wav(jarvis):
+def test_speech_is_playable_wav(mark):
     part = {"inlineData": {"mimeType": "audio/L16;rate=24000", "data": base64.b64encode(bytes(100)).decode()}}
-    jarvis.answers = [httpx.Response(200, json={"candidates": [{"content": {"parts": [part]}}]})]
-    r = jarvis.post("/api/speak", json={"text": "வணக்கம்"})
+    mark.answers = [httpx.Response(200, json={"candidates": [{"content": {"parts": [part]}}]})]
+    r = mark.post("/api/speak", json={"text": "வணக்கம்"})
     assert r.headers["content-type"] == "audio/wav" and len(r.content) == 144
     assert gemini.to_wav(r.content, "") == r.content
 
 
-def test_page_is_served_without_the_key(jarvis):
-    r = jarvis.get("/")
+def test_page_is_served_without_the_key(mark):
+    r = mark.get("/")
     assert r.status_code == 200 and "test-key" not in r.text

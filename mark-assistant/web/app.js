@@ -6,13 +6,13 @@ const $ = (id) => document.getElementById(id);
 const stored = (key, otherwise) => { try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; } };
 const store = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
-const settings = { name: "JARVIS", engine: "auto", en: "", ta: "", rate: 1, volume: 1, sensitivity: 1, barge: true, ...stored("settings", {}) };
+const settings = { name: "Mark", engine: "auto", en: "", ta: "", rate: 1, volume: 1, sensitivity: 1, barge: true, ...stored("mark-settings", {}) };
 let turns = stored("turns", []); // [{said, replied, action}], newest last
 
 // ---------- talking to the Python service ----------
 async function post(path, body, signal) {
   const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal })
-    .catch((e) => { throw signal?.aborted ? e : new Error("The JARVIS service is not running. Start start.bat again."); });
+    .catch((e) => { throw signal?.aborted ? e : new Error("The Mark service is not running. Start start.bat again."); });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || "Something went wrong. Please try again.");
   return res;
 }
@@ -139,8 +139,8 @@ for (const key of ["name", "engine", "en", "ta", "rate", "volume", "sensitivity"
   field.addEventListener("input", () => {
     settings[key] = field.type === "checkbox" ? field.checked : field.type === "range" ? +field.value : field.value;
     // letters (Tamil too), numbers, spaces and . ' - are what the service accepts
-    if (key === "name") settings.name = field.value.replace(/[^\p{L}\p{M}\p{N}_ .'-]/gu, "").trim() || "JARVIS";
-    store("settings", settings);
+    if (key === "name") settings.name = field.value.replace(/[^\p{L}\p{M}\p{N}_ .'-]/gu, "").trim() || "Mark";
+    store("mark-settings", settings);
     applySettings();
   });
 }
@@ -155,5 +155,5 @@ turns.forEach(addTurn);
 render();
 drawCore($("core"), () => document.body.dataset.state, () => listener.level);
 fetch("/api/status").then((r) => r.json())
-  .then((s) => { if (!s.has_key) showError("No Gemini API key yet. Put it in the .env file in the jarvis folder, then restart JARVIS."); })
-  .catch(() => showError("The JARVIS service is not running. Start start.bat again."));
+  .then((s) => { if (!s.has_key) showError("No Gemini API key yet. Put it in the .env file in the mark-assistant folder, then restart Mark."); })
+  .catch(() => showError("The Mark service is not running. Start start.bat again."));

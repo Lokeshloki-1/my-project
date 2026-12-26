@@ -51,7 +51,7 @@ def api_key() -> str:
 
 def _explain(status: int, detail: str) -> GeminiError:
     if status in (401, 403) or "api key" in detail.lower():
-        return GeminiError("bad_key", "Gemini did not accept the API key. Check GEMINI_API_KEY in the .env file, then restart JARVIS.")
+        return GeminiError("bad_key", "Gemini did not accept the API key. Check GEMINI_API_KEY in the .env file, then restart Mark.")
     if status == 429:
         return GeminiError("quota", "Your Gemini quota is used up for now. Wait a little, or check your limits in Google AI Studio.", 429)
     if status == 504:
@@ -62,7 +62,7 @@ def _explain(status: int, detail: str) -> GeminiError:
 async def _generate(client: httpx.AsyncClient, models: list[str], body: dict) -> dict:
     """Ask the first model; move to the next if it is unknown, busy or out of quota."""
     if not api_key():
-        raise GeminiError("no_key", "No Gemini API key yet. Put it in the .env file, then restart JARVIS.", 503)
+        raise GeminiError("no_key", "No Gemini API key yet. Put it in the .env file, then restart Mark.", 503)
     errors = []
     for model in models:
         try:

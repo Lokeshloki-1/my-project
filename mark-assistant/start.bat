@@ -1,13 +1,13 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title JARVIS
+title Mark
 
 set "PY=python"
 where py >nul 2>nul && set "PY=py -3"
 
 if not exist ".venv\Scripts\python.exe" (
-  echo Setting up JARVIS for the first time. This takes a minute or two...
+  echo Setting up Mark for the first time. This takes a minute or two...
   %PY% -m venv .venv
 )
 if not exist ".venv\Scripts\python.exe" goto nopython
