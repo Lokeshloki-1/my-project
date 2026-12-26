@@ -1,0 +1,68 @@
+/* Bahnschrift and Nirmala UI (Tamil) come with Windows 10 */
+:root {
+  --bg: #0b0d12; --panel: #12151d; --line: #262b38; --text: #eceff6; --dim: #9aa3b8;
+  --amber: #ffb14a; --ice: #7fd4ff; --bad: #ff8a80; --state: var(--dim);
+  color-scheme: dark;
+  font: 16px/1.5 Bahnschrift, "Nirmala UI", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+body[data-state=listening], body[data-state=hearing] { --state: var(--ice); }
+body[data-state=thinking], body[data-state=speaking] { --state: var(--amber); }
+
+header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.75rem; }
+h1 { font-size: 1.15rem; font-weight: 600; letter-spacing: .3em; overflow-wrap: anywhere; }
+h2 { font-size: 1rem; font-weight: 600; }
+
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.25fr 1fr; }
+.stage { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: 0 1.5rem 2rem; text-align: center; }
+#core { width: 100%; flex: 1; min-height: 200px; max-height: 620px; }
+#state { font-size: 1.6rem; color: var(--state); transition: color .3s; }
+#hint { color: var(--dim); max-width: 44ch; min-height: 3em; margin-bottom: .8rem; }
+.controls { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
+
+.talk { display: flex; flex-direction: column; min-height: 0; margin: 0 1.75rem 1.75rem 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.talk-head { display: flex; justify-content: space-between; align-items: center; padding: .8rem 1.1rem; border-bottom: 1px solid var(--line); }
+#log { flex: 1; overflow-y: auto; list-style: none; padding: 1.1rem; display: flex; flex-direction: column; gap: 1rem; }
+#log:empty::before { content: "Nothing said yet."; color: var(--dim); }
+#log li { max-width: 90%; white-space: pre-wrap; overflow-wrap: anywhere; }
+#log .you { align-self: flex-end; background: #1c2230; padding: .5rem .85rem; border-radius: 12px 12px 3px 12px; }
+#log .them { border-left: 2px solid var(--amber); padding-left: .85rem; animation: arrive .5s ease-out; }
+#log .command { color: var(--dim); font-size: .875rem; padding-left: .95rem; }
+#log .command b { color: var(--text); font-weight: 600; }
+@keyframes arrive { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0); } }
+#error { margin: 0 1.1rem .8rem; color: var(--bad); }
+#form { display: flex; gap: .6rem; padding: .9rem; border-top: 1px solid var(--line); }
+#form input { flex: 1; min-width: 0; }
+
+button, input, select { font: inherit; color: inherit; }
+button { background: transparent; border: 1px solid #3a4153; border-radius: 9px; padding: .5rem 1rem; cursor: pointer; }
+button:hover { border-color: var(--text); }
+button:disabled { opacity: .5; cursor: default; }
+.primary { background: var(--amber); border-color: var(--amber); color: #1a1204; font-weight: 600; }
+.primary:hover { background: #ffc475; }
+#mic[aria-pressed=true] { background: transparent; border-color: var(--ice); color: var(--ice); }
+input:not([type=range], [type=checkbox]), select { background: var(--bg); border: 1px solid #3a4153; border-radius: 9px; padding: .5rem .75rem; }
+input::placeholder { color: var(--dim); }
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
+kbd { font: inherit; color: var(--dim); }
+
+dialog { margin: auto; width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); background: var(--panel); color: inherit; border: 1px solid #3a4153; border-radius: 14px; padding: 1.5rem; }
+dialog::backdrop { background: #05060ac9; }
+dialog form { display: grid; gap: 1rem; }
+dialog label { display: grid; grid-template-columns: 1fr auto; gap: .3rem; }
+dialog label > :is(input, select) { grid-column: 1 / -1; width: 100%; min-width: 0; }
+dialog output { color: var(--dim); }
+dialog .check { grid-template-columns: auto 1fr; gap: .7rem; align-items: start; }
+dialog .check input { grid-column: auto; width: 1.1rem; height: 1.1rem; margin-top: .2rem; }
+input[type=range], input[type=checkbox] { accent-color: var(--amber); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 860px) {
+  body { height: auto; min-height: 100dvh; }
+  main { grid-template-columns: 1fr; }
+  #core { flex: none; height: 300px; }
+  .talk { margin: 0 1rem 1rem; height: 70dvh; }
+}
+@media (prefers-reduced-motion: reduce) { #log .them { animation: none; } }

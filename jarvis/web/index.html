@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JARVIS</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body data-state="idle">
+  <header>
+    <h1 id="name">JARVIS</h1>
+    <button id="open-settings" type="button">Settings</button>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Assistant">
+      <canvas id="core" aria-hidden="true"></canvas>
+      <p id="state" role="status">Ready</p>
+      <p id="hint">Turn on the microphone and speak in English or Tamil.</p>
+      <div class="controls">
+        <button id="mic" class="primary" type="button" aria-pressed="false">Start listening</button>
+        <button id="stop" type="button" hidden>Stop speaking <kbd>Esc</kbd></button>
+      </div>
+    </section>
+
+    <section class="talk" aria-label="Conversation">
+      <div class="talk-head">
+        <h2>Conversation</h2>
+        <button id="clear" type="button">Clear</button>
+      </div>
+      <ol id="log" aria-live="polite"></ol>
+      <p id="error" role="alert" hidden></p>
+      <form id="form">
+        <label class="sr" for="text">Type a message</label>
+        <input id="text" autocomplete="off" maxlength="4000" placeholder="Or type here">
+        <button type="submit">Send</button>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form method="dialog">
+      <h2 id="settings-title">Settings</h2>
+      <label>Assistant name
+        <input id="set-name" maxlength="30" autocomplete="off">
+      </label>
+      <label>Voice
+        <select id="set-engine">
+          <option value="auto">Automatic (Gemini only when needed)</option>
+          <option value="device">This computer only</option>
+          <option value="gemini">Gemini only (uses more of your quota)</option>
+        </select>
+      </label>
+      <label>English voice <select id="set-en"></select></label>
+      <label>Tamil voice <select id="set-ta"></select></label>
+      <label>Speed <output id="out-rate"></output>
+        <input id="set-rate" type="range" min="0.6" max="1.8" step="0.1">
+      </label>
+      <label>Volume <output id="out-volume"></output>
+        <input id="set-volume" type="range" min="0" max="1" step="0.05">
+      </label>
+      <label>Microphone sensitivity <output id="out-sensitivity"></output>
+        <input id="set-sensitivity" type="range" min="0.4" max="2.5" step="0.1">
+      </label>
+      <label class="check"><input id="set-barge" type="checkbox">
+        Stop speaking when I start talking. Turn this off if the assistant interrupts itself through your speakers.
+      </label>
+      <div class="controls">
+        <button id="test-en" type="button">Test English</button>
+        <button id="test-ta" type="button">Test Tamil</button>
+        <button class="primary" type="submit">Done</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
