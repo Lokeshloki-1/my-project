@@ -52,7 +52,7 @@ async function say(text) {
   showError("");
   const mine = (saying = {});
   render();
-  try { await speaker.say(text); } catch (e) { showError(e.message); }
+  try { await speaker.say(text); } catch (e) { showError(`The voice did not work. ${e.message}`); }
   if (saying === mine) { saying = false; render(); }
 }
 
