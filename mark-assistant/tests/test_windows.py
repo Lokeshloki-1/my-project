@@ -27,8 +27,14 @@ def test_notepad_from_open_to_close():
     subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
     assert not do("close_app", "Notepad")["ok"]
     assert do("open_app", "note pad") == {"ok": True, "message": "Opened Notepad"}
-    assert do("scroll_down")["ok"] and do("switch_tab", "next")["ok"]
+    assert do("scroll_down")["ok"]
     assert do("close_app", "Notepad") == {"ok": True, "message": "Closed Notepad"}
+
+
+def test_chrome_from_open_to_close():
+    assert do("open_app", "Chrome") == {"ok": True, "message": "Opened Google Chrome"}
+    assert do("switch_tab", "next")["ok"] and do("scroll_down")["ok"]
+    assert do("close_app", "Chrome") == {"ok": True, "message": "Closed Chrome"}
 
 
 def test_typing_tamil_and_unsaved_work_is_kept():
@@ -54,8 +60,8 @@ def test_screenshot_is_saved():
 def test_websites(monkeypatch):
     opened = []
     monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url) or True)
-    for name, target in [("open_website", "YouTube"), ("open_app", "Instagram"), ("open_website", "example.com"),
+    for name, target in [("open_website", "YouTube"), ("open_app", "Telegram"), ("open_website", "example.com"),
                          ("open_website", "file:///C:/x"), ("search_youtube", "ilaiyaraaja songs")]:
         assert do(name, target)["ok"]
-    assert opened == ["https://www.youtube.com", "https://www.instagram.com", "https://example.com",
+    assert opened == ["https://www.youtube.com", "https://web.telegram.org", "https://example.com",
                       "https://www.google.com/search?q=file%3A%2F%2F%2FC%3A%2Fx", "https://www.youtube.com/results?search_query=ilaiyaraaja+songs"]
