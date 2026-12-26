@@ -1,8 +1,7 @@
 /* Gesture control: the camera sees your hands and your body, and he follows them. It runs on this device: no picture is kept or sent.
    The hand reader in hands/ is MediaPipe Tasks Vision 0.10.21 with its gesture model and its small pose model, by Google (Apache License 2.0, see hands/LICENSE).
 
-   While he hangs behind the glass:  your hand moves his; a fast sideways swipe cuts the wires; a fist is a punch
-   Once he stands:                   he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
+   It comes when he stands, for 30 seconds: he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
                                      close either hand and open it: his hand on that side shoots; close both and open them together: light streams from both his palms, and goes where you move your hands, until you close or lower one; thumb and first finger together: you pick him up, carry him and put him down anywhere; the same with both hands, apart or together: his size; a finger heart: the burned chat box comes back; two fingers (V): the mask; your hand held on your chest: his colour; both arms hanging straight down with both palms to the floor, held for a second: he lifts off.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
@@ -43,7 +42,7 @@
   }
   // he stands: the camera opens by itself, once for each landing. asked: settled when the question about the camera is answered
   let opened = false, settle; const answered = new Promise((r) => { settle = r; });
-  window.ROBOT_CAMERA = { asked: () => answered, again() { opened = false; }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
+  window.ROBOT_CAMERA = { asked: () => answered, again() { opened = false; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
   btn.addEventListener("click", () => (on ? stop() : start()));
   document.addEventListener("visibilitychange", () => { if (document.hidden && on) stop("The camera is off"); });
 
