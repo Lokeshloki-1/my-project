@@ -23,7 +23,7 @@ export default async (req) => {
   const text = String(p.text || "").trim(), voice = p.voice || VOICES[0];
   if (!text || text.length > 1700 || !VOICES.includes(voice)) return Response.json({ error: "bad request" }, { status: 400 });
   try {
-    const out = await gemini(["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"], {
+    const out = await gemini(["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"], {
       contents: [{ role: "user", parts: [{ text: `Say in a deep, calm, friendly man's voice: ${text}` }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
     }, true);

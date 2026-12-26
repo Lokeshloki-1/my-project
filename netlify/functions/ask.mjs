@@ -22,7 +22,7 @@ export default async (req) => {
         ...(audio ? [{ inlineData: { mimeType: "audio/wav", data: audio } }] : []),
         { text: globalThis.buildPrompt(audio ? "" : q, history, true) },
       ] }],
-      generationConfig: { maxOutputTokens: 4096, ...(audio && {
+      generationConfig: { maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: "minimal" }, ...(audio && {
         responseMimeType: "application/json",
         responseSchema: { type: "OBJECT", properties: { heard: { type: "STRING" }, answer: { type: "STRING" } }, required: ["heard", "answer"] },
       }) },

@@ -19,7 +19,13 @@ async function call(path, body, ms = 25000) {
 // Tries the next model if one is unknown, busy or out of quota; if none is known, asks Gemini which ones there are.
 export async function gemini(models, body, speech = false) {
   let last, unknown = 0;
-  const tryOne = async (m) => { last = await call(`models/${m}:generateContent`, body); return last.status === 200; };
+  const tryOne = async (m) => {
+    last = await call(`models/${m}:generateContent`, body, 14000);
+    if (last.status === 400 && body.generationConfig?.thinkingConfig && /think/i.test(last.message)) {      // this model cannot be told how long to think
+      const { thinkingConfig, ...rest } = body.generationConfig; last = await call(`models/${m}:generateContent`, { ...body, generationConfig: rest }, 14000);
+    }
+    return last.status === 200;
+  };
   for (const m of models) {
     if (await tryOne(m)) return last.data;
     if (last.status === 404) unknown++;
