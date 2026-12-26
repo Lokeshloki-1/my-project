@@ -28,7 +28,7 @@ const speaker = new Speaker(settings, async (text, signal) => (await post("/api/
   () => listener.detector.settle());
 
 const LABELS = {
-  idle: ["Ready", "Turn on the microphone and speak in English or Tamil."],
+  idle: ["Ready", "Press the microphone and speak in English or Tamil."],
   listening: ["Listening", "Speak in English or Tamil. Your words are sent when you pause."],
   hearing: ["Hearing you", "Pause when you are done."],
   thinking: ["Thinking", "Waiting for Gemini."],
@@ -43,12 +43,13 @@ function render() {
     [$("state").textContent, $("hint").textContent] = LABELS[state];
   }
   $("mic").textContent = listener.on ? "Stop listening" : "Start listening";
-  $("mic").setAttribute("aria-pressed", listener.on);
+  for (const id of ["mic", "chat-mic"]) $(id).setAttribute("aria-pressed", listener.on);
   $("stop").hidden = !saying;
 }
 function showError(message) { $("error").textContent = message; $("error").hidden = !message; }
 
 async function say(text) {
+  showError("");
   const mine = (saying = {});
   render();
   try { await speaker.say(text); } catch (e) { showError(e.message); }
@@ -86,7 +87,10 @@ const COMMANDS = {
 function addTurn({ said, replied, action }) {
   const line = (kind, ...content) => { const li = document.createElement("li"); li.className = kind; li.append(...content); $("log").append(li); };
   line("you", said);
-  line("them", replied);
+  const play = document.createElement("button");
+  play.type = "button"; play.className = "play"; play.textContent = "Play";
+  play.onclick = () => say(replied);
+  line("them", replied, play);
   if (COMMANDS[action?.name]) {
     const what = document.createElement("b");
     what.textContent = [COMMANDS[action.name], action.target].filter(Boolean).join(": ");
@@ -106,13 +110,13 @@ $("clear").onclick = () => { turns = []; store("turns", turns); $("log").replace
 $("stop").onclick = () => speaker.stop();
 addEventListener("keydown", (e) => { if (e.key === "Escape") speaker.stop(); });
 
-$("mic").onclick = async () => {
+$("mic").onclick = $("chat-mic").onclick = async () => {
   showError("");
   if (listener.on) listener.stop();
   else {
-    $("mic").disabled = true;
+    $("mic").disabled = $("chat-mic").disabled = true;
     try { await listener.start(); } catch (e) { showError(e.message); }
-    $("mic").disabled = false;
+    $("mic").disabled = $("chat-mic").disabled = false;
   }
   render();
 };

@@ -19,8 +19,9 @@ Use Google Chrome or Microsoft Edge. If another browser opens, copy the address 
 
 ## Use
 
-- Speak, then pause. Your words are sent about one second after you stop.
+- Press the microphone in the chat box (or **Start listening**), speak, then pause. Your words are sent about one second after you stop.
 - Talk again, press **Esc**, or type to interrupt Mark.
+- Press **Play** under an answer to hear it again.
 - **Settings**: name, voices, speed, volume, microphone sensitivity.
 - **Tamil voice**: Edge usually includes natural Tamil voices. In Chrome, if there is none, Gemini speaks the Tamil, which uses more of your quota.
 
@@ -32,6 +33,7 @@ Use Google Chrome or Microsoft Edge. If another browser opens, copy the address 
 | Gemini did not accept the API key | Open `.env` in the `mark-assistant` folder with Notepad, correct the key, and run `start.bat` again |
 | Quota is used up | Wait, or check your limits in Google AI Studio |
 | Microphone is blocked | Click the icon left of the address bar and allow it. Also check Windows **Settings > Privacy > Microphone** |
+| No voice is heard | Check the volume in Windows and in Settings. Then try **Test English**, or set **Voice** to Gemini |
 | It does not hear you, or reacts to noise | Change **Microphone sensitivity** in Settings |
 | It interrupts itself | Use headphones, or turn off **Stop speaking when I start talking** |
 

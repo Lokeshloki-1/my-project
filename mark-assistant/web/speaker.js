@@ -34,12 +34,17 @@ export class Speaker {
       if (engine === "device" && !voices.length) {
         throw new Error(`This computer has no ${lang === "ta" ? "Tamil" : "English"} voice. Choose the automatic or Gemini voice in Settings.`);
       }
-      if (engine === "gemini" || !voices.length) {
-        for (const part of pieces(text, 1400)) await this.#play(await this.fetchSpeech(part, signal), signal);
-      } else {
+      let left = [text];
+      if (engine !== "gemini" && voices.length) {
         const voice = voices.find((v) => v.voiceURI === this.settings[lang]) || voices.find((v) => v.default) || voices[0];
-        for (const part of pieces(text, 200)) await this.#device(part, voice, signal);
+        left = pieces(text, 200);
+        try {
+          for (; left.length; left.shift()) await this.#device(left[0], voice, signal);
+        } catch (e) {
+          if (engine === "device") throw e; // otherwise Gemini says what is left
+        }
       }
+      for (const part of pieces(left.join(" "), 1400)) await this.#play(await this.fetchSpeech(part, signal), signal);
     } catch (e) {
       if (!signal.aborted) throw e;
     } finally {
@@ -54,10 +59,11 @@ export class Speaker {
       if (signal.aborted) return done();
       const u = (this.utterance = new SpeechSynthesisUtterance(text)); // kept, or Chrome may drop it before it ends
       Object.assign(u, { voice, lang: voice.lang, rate: this.settings.rate, volume: this.settings.volume });
-      u.onstart = this.onSound;
-      u.onend = done;
-      u.onerror = (e) => (signal.aborted ? done() : fail(new Error(`The computer's voice stopped (${e.error}).`)));
-      signal.addEventListener("abort", () => { synth.cancel(); done(); }, { once: true });
+      const silent = setTimeout(() => { synth.cancel(); fail(new Error("The computer's voice did not start. Choose another voice in Settings.")); }, 4000);
+      u.onstart = () => { clearTimeout(silent); this.onSound(); };
+      u.onend = () => { clearTimeout(silent); done(); };
+      u.onerror = (e) => (clearTimeout(silent), signal.aborted ? done() : fail(new Error(`The computer's voice stopped (${e.error}).`)));
+      signal.addEventListener("abort", () => { clearTimeout(silent); synth.cancel(); done(); }, { once: true });
       synth.speak(u);
     });
   }

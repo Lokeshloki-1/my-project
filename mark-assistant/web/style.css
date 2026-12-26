@@ -42,7 +42,11 @@ button:hover { border-color: var(--text); }
 button:disabled { opacity: .5; cursor: default; }
 .primary { background: var(--amber); border-color: var(--amber); color: #1a1204; font-weight: 600; }
 .primary:hover { background: #ffc475; }
-#mic[aria-pressed=true] { background: transparent; border-color: var(--ice); color: var(--ice); }
+#chat-mic { padding: .5rem .7rem; }
+#chat-mic svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#log .play { display: block; margin-top: .4rem; padding: .15rem .7rem; font-size: .875rem; color: var(--dim); }
+#log .play:hover { color: var(--text); }
+:is(#mic, #chat-mic)[aria-pressed=true] { background: transparent; border-color: var(--ice); color: var(--ice); }
 input:not([type=range], [type=checkbox]), select { background: var(--bg); border: 1px solid #3a4153; border-radius: 9px; padding: .5rem .75rem; }
 input::placeholder { color: var(--dim); }
 :focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }

@@ -18,7 +18,7 @@
     <section class="stage" aria-label="Assistant">
       <canvas id="core" aria-hidden="true"></canvas>
       <p id="state" role="status">Ready</p>
-      <p id="hint">Turn on the microphone and speak in English or Tamil.</p>
+      <p id="hint">Press the microphone and speak in English or Tamil.</p>
       <div class="controls">
         <button id="mic" class="primary" type="button" aria-pressed="false">Start listening</button>
         <button id="stop" type="button" hidden>Stop speaking <kbd>Esc</kbd></button>
@@ -34,7 +34,8 @@
       <p id="error" role="alert" hidden></p>
       <form id="form">
         <label class="sr" for="text">Type a message</label>
-        <input id="text" autocomplete="off" maxlength="4000" placeholder="Or type here">
+        <button id="chat-mic" type="button" aria-label="Speak" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <input id="text" autocomplete="off" maxlength="4000" placeholder="Speak or type here">
         <button type="submit">Send</button>
       </form>
     </section>
