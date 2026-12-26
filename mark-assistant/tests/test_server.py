@@ -5,14 +5,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from server import gemini
+from server import desktop, gemini
 from server.main import app
 
 WAV = base64.b64encode(b"RIFF" + bytes(60)).decode()
 
 
-def reply(heard="", text="Hello", action="none", target=""):
-    body = {"heard": heard, "reply": text, "action": {"name": action, "target": target}}
+def reply(heard="", text="Hello", *actions):
+    body = {"heard": heard, "reply": text, "actions": [{"name": n, "target": t} for n, t in actions]}
     return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(body)}]}}]})
 
 
@@ -35,17 +35,56 @@ def mark(monkeypatch):
 def test_typed_question_keeps_context(mark):
     mark.answers = [reply(text="Chennai is hot.")]
     r = mark.post("/api/ask", json={"text": "And Chennai?", "name": "Friday", "history": [{"said": "Is Ooty cold?", "replied": "Yes."}]})
-    assert r.json() == {"heard": "And Chennai?", "reply": "Chennai is hot.", "action": {"name": "none", "target": ""}}
+    assert r.json() == {"heard": "And Chennai?", "reply": "Chennai is hot.", "steps": []}
     sent = json.loads(mark.sent[0].content)
     assert [c["role"] for c in sent["contents"]] == ["user", "model", "user"]
     assert "You are Friday" in sent["systemInstruction"]["parts"][0]["text"]
     assert mark.sent[0].headers["x-goog-api-key"] == "test-key"
 
 
-def test_spoken_command_becomes_structured_action(mark):
-    mark.answers = [reply(heard="Chrome திற", text="புரிந்தது.", action="open_app", target="Chrome")]
+@pytest.fixture
+def did(monkeypatch):
+    """Pretend to be Windows, and write down the commands instead of doing them."""
+    done = []
+    monkeypatch.setattr(desktop, "WINDOWS", True)
+
+    def pretend(name):
+        def act(target, _):
+            if target == "Nothing":
+                raise desktop.DesktopError("Nothing is not open.")
+            done.append((name, target))
+            return f"{name} {target}"
+        return act
+
+    monkeypatch.setattr(desktop, "ACTIONS", {n: pretend(n) for n in desktop.ACTIONS})
+    return done
+
+
+def test_spoken_commands_are_done_in_order(mark, did):
+    mark.answers = [reply("Chrome திற, cat videos தேடு", "திறக்கிறேன்.", ("open_app", "Google Chrome"), ("search_google", "cat videos"))]
     out = mark.post("/api/ask", json={"audio": WAV}).json()
-    assert out["heard"] == "Chrome திற" and out["action"] == {"name": "open_app", "target": "Chrome"}
+    assert did == [("open_app", "Google Chrome"), ("search_google", "cat videos")]
+    assert out["reply"] == "திறக்கிறேன்." and [s["ok"] for s in out["steps"]] == [True, True]
+
+
+def test_failed_command_is_told_and_stops_the_rest(mark, did):
+    mark.answers = [reply("", "Closing it.", ("close_app", "Nothing"), ("open_app", "Telegram"))]
+    out = mark.post("/api/ask", json={"text": "close it"}).json()
+    assert out["reply"] == "Nothing is not open." and did == []
+    assert out["steps"] == [{"ok": False, "message": "Nothing is not open."}]
+
+
+def test_noise_and_unknown_commands_do_nothing(mark, did):
+    mark.answers = [reply("", "", ("open_app", "Telegram")), reply("", "Sure.", ("format_disk", "C"), ("open_app", ""))]
+    assert mark.post("/api/ask", json={"audio": WAV}).json()["steps"] == []
+    assert mark.post("/api/ask", json={"text": "go"}).json()["steps"][0]["ok"] is False
+    assert did == []
+
+
+def test_older_model_without_thinking_levels(mark):
+    mark.answers = [httpx.Response(400, json={"error": {"message": "Thinking level is not supported"}}), reply()]
+    assert mark.post("/api/ask", json={"text": "hi"}).json()["reply"] == "Hello"
+    assert "thinkingConfig" not in json.loads(mark.sent[1].content)["generationConfig"]
 
 
 def test_noise_is_not_an_error(mark):

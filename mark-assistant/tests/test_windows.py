@@ -1,0 +1,61 @@
+"""Really opens, uses and closes Notepad. Skipped on anything but Windows."""
+import subprocess
+import sys
+import webbrowser
+from pathlib import Path
+
+import pytest
+
+from server import desktop
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
+
+
+def do(name, target=""):
+    step = desktop.run([{"name": name, "target": target}], "Mark")[0]
+    print(name, target, "->", step, "| open:", [w[1:] for w in desktop.windows()])
+    return step
+
+
+def test_apps_are_listed():
+    names = [name for name, _ in desktop.installed_apps()]
+    print(names)
+    assert len(names) > 5
+
+
+def test_notepad_from_open_to_close():
+    subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
+    assert not do("close_app", "Notepad")["ok"]
+    assert do("open_app", "note pad") == {"ok": True, "message": "Opened Notepad"}
+    assert do("scroll_down")["ok"] and do("switch_tab", "next")["ok"]
+    assert do("close_app", "Notepad") == {"ok": True, "message": "Closed Notepad"}
+
+
+def test_typing_tamil_and_unsaved_work_is_kept():
+    assert do("open_app", "Notepad")["ok"]
+    assert do("type_text", "வணக்கம் hello")["ok"]
+    from ctypes import create_unicode_buffer
+    front = desktop.user32.GetForegroundWindow()
+    edit = desktop.user32.FindWindowExW(front, None, "Edit", None)
+    if edit:  # the classic Notepad, as on Windows 10
+        text = create_unicode_buffer(100)
+        desktop.user32.SendMessageW(edit, 0x000D, 100, text)
+        assert text.value == "வணக்கம் hello"
+        step = do("close_app", "Notepad")
+        assert not step["ok"] and "save" in step["message"]
+    subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
+
+
+def test_screenshot_is_saved():
+    step = do("screenshot")
+    assert step["ok"] and (Path.home() / "Pictures" / "Mark" / step["message"].split(": ")[1]).stat().st_size > 1000
+
+
+def test_websites(monkeypatch):
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url) or True)
+    for name, target in [("open_website", "YouTube"), ("open_app", "Instagram"), ("open_website", "example.com"),
+                         ("open_website", "file:///C:/x"), ("search_youtube", "ilaiyaraaja songs")]:
+        assert do(name, target)["ok"]
+    assert opened == ["https://www.youtube.com", "https://www.instagram.com", "https://example.com",
+                      "https://www.google.com/search?q=file%3A%2F%2F%2FC%3A%2Fx", "https://www.youtube.com/results?search_query=ilaiyaraaja+songs"]

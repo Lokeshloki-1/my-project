@@ -1,5 +1,7 @@
 """The local Mark service. It serves the page and answers it, on this computer only."""
+import asyncio
 import os
+import subprocess
 import threading
 import webbrowser
 from contextlib import asynccontextmanager
@@ -13,7 +15,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from . import gemini
+from . import desktop, gemini
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env", encoding="utf-8-sig")  # utf-8-sig: Notepad may add a hidden mark at the start
@@ -21,6 +23,7 @@ load_dotenv(ROOT / ".env", encoding="utf-8-sig")  # utf-8-sig: Notepad may add a
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    threading.Thread(target=desktop.installed_apps, daemon=True).start()  # ready before the first command
     async with httpx.AsyncClient(timeout=40) as client:
         app.state.http = client
         yield
@@ -77,10 +80,15 @@ async def status():
 
 @app.post("/api/ask")
 async def ask(body: Ask, request: Request):
-    return await gemini.answer(
+    out = await gemini.answer(
         request.app.state.http, text=body.text, audio=body.audio, name=body.name,
         history=[(t.said, t.replied) for t in body.history],
     )
+    actions = out.pop("actions") if out["heard"] else []
+    out["steps"] = await asyncio.to_thread(desktop.run, actions, body.name)
+    if out["steps"] and not out["steps"][-1]["ok"]:
+        out["reply"] = out["steps"][-1]["message"]  # say what really happened
+    return out
 
 
 @app.post("/api/speak")
@@ -90,9 +98,19 @@ async def speak(body: Speak, request: Request):
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
 
+def open_window(url):
+    """Mark gets a window of his own, so closing or using your browser does not disturb him."""
+    for base in filter(None, map(os.getenv, ("ProgramFiles(x86)", "ProgramFiles", "LocalAppData"))):
+        for browser in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"):
+            if (Path(base) / browser).exists():
+                subprocess.Popen([str(Path(base) / browser), f"--app={url}"])
+                return
+    webbrowser.open(url)
+
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT") or 8765)
     url = f"http://localhost:{port}"
     print(f"\n  Mark is at {url}\n  Keep this window open. Press Ctrl+C to stop.\n")
-    threading.Timer(1.5, webbrowser.open, [url]).start()
+    threading.Timer(1.5, open_window, [url]).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

@@ -1,0 +1,35 @@
+name: Mark assistant on Windows
+
+on:
+  push:
+    paths: ["mark-assistant/**", ".github/workflows/mark-assistant.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mark-assistant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -X utf8 -m pytest -v -rA
+      - name: start.bat sets up and starts Mark
+        shell: pwsh
+        run: |
+          Set-Content .env "GEMINI_API_KEY=not-a-real-key"
+          Start-Process cmd.exe -ArgumentList "/c", "start.bat > start.log 2>&1"
+          foreach ($i in 1..90) {
+            try { $s = Invoke-RestMethod http://localhost:8765/api/status; break } catch { Start-Sleep 1 }
+          }
+          Get-Content start.log
+          if (-not $s.has_key) { throw "Mark did not start" }
+          Start-Sleep 5
+          python -c "from server import desktop; print([w[1:] for w in desktop.windows()])"

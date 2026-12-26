@@ -8,32 +8,31 @@ from datetime import datetime
 
 import httpx
 
+from .desktop import ACTIONS, KEYS
+
 API = "https://generativelanguage.googleapis.com/v1beta/models/"
 CHAT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
 SPEECH_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"]
 TRY_NEXT_MODEL = {404, 429, 500, 503, 504}
 
-# The desktop commands Gemini may ask for. Phase 3 will run them; until then they are only recognised.
-ACTIONS = [
-    "none", "open_app", "close_app", "open_website", "search_google",
-    "scroll_up", "scroll_down", "type_text", "switch_tab", "screenshot",
-]
-
 ANSWER_SCHEMA = {
     "type": "OBJECT",
     "properties": {
         "heard": {"type": "STRING"},
-        "action": {
-            "type": "OBJECT",
-            "properties": {
-                "name": {"type": "STRING", "enum": ACTIONS},
-                "target": {"type": "STRING"},
+        "actions": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "name": {"type": "STRING", "enum": list(ACTIONS)},
+                    "target": {"type": "STRING"},
+                },
+                "required": ["name", "target"],
             },
-            "required": ["name", "target"],
         },
         "reply": {"type": "STRING"},
     },
-    "required": ["heard", "action", "reply"],
+    "required": ["heard", "actions", "reply"],
 }
 
 
@@ -71,6 +70,10 @@ async def _generate(client: httpx.AsyncClient, models: list[str], body: dict) ->
             if status == 200:
                 return res.json()
             detail = res.text
+            if status == 400 and "thinking" in detail.lower() and "thinkingConfig" in body.get("generationConfig", {}):
+                # an older model that does not know this setting
+                settings = {k: v for k, v in body["generationConfig"].items() if k != "thinkingConfig"}
+                return await _generate(client, [model], {**body, "generationConfig": settings})
         except httpx.HTTPError as e:
             status, detail = 504, type(e).__name__
         print(f"Gemini: {model} answered {status}")
@@ -101,11 +104,17 @@ Fill in:
 - heard: for audio, exactly what the user said, in the language they said it. If the audio has no clear
   speech meant for you (noise, music, or your own last reply played by the speakers), leave heard and
   reply empty. For typed text, leave heard empty.
-- action: if the user asks you to do something on the computer, the matching command, with target as the
-  app, website, search words or text to type. For everything else use "none" with an empty target.
-- reply: what you say. You can not control the computer yet, because desktop control is not installed.
-  So when action is not "none", say in one short sentence that you understood the command but can not
-  do it yet. Never claim you did it."""
+- actions: what the user asked you to do on the computer now, in order. Usually one. Empty for questions and
+  talk, and when they only mention an app. Write targets in English letters, with the app's usual name,
+  correcting small hearing mistakes ("teligram" is Telegram).
+  open_app, close_app: an app, such as Google Chrome, Telegram, WhatsApp, Notepad, File Explorer.
+  open_website: a site, such as YouTube, LinkedIn or example.com. search_google, search_youtube: the search words.
+  type_text: exactly the words to type, in the language they want. press_key: one of {", ".join(KEYS)};
+  use enter only if they ask to press enter or send.
+  switch_tab: "next" or "previous". scroll_up, scroll_down, screenshot: empty target.
+  If the app or the words are unclear, use no action and ask.
+- reply: what you say. With actions, only a few words about what you are doing now, such as "Opening Telegram."
+  If they want something on the computer that these actions can not do, say so. Never claim you did it."""
 
 
 async def answer(client, *, text: str, audio: str, history: list[tuple[str, str]], name: str) -> dict:
@@ -120,16 +129,17 @@ async def answer(client, *, text: str, audio: str, history: list[tuple[str, str]
     data = await _generate(client, models, {
         "systemInstruction": {"parts": [{"text": _instructions(name)}]},
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": 4096, "responseMimeType": "application/json", "responseSchema": ANSWER_SCHEMA},
+        "generationConfig": {"maxOutputTokens": 4096, "thinkingConfig": {"thinkingLevel": "low"},  # quick answers
+                             "responseMimeType": "application/json", "responseSchema": ANSWER_SCHEMA},
     })
     raw = "".join(p.get("text", "") for p in _parts(data) if not p.get("thought"))
     try:
         out = json.loads(raw)
-        action = out["action"] if out["action"]["name"] in ACTIONS else {"name": "none"}
         result = {
             "heard": str(out["heard"]).strip() if audio else text,
             "reply": str(out["reply"]).strip(),
-            "action": {"name": action["name"], "target": str(action.get("target", "")).strip()},
+            "actions": [{"name": a["name"], "target": str(a.get("target", "")).strip()[:500]}
+                        for a in out["actions"] if a["name"] in ACTIONS][:5],
         }
     except (ValueError, KeyError, TypeError):
         raise GeminiError("failed", "Gemini gave no usable answer. Please try again.") from None

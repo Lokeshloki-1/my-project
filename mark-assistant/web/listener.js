@@ -2,7 +2,7 @@
 // Gemini turns the recording into words, so English, Tamil and a mix all work without switching.
 const RATE = 16000, FRAME = 512;
 const frames = (ms) => Math.ceil(ms / 1000 * RATE / FRAME);
-const START = frames(160), START_OVER_VOICE = frames(320), SETTLE = frames(600), END = frames(900), LEAD_IN = frames(400), LONGEST = frames(30000);
+const START = frames(160), START_OVER_VOICE = frames(320), SETTLE = frames(600), END = frames(700), LEAD_IN = frames(400), LONGEST = frames(30000);
 
 export class SpeechDetector {
   sensitivity = 1;

@@ -12,18 +12,36 @@ It is separate from the Hazpo ERP in this repository.
    right-click it, choose **Extract All**, and open the `mark-assistant` folder inside.
 4. Double-click **start.bat**. If Windows shows a blue warning, choose **More info > Run anyway**.
 5. Notepad opens. Paste your key straight after `GEMINI_API_KEY=`, save, and close Notepad.
-6. Your browser opens Mark. Press **Start listening** and choose **Allow** for the microphone.
+6. Mark opens in a window of his own. Press **Start listening** and choose **Allow** for the microphone.
 
 After that, just double-click `start.bat`. Keep its black window open while you use Mark.
-Use Google Chrome or Microsoft Edge. If another browser opens, copy the address `http://localhost:8765` into Chrome or Edge.
+Mark uses Microsoft Edge, which is part of Windows 10, or Google Chrome.
 
 ## Use
 
-- Press the microphone in the chat box (or **Start listening**), speak, then pause. Your words are sent about one second after you stop.
+- Press the microphone in the chat box (or **Start listening**), speak, then pause. Your words are sent as soon as you stop for a moment.
 - Talk again, press **Esc**, or type to interrupt Mark.
 - Press **Play** under an answer to hear it again.
 - **Settings**: name, voices, speed, volume, microphone sensitivity.
 - **Tamil voice**: Edge usually includes natural Tamil voices. In Chrome, if there is none, Gemini speaks the Tamil, which uses more of your quota.
+
+## Commands
+
+Say them in English, Tamil or a mix. You can give up to five in one sentence.
+
+| Say | What happens |
+|---|---|
+| Open Chrome, open Telegram | Opens the app. If it is not installed and has a website, opens the website and tells you |
+| Close Telegram | Closes its windows, like clicking X. If work is unsaved, the app asks you first |
+| Open YouTube, open LinkedIn | Opens the site in your usual browser |
+| Search Google for ..., search YouTube for ... | Opens the results |
+| Scroll down, scroll up, next tab, previous tab | Works in the window you used last |
+| Type ... | Types in that window, in Tamil too. It never presses Enter unless you ask |
+| Press enter, volume up, mute, play or pause | Presses that key |
+| Take a screenshot | Saves it in **Pictures > Mark** |
+
+Under each answer you see **Done** or **Not done** with the reason. Mark can run only these commands.
+Anyone the microphone hears can give them, so press **Stop listening** when you do not need him.
 
 ## If something goes wrong
 
@@ -51,7 +69,8 @@ mark-assistant/
   start.bat            installs what is needed and starts Mark
   .env.example         copied to .env, which holds your key
   server/main.py       the local Python service (FastAPI)
-  server/gemini.py     everything sent to Gemini, and the list of commands it can recognise
+  server/gemini.py     everything sent to Gemini
+  server/desktop.py    finds and controls apps, windows, keys. Only the commands listed above
   web/index.html       the page            web/style.css      how it looks
   web/app.js           conversation, settings, state
   web/listener.js      microphone, detects when you speak    web/mic-worklet.js   reads the sound
@@ -65,7 +84,7 @@ mark-assistant/
 |---|---|
 | 1. Gemini, speech to text, text to speech | Done |
 | 2. Wake word ("Hey Mark") | Next |
-| 3. Desktop automation | Commands are already recognised and shown, but **not run** |
+| 3. Desktop automation | Done, except clicking with the mouse |
 | 4. Camera vision | Not started |
 | 5. Hand gestures | Not started |
 | 6. Everything together | Not started |

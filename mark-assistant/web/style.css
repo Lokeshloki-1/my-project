@@ -29,8 +29,8 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #log li { max-width: 90%; white-space: pre-wrap; overflow-wrap: anywhere; }
 #log .you { align-self: flex-end; background: #1c2230; padding: .5rem .85rem; border-radius: 12px 12px 3px 12px; }
 #log .them { border-left: 2px solid var(--amber); padding-left: .85rem; animation: arrive .5s ease-out; }
-#log .command { color: var(--dim); font-size: .875rem; padding-left: .95rem; }
-#log .command b { color: var(--text); font-weight: 600; }
+#log .step { color: var(--ice); font-size: .875rem; padding-left: .95rem; }
+#log .failed { color: var(--bad); }
 @keyframes arrive { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0); } }
 #error { margin: 0 1.1rem .8rem; color: var(--bad); }
 #form { display: flex; gap: .6rem; padding: .9rem; border-top: 1px solid var(--line); }

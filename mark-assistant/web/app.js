@@ -7,7 +7,7 @@ const stored = (key, otherwise) => { try { return JSON.parse(localStorage.getIte
 const store = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
 const settings = { name: "Mark", engine: "auto", en: "", ta: "", rate: 1, volume: 1, sensitivity: 1, barge: true, ...stored("mark-settings", {}) };
-let turns = stored("turns", []); // [{said, replied, action}], newest last
+let turns = stored("mark-turns", []); // [{said, replied, steps}], newest last
 
 // ---------- talking to the Python service ----------
 async function post(path, body, signal) {
@@ -66,8 +66,8 @@ async function ask(input) {
     const history = turns.slice(-12).map(({ said, replied }) => ({ said: said.slice(0, 4000), replied: replied.slice(0, 8000) }));
     const out = await (await post("/api/ask", { ...input, history, name: settings.name })).json();
     if (!out.heard) return; // only noise
-    turns = [...turns, { said: out.heard, replied: out.reply, action: out.action }].slice(-100);
-    store("turns", turns);
+    turns = [...turns, { said: out.heard, replied: out.reply, steps: out.steps }].slice(-100);
+    store("mark-turns", turns);
     addTurn(turns.at(-1));
     if (id > shown) { shown = id; say(out.reply); } // an older answer that comes late is shown, not spoken
   } catch (e) {
@@ -80,22 +80,14 @@ async function ask(input) {
 }
 
 // ---------- conversation ----------
-const COMMANDS = {
-  open_app: "Open app", close_app: "Close app", open_website: "Open website", search_google: "Search Google", scroll_up: "Scroll up",
-  scroll_down: "Scroll down", type_text: "Type text", switch_tab: "Switch tab", screenshot: "Take a screenshot",
-};
-function addTurn({ said, replied, action }) {
+function addTurn({ said, replied, steps = [] }) {
   const line = (kind, ...content) => { const li = document.createElement("li"); li.className = kind; li.append(...content); $("log").append(li); };
   line("you", said);
   const play = document.createElement("button");
   play.type = "button"; play.className = "play"; play.textContent = "Play";
   play.onclick = () => say(replied);
   line("them", replied, play);
-  if (COMMANDS[action?.name]) {
-    const what = document.createElement("b");
-    what.textContent = [COMMANDS[action.name], action.target].filter(Boolean).join(": ");
-    line("command", "Command understood, not run: ", what);
-  }
+  for (const { ok, message } of steps) line(ok ? "step" : "step failed", `${ok ? "Done" : "Not done"}: ${message}`);
   $("log").scrollTop = $("log").scrollHeight;
 }
 
@@ -106,7 +98,7 @@ $("form").onsubmit = (e) => {
   $("text").value = "";
   ask({ text });
 };
-$("clear").onclick = () => { turns = []; store("turns", turns); $("log").replaceChildren(); speaker.stop(); };
+$("clear").onclick = () => { turns = []; store("mark-turns", turns); $("log").replaceChildren(); speaker.stop(); };
 $("stop").onclick = () => speaker.stop();
 addEventListener("keydown", (e) => { if (e.key === "Escape") speaker.stop(); });
 
