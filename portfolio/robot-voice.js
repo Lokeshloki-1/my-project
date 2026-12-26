@@ -1,11 +1,11 @@
-/* A normal AI chat with the robot: once he stands, speak to him and he answers out loud. Say "search box" and a box to type in comes.
+/* A normal AI chat with the robot: once he stands, speak to him and he answers out loud. Only a round mic is on the page: nothing is written, unless this browser has no voice. Say "search box" and a box to type in comes.
    The answers come from Claude (when this page is opened on claude.ai) or from Gemini (on your own site with
    server.mjs or Netlify and a key). In armour and without it he has two voices. What he is told: robot-chat.js.
    robot3d.js moves his mouth with ROBOT_TALK.level(). */
 window.ROBOT_TALK = (() => {
   const boot = document.getElementById("boot"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const form = document.createElement("form"); form.className = "talk"; form.autocomplete = "off";
-  form.innerHTML = '<div class="talk__log" role="log" aria-label="Chat" tabindex="0"></div><p class="talk__s" role="status"></p><div class="talk__bar"><button type="button" class="talk__mic" aria-pressed="false">Talk</button><button type="button" class="talk__lang" aria-label="Language I listen to" hidden></button><input class="talk__in" type="text" maxlength="500" aria-label="Message" placeholder="Message" /><button class="talk__go">Send</button></div>';
+  form.innerHTML = '<div class="talk__log" role="log" aria-label="Chat" tabindex="0"></div><p class="talk__s" role="status"></p><div class="talk__bar"><button type="button" class="talk__mic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Talk</span></button><button type="button" class="talk__lang" aria-label="Language I listen to" hidden></button><input class="talk__in" type="text" maxlength="500" aria-label="Message" placeholder="Message" /><button class="talk__go">Send</button></div>';
   boot.append(form); const [log, stateEl] = form.children, mic = form.querySelector(".talk__mic"), input = form.querySelector(".talk__in"), langBtn = form.querySelector(".talk__lang");
   // the chat scrolls and is touched by itself: the scene behind does not zoom or move with it
   for (const k of ["wheel", "touchstart", "touchmove", "touchend"]) form.addEventListener(k, (e) => e.stopPropagation(), { passive: true });
@@ -14,7 +14,7 @@ window.ROBOT_TALK = (() => {
   // with and without his mask: how the device's own voice is bent, and which of Claude's stands in for it
   const LOOKS = { armour: { pitch: 0.4, rate: 0.92, claude: "rounded", gem: "Charon", hello: "" }, face: { pitch: 0.4, rate: 0.92, claude: "rounded", gem: "Charon", hello: "Mask off." }, mask: { pitch: 0.3, rate: 0.9, claude: "rounded", gem: "Charon", hello: "Mask on." } };
   let answering = false, look = "armour", up = false, run = 0, talkingOn = false, misses = 0; const history = [], caps = { ai: null, tts: null, dict: null, gem: false };
-  const status = (s) => { stateEl.textContent = s; log.scrollTop = log.scrollHeight; };
+  const status = (s) => { stateEl.textContent = s; form.dataset.now = (/^(Listening|Thinking|Speaking)$/.exec(s) || [""])[0]; log.scrollTop = log.scrollHeight; };
 
   /* ---------- what is there to use ---------- */
   let asked = Promise.resolve();
@@ -83,7 +83,7 @@ window.ROBOT_TALK = (() => {
   const BOX = /\b(search|se?a?rch|chat|message|text|typing)\s*(box|bar)\b|(சர்ச்|செர்ச்|சேர்ச்|ஸர்ச்|சாட்|தேடல்|தேடும்)\s*-?\s*(பாக்ஸ்|பார்|பாக்|பெட்டி)/i, AWAY = /\b(close|hide|remove|away|off|don'?t|no|vend?[ao]m|venam|vena|moodu|edu|eduthu)\b|வேண்டாம்|வேணாம்|வேண்டா|வேணா(?!ும்)|மூடு|க்ளோஸ்|குளோஸ்|எடு|ரிமூவ்|மறை/i, ABOUT = /\b(what|how|why|who|when|which|enna|epp?adi|en)\b|என்ன|எப்படி|ஏன்/i;
   const boxed = (on) => form.classList.toggle("box", on);
   function command(q, my) {
-    if (!BOX.test(q) || ABOUT.test(q) || q.split(/\s+/).length > 9) return false; const on = !AWAY.test(q), ta = tongue(q) === "ta"; boxed(on); if (on) input.focus({ preventScroll: true });
+    if (!BOX.test(q) || ABOUT.test(q) || q.split(/\s+/).length > 9) return false; const on = !AWAY.test(q), ta = tongue(q) === "ta"; boxed(on); if (on) { if (window.ROBOT_HANDS && window.ROBOT_HANDS.burned()) window.ROBOT_HANDS.unburn(); input.focus({ preventScroll: true }); }
     say(on ? (ta ? "இதோ, சர்ச் பாக்ஸ்." : "Here is the search box.") : (ta ? "சரி, எடுத்துட்டேன்." : "Okay, it's gone."), my); return true;
   }
   // audio: a recording for Gemini, which hears by itself which language it is and writes it down
@@ -97,7 +97,7 @@ window.ROBOT_TALK = (() => {
     history.push([q, text]); if (history.length > 6) history.shift(); if (box) box.remove(); await say(text, my);
   }
   async function say(text, my = ++run) {
-    answering = true; line("ai", text); status(""); const ok = await speak(text); if (my !== run) return;
+    answering = true; line("ai", text); status(""); const ok = await speak(text); if (my !== run) return; form.classList.toggle("mute", !ok);
     owed = !ok && caps.tts ? text : ""; status(ok ? "" : owed ? "Click once to hear me" : "No voice on this browser"); if (!talkingOn) return;
     if (window.ROBOT_CAMERA) await Promise.race([window.ROBOT_CAMERA.asked(), wait(15000)]); if (my === run && talkingOn) listen();      // one question at a time: first the camera, then the mic
   }
@@ -106,14 +106,14 @@ window.ROBOT_TALK = (() => {
   addEventListener("click", () => { const text = owed, my = run; if (!text) return; setTimeout(async () => { if (owed !== text || my !== run || talkingOn || input.value) return; owed = ""; const ok = await speak(text); if (my === run) status(ok ? "" : "No voice just now"); }, 60); });
 
   /* ---------- listening: press Talk once, and he listens again after each answer ---------- */
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, hearing = false, words = "", settled = "", quiet = 0;
-  function talk(on) { talkingOn = on; misses = 0; mic.textContent = on ? "Stop" : "Talk"; mic.classList.toggle("on", on); mic.setAttribute("aria-pressed", on); if (!on) { ear(false); if (/^(Listening|Tap)/.test(stateEl.textContent)) status(""); } }
-  function ear(on) { clearTimeout(quiet); stopTape(); if (on) return; words = settled = ""; if (hearing) { hearing = false; try { caps.dict && caps.dict.stop().catch(() => {}); } catch (_) {} } if (rec) { const r = rec; rec = null; try { r.abort(); } catch (_) {} } }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, partly = "", hearing = false, words = "", settled = "", quiet = 0;
+  function talk(on) { talkingOn = on; misses = 0; mic.lastChild.textContent = on ? "Stop" : "Talk"; mic.classList.toggle("on", on); mic.setAttribute("aria-pressed", on); if (!on) { ear(false); if (/^(Listening|Tap)/.test(stateEl.textContent)) status(""); } }
+  function ear(on) { clearTimeout(quiet); stopTape(); partly = ""; if (on) return; words = settled = ""; if (hearing) { hearing = false; try { caps.dict && caps.dict.stop().catch(() => {}); } catch (_) {} } if (rec) { const r = rec; rec = null; try { r.abort(); } catch (_) {} } }
   function none(why) { talk(false); boxed(true); status(why); input.focus(); }      // without a mic there is only the box
-  function heard(q) { if (q) { misses = 0; return ask(q); } if (!talkingOn) return; if (++misses > 1) { talk(false); return status("I heard nothing. Press Talk and speak"); } setTimeout(() => talkingOn && listen(), 300); }
+  function heard(q) { if (q) { misses = 0; return ask(q); } if (!talkingOn) return; if (++misses > 12) { talk(false); return status("Press the mic and speak"); } setTimeout(() => talkingOn && listen(), 300); }
   function wire(d) {
-    const send = () => { if (!hearing) return; const q = words; hearing = false; words = settled = ""; input.value = ""; clearTimeout(quiet); d.stop().catch(() => {}); heard(q); };
-    const got = (t, pause) => { if (!hearing) return; words = t.trim(); input.value = words; clearTimeout(quiet); if (words) quiet = setTimeout(send, pause); };
+    const send = () => { if (!hearing) return; const q = words; hearing = false; words = settled = ""; clearTimeout(quiet); d.stop().catch(() => {}); heard(q); };
+    const got = (t, pause) => { if (!hearing) return; words = t.trim(); clearTimeout(quiet); if (words) quiet = setTimeout(send, pause); };
     d.onPartial(({ text }) => got(settled + " " + text, 1100)); d.onFinal(({ text }) => { settled = (settled + " " + text).trim(); got(settled, 500); });
     d.onState(({ state, reason }) => { if (state === "listening") { if (talkingOn) { hearing = true; status("Listening"); } } else if (reason === "viewer_stopped") talk(false); else if (reason === "unavailable" && hears === "ta") noTamil(); else setTimeout(send, 80); });
   }
@@ -154,12 +154,12 @@ window.ROBOT_TALK = (() => {
   function noTamil() { if (dictNo) return; dictNo = true; if (SR && talkingOn) return listen(); lang("en"); talk(false); boxed(true); status("I can't hear Tamil here. Type in Tamil, or speak English"); }
   function listen() {
     hush(); run++; ear(false); if (records()) return record();
-    if (caps.dict && !(hears === "ta" && dictNo)) { const my = run; caps.dict.start(hears === "ta" ? { language: "ta" } : { language: "en" }).catch((e) => { if (hears === "ta" && e && e.code === "unavailable") return noTamil(); if (my !== run && e && e.code === "stopped") return; if (e && e.code === "not_granted") { caps.dict = null; none("The mic is not allowed. Type to me instead"); } else if (e && e.code === "no_gesture") { tap = true; status("Tap anywhere, then speak"); } else { talk(false); status("Press Talk and speak"); } }); return; }
+    if (caps.dict && !(hears === "ta" && dictNo)) { const my = run; caps.dict.start(hears === "ta" ? { language: "ta" } : { language: "en" }).catch((e) => { if (hears === "ta" && e && e.code === "unavailable") return noTamil(); if (my !== run && e && e.code === "stopped") return; if (e && e.code === "not_granted") { caps.dict = null; none("The mic is not allowed. Type to me instead"); } else if (e && e.code === "no_gesture") { tap = true; status("Tap anywhere, then speak"); } else { talk(false); status("Press the mic and speak"); } }); return; }
     if (!SR) return none("The mic doesn't work here. Open me in Chrome, or type");
     const r = rec = new SR(); let final = "", bad = false; r.lang = hears === "ta" ? "ta-IN" : "en-IN"; r.interimResults = true;
-    r.onstart = () => status("Listening"); r.onresult = (e) => { let now = ""; for (let i = e.resultIndex; i < e.results.length; i++) e.results[i].isFinal ? final += e.results[i][0].transcript + " " : now += e.results[i][0].transcript; input.value = (final + now).trim(); };
+    r.onstart = () => status("Listening"); r.onresult = (e) => { let now = ""; for (let i = e.resultIndex; i < e.results.length; i++) e.results[i].isFinal ? final += e.results[i][0].transcript + " " : now += e.results[i][0].transcript; partly = (final + now).trim(); };
     r.onerror = (e) => { if (/not-allowed|service-not-allowed|audio-capture/.test(e.error) && rec === r) { bad = true; rec = null; none("The mic doesn't work here. Open me in Chrome, or type"); } };
-    r.onend = () => { if (rec !== r || bad) return; rec = null; input.value = ""; heard(final.trim()); };
+    r.onend = () => { if (rec !== r || bad) return; rec = null; partly = ""; heard(final.trim()); };
     try { r.start(); } catch (_) { none("The mic doesn't work here. Type to me instead"); }
   }
   // Claude's listener opens only on a click: the next one, wherever it is
@@ -173,9 +173,9 @@ window.ROBOT_TALK = (() => {
     level,
     // a few words of his own while he flies; never over an answer or while you speak
     react(text) {
-      if (up && talkingOn && !caps.dict && /^Listening/.test(stateEl.textContent) && !input.value && !(tape && tape.busy)) { const my = ++run; ear(false); answering = false; speak(text, true).catch(() => {}).then(() => { if (my === run && talkingOn) listen(); }); return; }      // the mic is open but you are silent: it closes for these words, so that he does not hear himself
+      if (up && talkingOn && !caps.dict && /^Listening/.test(stateEl.textContent) && !partly && !input.value && !(tape && tape.busy)) { const my = ++run; ear(false); answering = false; speak(text, true).catch(() => {}).then(() => { if (my === run && talkingOn) listen(); }); return; }      // the mic is open but you are silent: it closes for these words, so that he does not hear himself
       if (up && !taken()) { answering = false; speak(text, true).catch(() => {}); } },
-    // he has got up: he says hello, the Talk button comes, and the mic opens by itself
+    // he has got up: he says hello, the round mic comes, and the mic opens by itself
     stand() { if (up) return; up = true; boot.classList.add("talks"); talk(true); say(`Hi! What would you like to talk about?`); },
     rest() { up = false; run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
     change(to) { look = to; if (up) { ear(false); say(LOOKS[look].hello); } },

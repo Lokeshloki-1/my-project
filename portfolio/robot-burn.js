@@ -23,7 +23,8 @@ window.ROBOT_BURN = (boot, sound) => {
     const bar = box.querySelector(".talk__bar"); if (bar) { const q = bar.getBoundingClientRect(); out.push([q.left, q.top, q.width, q.height, 26]); } return out;
   }
   function step(dt, now, points) {
-    if (!box) box = boot.querySelector(".talk"); if (!box || !boot.classList.contains("talks")) return; if (state === "whole" && !points.length && heat <= 0 && cv.hidden) return;
+    if (!box) box = boot.querySelector(".talk"); if (!box || !boot.classList.contains("talks")) return; if (state === "whole" && !box.classList.contains("box")) return;      // there is only a chat box to burn when you have asked for it
+    if (state === "whole" && !points.length && heat <= 0 && cv.hidden) return;
     const b = box.getBoundingClientRect(), at = points.find((p) => p.x > b.left - 10 && p.x < b.right + 10 && p.y > b.top - 8 && p.y < b.bottom + 10);
     if (state === "whole" && !at && heat <= 0 && !bits.length) { if (!cv.hidden) cv.hidden = true; return; }
     paint(); const list = parts(), inside = (x, y) => list.some((q) => x > q[0] && x < q[0] + q[2] && y > q[1] && y < q[1] + q[3]);
