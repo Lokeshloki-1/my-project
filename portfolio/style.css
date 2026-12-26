@@ -634,3 +634,5 @@ html, body { height: 100%; }
 @keyframes hudBig { from { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } }
 #boot.huds .talk { max-height: calc(100% - 54vh - 88px); } #boot.huds .boot__hint { bottom: 26px; font-size: 11px; letter-spacing: 0.02em; white-space: nowrap; } @media (max-width: 1000px) { #boot.huds .boot__hint { display: none; } }
 @media (max-aspect-ratio: 1/1) { .hud { --h: min(13vh, 25vw); width: calc(var(--h) * 1.4 + 10px); gap: 8px; } .hud--l { left: 10px; top: 218px; } .hud--r { right: 10px; bottom: auto; top: 218px; } #boot.huds .talk { max-height: max(140px, calc(100% - 39vh - 290px)); } }
+/* with the screens there, the words of gesture control stand beside the camera picture, not under it */
+#boot.huds .hands__s { position: absolute; top: 0; right: calc(min(168px, 34vw) + 14px); width: min(230px, calc(66vw - 56px)); font-size: 13px; }
