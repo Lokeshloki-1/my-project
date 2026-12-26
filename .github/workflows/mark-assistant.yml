@@ -39,6 +39,7 @@ jobs:
           Get-Process msedge, chrome, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           python -X utf8 -m tests.windows_demo pictures
+          python -c "import base64,io,textwrap; from PIL import Image; from pathlib import Path; [(b:=io.BytesIO(), Image.open(f).convert('RGB').save(b,'JPEG',quality=82), print('PIC',f.stem), print('\n'.join('B64 '+l for l in textwrap.wrap(base64.b64encode(b.getvalue()).decode(),4000)))) for f in sorted(Path('pictures').glob('*.png'))]"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
