@@ -10,41 +10,52 @@
   const box = make("div", "hands"), video = make("video", "hands__v"), note = make("p", "hands__s"), btn = make("button", "hands__b", "Gesture control");
   btn.type = "button"; btn.setAttribute("aria-pressed", "false"); note.setAttribute("role", "status"); video.muted = video.playsInline = true; box.append(video, note, btn); boot.append(box);
   const LASTS = 30;                                                 // seconds: then the camera goes off by itself. Press the button for another 30
-  let left = 0, clock = 0, reader = null, poser = null, stream = null, on = false, run = 0;
+  let left = 0, back = 0, clock = 0, reader = null, poser = null, stream = null, on = false, run = 0;
   const say = (s) => { if (note.textContent !== s) note.textContent = s; };
 
   function stop(why = "") {
     clearInterval(clock); on = false; run++; if (stream) for (const t of stream.getTracks()) t.stop(); stream = null; video.srcObject = null;
-    box.classList.remove("on"); btn.textContent = "Gesture control"; btn.setAttribute("aria-pressed", "false"); btn.disabled = false; say(why); forget();
+    box.classList.remove("on"); btn.textContent = "Gesture control"; btn.setAttribute("aria-pressed", "false"); btn.disabled = false; say(why); forget(); left = 0;
   }
-  async function start() {
-    const my = ++run; btn.disabled = true; say("Asking for the camera");
+  // the reader is big (23 MB): it is fetched while he still hangs, so that the camera works at once when he stands
+  const at = (n) => new URL("hands/" + n, document.baseURI).href, stock = {};
+  const get = (n) => (stock[n] = stock[n] || fetch(at(n)).then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).then((b) => new Uint8Array(b)).catch(() => { delete stock[n]; return null; }));
+  const early = () => setTimeout(async () => { if (!/^http/.test(location.protocol) || reader) return; import(at("vision.js")).catch(() => {}); await fetch(at("vision_wasm_internal.wasm")).then((r) => r.arrayBuffer()).catch(() => {}); await get("model.bin"); await get("pose.bin"); }, 1500);
+  if (document.readyState === "complete") early(); else addEventListener("load", early);
+  const model = async (n) => { const b = await get(n); return b ? { modelAssetBuffer: b } : { modelAssetPath: at(n) }; };
+
+  async function start(again = 0) {
+    const my = ++run, secs = back || LASTS; back = 0; btn.disabled = true; say("Asking for the camera");
     let cam;
     try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
-    catch (e) { settle(); return stop(e && e.name === "NotFoundError" ? "No camera found" : e && e.name === "NotReadableError" ? "Another app is using the camera" : "The camera is not available here. Open this page in Chrome and allow the camera"); }
+    catch (e) {
+      if (my !== run) return settle(); if (!again && e && /^(NotReadable|Abort)Error$/.test(e.name)) { await new Promise((r) => setTimeout(r, 1200)); back = secs < LASTS ? secs : 0; return my === run ? start(1) : settle(); }      // something else still holds it: once more
+      settle(); return stop(e && e.name === "NotFoundError" ? "No camera found" : e && e.name === "NotReadableError" ? "Another app is using the camera" : "The camera is not available here. Open this page in Chrome and allow the camera"); }
     settle(); if (my !== run) { for (const t of cam.getTracks()) t.stop(); return; }
     stream = cam; video.srcObject = cam; box.classList.add("on"); btn.textContent = "Stop camera"; btn.setAttribute("aria-pressed", "true"); btn.disabled = false; on = true; say("Getting ready");
     for (const t of cam.getTracks()) t.addEventListener("ended", () => { if (stream === cam) stop("The camera stopped"); });
     try {
       await video.play();
       if (!reader) {
-        const V = await import(new URL("hands/vision.js", document.baseURI)), at = (n) => new URL("hands/" + n, document.baseURI).href;
+        const V = await import(at("vision.js"));
         const files = { wasmLoaderPath: at("vision_wasm_internal.js"), wasmBinaryPath: at("vision_wasm_internal.wasm") };
-        const open = (delegate) => V.GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: at("model.bin"), delegate }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
-        const body = (delegate) => V.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: at("pose.bin"), delegate }, runningMode: "VIDEO", numPoses: 1 });
-        const hands = await open("GPU").catch(() => open("CPU")); poser = await body("GPU").catch(() => body("CPU")).catch((e) => { console.warn(e); return null; }); reader = hands;      // without the body reader the hands still work
+        const hand = await model("model.bin"), figure = await model("pose.bin");
+        const open = (delegate) => V.GestureRecognizer.createFromOptions(files, { baseOptions: { ...hand, delegate }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+        const body = (delegate) => V.PoseLandmarker.createFromOptions(files, { baseOptions: { ...figure, delegate }, runningMode: "VIDEO", numPoses: 1 });
+        const hands = await open("GPU").catch(() => open("CPU")); poser = await body("GPU").catch(() => body("CPU")).catch((e) => { console.warn(e); return null; }); reader = hands; delete stock["model.bin"]; delete stock["pose.bin"];      // without the body reader the hands still work
       }
     } catch (e) { console.warn(e); return my === run && stop("Gesture control could not load. Try again"); }
-    if (my === run) { say("Show me your hand"); look(my); if (my === run) count(); }
+    if (my === run) { say("Show me your hand"); look(my); if (my === run) count(secs); }
   }
-  function count() {                                                // the seconds begin when he can see you, not while the reader is still loading
-    clearInterval(clock); const until = performance.now() + LASTS * 1000, tell = () => { left = Math.ceil((until - performance.now()) / 1000); if (left <= 0) return stop(); btn.textContent = "Stop camera · " + left; }; tell(); clock = setInterval(tell, 250);
+  function count(secs = LASTS) {                                                // the seconds begin when he can see you, not while the reader is still loading
+    clearInterval(clock); const until = performance.now() + secs * 1000, tell = () => { left = Math.ceil((until - performance.now()) / 1000); if (left <= 0) return stop(); btn.textContent = "Stop camera · " + left; }; tell(); clock = setInterval(tell, 250);
   }
   // he stands: the camera opens by itself, once for each landing. asked: settled when the question about the camera is answered
   let opened = false, settle; const answered = new Promise((r) => { settle = r; });
-  window.ROBOT_CAMERA = { asked: () => answered, again() { opened = false; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
-  btn.addEventListener("click", () => (on ? stop() : start()));
-  document.addEventListener("visibilitychange", () => { if (document.hidden && on) stop("The camera is off"); });
+  window.ROBOT_CAMERA = { asked: () => answered, again() { opened = false; back = 0; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
+  btn.addEventListener("click", () => { back = 0; on ? stop() : start(); });
+  // out of sight the camera is off; when you come back it goes on for the seconds that were left
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (on) { const rest = left > 0 ? left : LASTS; stop("The camera is off"); back = rest; } } else if (back && !on && !btn.disabled) start(); });
 
   let lastTime = -1, turn = 0, body = null, bodyAt = 0, seenHands = [];
   function look(my) {
