@@ -17,18 +17,18 @@ if WINDOWS:
     from ctypes import wintypes
     user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
     user32.GetForegroundWindow.restype = kernel32.OpenProcess.restype = wintypes.HANDLE
-    for f, args in {
-        user32.GetWindowTextW: [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int],
-        user32.GetClassNameW: [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int],
-        user32.IsWindowVisible: [wintypes.HWND], user32.IsIconic: [wintypes.HWND],
-        user32.ShowWindow: [wintypes.HWND, ctypes.c_int], user32.SetForegroundWindow: [wintypes.HWND],
-        user32.PostMessageW: [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM],
-        user32.GetWindowThreadProcessId: [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)],
-        user32.GetWindowRect: [wintypes.HWND, ctypes.POINTER(wintypes.RECT)],
-        kernel32.OpenProcess: [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD],
-        kernel32.CloseHandle: [wintypes.HANDLE],
-        kernel32.QueryFullProcessImageNameW: [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)],
-    }.items():
+    for f, args in [
+        (user32.GetWindowTextW, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]),
+        (user32.GetClassNameW, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]),
+        (user32.IsWindowVisible, [wintypes.HWND]), (user32.IsIconic, [wintypes.HWND]),
+        (user32.ShowWindow, [wintypes.HWND, ctypes.c_int]), (user32.SetForegroundWindow, [wintypes.HWND]),
+        (user32.PostMessageW, [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]),
+        (user32.GetWindowThreadProcessId, [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]),
+        (user32.GetWindowRect, [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]),
+        (kernel32.OpenProcess, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]),
+        (kernel32.CloseHandle, [wintypes.HANDLE]),
+        (kernel32.QueryFullProcessImageNameW, [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]),
+    ]:
         f.argtypes = args
 
 
