@@ -451,7 +451,7 @@
     point(x, y) { near = true; cx = x * innerWidth; cy = y * innerHeight; mx = x * 2 - 1; my = y * 2 - 1; },
     swipe(x0, x1, y) { if (!ready || down() >= 0) return; const a = Math.min(x0, x1) - 0.12, b = Math.max(x0, x1) + 0.12; R3.slash(a, y, b, y); if (y < 0.6) for (const h of [0.06, 0.2]) R3.slash(a, h, b, h); },      // the wires are high on the screen: a swipe in the upper half reaches them
     punch() { const h = HITS.find((v) => want < v + 0.05); if (ready && down() < 0 && h) go(h + 0.1 - want); },
-    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, stream(on, to) { const f = R3.stream(on, to); if (!on) { streamed = false; hum(false); } return f; }, mask, paint, hover: (keep) => (keep ? R3.sky().t >= 0 && R3.hover() : R3.sky().t < 0 && R3.hover()), zoom: (d) => R3.zoom(d),
+    lift(side, up) { if (R3.lift(side, up) !== null) tink(); }, copy: (b) => R3.copy(b), shoot(side, sudden) { const f = R3.fire(side, sudden); if (f) tink(); return f; }, stream(on, to) { const f = R3.stream(on, to); if (!on) { streamed = false; hum(false); } return f; }, mask, paint, hover: (keep) => (keep === true ? R3.sky().t >= 0 && R3.hover() : R3.sky().t < 0 && R3.hover(keep)), zoom: (d) => R3.zoom(d),
     grab(on, up) { const was = R3.placed().held, f = R3.grab(on, up); if (on && f && up && !was) { tink(); servo(); } return f; }, carry: (x, y, k) => R3.carry(x, y, k), placed: () => R3.placed(),
     burned: () => !!burner && burner.state() === "gone", unburn: () => !!burner && burner.back(),
   };

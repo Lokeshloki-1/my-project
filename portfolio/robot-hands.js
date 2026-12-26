@@ -48,7 +48,7 @@
       try {
         if (turn && poser && DO.standing()) { const r = poser.detectForVideo(video, t); body = r.landmarks[0] ? { at: r.landmarks[0], room: r.worldLandmarks[0] } : null; if (r.close) r.close(); }      // one look for the body, the next for the hands
         else { const r = reader.recognizeForVideo(video, t);
-          seenHands = r.landmarks.map((p, i) => ({ x: 1 - (p[0].x + p[5].x + p[17].x) / 3, y: (p[0].y + p[5].y + p[17].y) / 3, wrist: p[0], room: r.worldLandmarks[i], sign: r.gestures[i][0] && r.gestures[i][0].score > 0.45 ? r.gestures[i][0].categoryName : "None" })); }      // x as in a mirror
+          seenHands = r.landmarks.map((p, i) => ({ x: 1 - (p[0].x + p[5].x + p[17].x) / 3, y: (p[0].y + p[5].y + p[17].y) / 3, wrist: p[0], room: r.worldLandmarks[i], form: formOf(p), hand: ((r.handednesses || r.handedness || [])[i] || [{}])[0].categoryName, sign: r.gestures[i][0] && r.gestures[i][0].score > 0.45 ? r.gestures[i][0].categoryName : "None" })); }      // x as in a mirror
         read(seenHands, t / 1000, body);
       } catch (e) { console.warn(e); return stop("Gesture control stopped. Try again"); }
     }
@@ -93,41 +93,69 @@
     if (!grip || grip.mode !== mode) { if (!DO.grab(true, mode === "move")) { gripFrom = now; return true; } const o = DO.placed(); grip = { mode, x, y, apart, o }; say(mode === "size" ? "Size · Hands apart: larger" : "Holding him · Move your hand"); }
     const { o } = grip, gain = mode === "move" ? 1.6 : 0; DO.carry(o.x + (x - grip.x) * gain, o.y + (y - grip.y) * gain, mode === "size" ? o.k * Math.pow(apart / grip.apart, 1.15) : o.k); return true;
   }
+  // the hand as it stands in the picture, in metres from its wrist: truer to the fingers than the reader's own 3D hand, which can come out bent
+  function formOf(p) { const h = video.videoWidth ? video.videoHeight / video.videoWidth : 0.75, o = p.map((q) => ({ x: q.x - p[0].x, y: (q.y - p[0].y) * h, z: q.z - p[0].z })), k = 0.09 / (Math.hypot(o[9].x, o[9].y, o[9].z) || 1e-6); for (const q of o) { q.x *= k; q.y *= k; q.z *= k; } return o; }
   const calm = (v, d) => Math.sign(v) * Math.max(0, Math.abs(v) - d);      // very small leanings do not count
   // how far his wrist can turn from the forearm: as far as yours
-  function wristed(dir, fore) { const a = bend(dir, fore), most = 75; if (a <= most) return dir; const side = unit(dir.map((v, i) => v - fore[i] * Math.cos(a * RADS))); return fore.map((v, i) => v * Math.cos(most * RADS) + side[i] * Math.sin(most * RADS)); }
+  function wristed(dir, fore) { const a = bend(dir, fore), most = 70; if (a <= most) return dir; const side = unit(dir.map((v, i) => v - fore[i] * Math.cos(a * RADS))); return fore.map((v, i) => v * Math.cos(most * RADS) + side[i] * Math.sin(most * RADS)); }
+  // the hand in its own frame: x to the thumb's side, y along the palm, z out of the palm. Each finger: how far its three joints are bent and how far it leans aside; the thumb: which way its three bones point
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   function handOf(p, s) {
-    const a = minus(p[5], p[0]), b = minus(p[17], p[0]), dir = unit(minus(p[9], p[0])), face = unit(cross(b, a).map((v) => v * s)), curl = [];
-    for (let f = 0; f < 5; f++) { const j = f * 4 + 1, seg = [unit(minus(p[j], p[0])), unit(minus(p[j + 1], p[j])), unit(minus(p[j + 2], p[j + 1])), unit(minus(p[j + 3], p[j + 2]))], v = [0, 1, 2].map((n) => bend(seg[n], seg[n + 1])); curl.push(f ? [limit(v[0] - 12, 0, 90), limit(v[1] - 4, 0, 105), limit(v[2] - 4, 0, 78)] : [limit(v[0] - 25, 0, 20), limit(v[1] - 8, 0, 50), limit(v[2] - 6, 0, 60)]); }
-    return { dir, face, curl };
+    const a = minus(p[5], p[0]), b = minus(p[17], p[0]), y = unit(minus(p[9], p[0])), n = cross(b, a).map((v) => v * s), z = unit(n.map((v, i) => v - y[i] * dot(n, y))), w = minus(p[5], p[17]), x = unit(w.map((v, i) => v - y[i] * dot(w, y) - z[i] * dot(w, z))), curl = [[4, 10, 12]], splay = [0], bone = (j) => unit(minus(p[j + 1], p[j]));
+    for (let f = 1; f < 5; f++) {
+      const j = f * 4 + 1, seg = [bone(j), bone(j + 1), bone(j + 2)], first = Math.atan2(dot(seg[0], z), dot(seg[0], y)) / RADS, mid = Math.max(0, bend(seg[0], seg[1]) - 4), tip = Math.max(0, bend(seg[1], seg[2]) - 3), lost = Math.max(0, mid - 70);
+      curl.push([limit(limit(first, -20, 90) + lost * 0.7, -20, 88), limit(mid, 0, 100), limit(tip + Math.max(0, mid - 100) * 0.8, 0, 70)]);      // of a folded finger the camera sees too little bend at the knuckle and too much in the middle
+      splay.push(limit(Math.atan2(dot(seg[0], x), Math.hypot(dot(seg[0], y), dot(seg[0], z))) / RADS, -32, 22));
+    }
+    const thumb = [1, 2, 3].map((j) => { const v = bone(j); return [dot(v, x), dot(v, y), dot(v, z)]; }), over = limit(-thumb[2][0], 0, 1); thumb[0][2] += 0.75 * over; thumb[1][2] += 0.6 * over;      // a thumb laid across goes over the fingers, not through the palm
+    return { dir: y, face: z, curl, splay, thumb };
+  }
+  const facing = { at: null, seen: -9, odd: 0, busy: -9, was: 0 }, held = {}, around = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  /* ---------- a jump: all of you goes up at once and comes down, measured in lengths of your trunk against where you stood ---------- */
+  const past = []; let hop = null, hopped = -9, leap = 0;
+  function jumped(b, now) {
+    const p = b.at, there = (...n) => n.every((i) => (p[i].visibility ?? 1) > 0.5 && p[i].y > -0.05 && p[i].y < 1.05), shoulder = (p[11].y + p[12].y) / 2, hip = (p[23].y + p[24].y) / 2, trunk = hip - shoulder; if (!there(11, 12, 23, 24) || trunk < 0.06) { hop = null; past.length = 0; return false; }
+    const feet = there(27, 28) ? Math.max(p[27].y, p[28].y) : null; past.push({ now, shoulder, hip, feet, trunk }); while (past.length && now - past[0].now > 2) past.shift();
+    const was = past.filter((q) => now - q.now > 0.3 && now - q.now < 1.8); if (was.length < 5 || now - hopped < 1.5) return false;
+    const mid = (k) => { const v = was.map((q) => q[k]).filter((x) => x !== null).sort((a, b) => a - b); return v.length > was.length / 2 ? v[v.length >> 1] : null; }, T = mid("trunk"), stood = mid("feet"), up = Math.min(mid("shoulder") - shoulder, mid("hip") - hip) / T, whole = Math.abs(trunk / T - 1) < 0.2;      // whole: you have come no nearer
+    const still = Math.max(...was.map((q) => q.hip)) - Math.min(...was.map((q) => q.hip)) < T * 0.9;
+    if (stood !== null && feet !== null) { if (whole && still && up > 0.16 && (stood - feet) / T > 0.12) { hopped = now; return true; } return false; }      // both feet are off the floor
+    if (!hop) { if (whole && still && up > 0.2) hop = { now, top: up }; return false; }      // the feet are not seen: it is a jump when you come down again at once
+    hop.top = Math.max(hop.top, up); if (now - hop.now > 0.75) { hop = null; past.length = 0; return false; } if (up < hop.top * 0.4) { hop = null; hopped = now; return true; } return false;
   }
   function bodyOf(b, hands, now) {
     if (b !== bodyOf.last) { bodyOf.last = b; bodyOf.room = steady("room", b.room, now, 0.8, 3.2); bodyOf.at = steady("at", b.at, now, 0.8, 7); }
     const p = bodyOf.room, q = bodyOf.at, low = (...n) => Math.min(...n.map((i) => (b.at[i].y > -0.12 && b.at[i].y < 1.06 && b.at[i].x > -0.12 && b.at[i].x < 1.12 ? b.at[i].visibility ?? 1 : 0))), out = {};
-    if (!sure("body", low(11, 12)) || Math.abs(q[11].x - q[12].x) + Math.abs(q[11].y - q[12].y) < 0.05) return null;
-    const hips = sure("hips", low(23, 24)), across = minus(p[12], p[11]), up = minus(middle(p[11], p[12]), middle(p[23], p[24]));      // across: from the left of the screen to the right
-    out.turn = limit(calm(Math.atan2(-across[2], Math.abs(across[0]) + 0.02), 0.07), -0.9, 0.9) * 0.85;
+    const hips = sure("hips", Math.max(low(23), low(24))), high = video.videoWidth ? video.videoHeight / video.videoWidth : 0.75, tall = hips ? Math.abs(middle(q[11], q[12]).y - middle(q[23], q[24]).y) * high : 0;
+    if (!sure("body", firm.body ? Math.max(low(11), low(12)) : low(11, 12)) || Math.hypot(q[11].x - q[12].x, q[11].y - q[12].y) + tall < 0.05) return null;      // seen from the side one shoulder hides the other
+    const across = minus(p[12], p[11]), up = minus(middle(p[11], p[12]), middle(p[23], p[24]));      // across: from the left of the screen to the right
+    // which way you face, all the way round. The reader now and then takes your back for your front: such a jump counts only when it lasts
+    const round = Math.atan2(-across[2], across[0]); if (facing.at === null || now - facing.seen > 1) facing.at = facing.was = round; facing.seen = now;
+    if (Math.abs(around(round - facing.at)) > 1.9) { facing.odd = facing.odd || now; if (now - facing.odd < 0.4 && bodyOf.out) return bodyOf.out; } facing.odd = 0; facing.at = round; if (now - (facing.since || 0) > 0.25) { if (Math.abs(around(round - facing.was)) > 0.22) facing.busy = now; facing.was = round; facing.since = now; }
+    out.turn = calm(round, 0.07); { const c = Math.cos(round), i = Math.sin(round); [up[0], up[2]] = [up[0] * c - up[2] * i, up[0] * i + up[2] * c]; }      // up: how he leans, seen from his own front
     out.lean = hips ? limit(calm(-Math.atan2(up[0], up[1]), 0.03), -0.6, 0.6) : limit(calm(Math.atan2(across[1], Math.abs(across[0]) + 0.02), 0.03), -0.5, 0.5) * 0.7; out.bow = hips ? limit(calm(Math.atan2(up[2], up[1]) - 0.08, 0.07), -0.3, 0.9) * 0.8 : 0;
-    const ears = minus(p[8], p[7]), nose = minus(p[0], middle(p[7], p[8])); out.yaw = limit(Math.atan2(nose[0], nose[2]), -1.1, 1.1); out.nod = limit(-Math.atan2(nose[1], Math.hypot(nose[0], nose[2])) - 0.12, -0.6, 0.7); out.tilt = limit(Math.atan2(ears[1], Math.hypot(ears[0], ears[2])), -0.6, 0.6);
+    const ears = minus(p[8], p[7]), nose = minus(p[0], middle(p[7], p[8])); out.yaw = round + limit(around(Math.atan2(nose[0], nose[2]) - round), -1.1, 1.1) * (Math.cos(round) < -0.2 ? 0.5 : 1); out.nod = limit(-Math.atan2(nose[1], Math.hypot(nose[0], nose[2])) - 0.12, -0.6, 0.7); out.tilt = limit(Math.atan2(ears[1], Math.hypot(ears[0], ears[2])), -0.6, 0.6);
     const mid = 1 - (q[11].x + q[12].x) / 2; out.legs = sure("legs", low(23, 24, 25, 26, 27, 28)); out.x = out.legs ? limit(calm(mid - 0.5, 0.02) * 10, -4.5, 4.5) : limit(calm(mid - 0.5, 0.04) * 2, -0.6, 0.6);
     // your hand resting on your chest
-    const high = video.videoWidth ? video.videoHeight / video.videoWidth : 0.75, wide = Math.hypot(q[11].x - q[12].x, (q[11].y - q[12].y) * high), chest = middle(q[11], q[12]); chest.y += wide * 0.42 / high; out.touch = 9;      // touch: how far your hand is from there, in widths of your shoulders
+    const wide = Math.max(Math.hypot(q[11].x - q[12].x, (q[11].y - q[12].y) * high), tall * 0.55), chest = middle(q[11], q[12]); chest.y += wide * 0.42 / high; out.touch = 9;      // touch: how far your hand is from there, in widths of your shoulders
     for (const [name, s, sh, el, wr, hip, knee, foot, little, first] of [["L", 1, 12, 14, 16, 24, 26, 28, 18, 20], ["R", -1, 11, 13, 15, 23, 25, 27, 17, 19]]) {
       const g = out[name] = {}, arm = sure("arm" + name, low(el)), fore = sure("fore" + name, low(wr)); if (arm) { g.up = unit(minus(p[el], p[sh])); g.fore = fore ? unit(minus(p[wr], p[el])) : g.up; }
       if (out.legs) { g.thigh = unit(minus(p[knee], p[hip])); const shin = minus(p[foot], p[knee]); shin[2] *= 0.6; g.shin = unit(shin); }
-      let best = null, near = 0.16; if (fore) for (const h of hands) { if (!h.wrist || !h.room) continue; const d = Math.hypot(h.wrist.x - q[wr].x, h.wrist.y - q[wr].y); if (d < near) { near = d; best = h; } }      // the hand at the end of this arm
-      if (best && arm) { best.side = s > 0 ? "right" : "left"; if (best !== bodyOf[name]) { bodyOf[name] = best; bodyOf["points" + name] = steady("hand" + name, best.room, now, 1, 9); } Object.assign(g, handOf(bodyOf["points" + name], s)); }
+      let best = null, near = 0.16; if (fore) for (const h of hands) { if (!h.wrist || !h.room) continue; const off = (i) => Math.hypot(h.wrist.x - q[i].x, h.wrist.y - q[i].y), d = off(wr), e = low(31 - wr) > 0.4 ? off(31 - wr) : 9, mine = h.hand ? h.hand === (s > 0 ? "Right" : "Left") : d < e; if (d < near && (d < e - 0.05 || (d < e + 0.05 && mine))) { near = d; best = h; } }      // the hand at the end of this arm; where both wrists are close together, left or right decides
+      if (best && arm) { best.side = s > 0 ? "right" : "left"; if (best !== bodyOf[name]) { bodyOf[name] = best; bodyOf["points" + name] = steady("hand" + name, best.form || best.room, now, 1, 9); } Object.assign(g, handOf(bodyOf["points" + name], s)); }
       else if (arm && fore) {                                      // its fingers are not seen clearly: which way it points and turns is still known from the body
-        const a = minus(p[first], p[wr]), c = minus(p[little], p[wr]), face = cross(c, a).map((v) => v * s); if (size(face) > 2e-4) { g.dir = unit(a.map((v, i) => v + c[i])); g.face = unit(face); }
+        const a = minus(p[first], p[wr]), c = minus(p[little], p[wr]), face = cross(c, a).map((v) => v * s); if (size(face) > 2e-4) { g.dir = unit(a.map((v, i) => v + c[i])); g.face = unit(face); g.rough = true; }
       }
       if (g.dir) g.dir = wristed(g.dir, g.fore);
+      if (g.curl) held[name] = { at: now, dir: g.dir, face: g.face, curl: g.curl, splay: g.splay, thumb: g.thumb }; else if (g.fore && held[name] && now - held[name].at < 0.7) { const { dir, face, curl, splay, thumb } = held[name]; g.show = { dir, face, curl, splay, thumb }; }      // the fingers out of sight for a moment: his hand stays as it was
       const tip = middle(middle(q[first], q[little]), q[wr]); if (fore) out.touch = Math.min(out.touch, Math.hypot(tip.x - chest.x, (tip.y - chest.y) * high) / wide);
     }
+    if (Math.cos(round) < 0.92 || now - facing.busy < 0.6) out.touch = 9;      // only from the front, and not while you turn
     // both arms down, both palms to the floor
     const press = (g) => g.up && g.up[1] < -0.5 && g.fore[1] < -0.25 && (g.dir ? (g.face[1] < -0.35 && g.dir[1] > -0.85 ? 1 : 0) : 0.5); out.stay = press(out.L) + press(out.R) >= 1.5;      // enough to keep him up once he flies
     // to take off, nothing by chance: both arms hang straight down, and both hands are shown flat, palms to the floor (or, when the fingers are seen, to the camera)
     const shown = (g) => g.up && g.dir && g.up[1] < -0.72 && g.fore[1] < -0.72 && g.up[0] * g.fore[0] + g.up[1] * g.fore[1] + g.up[2] * g.fore[2] > 0.8 && (!g.curl || g.curl.slice(1).every((c) => c[0] + c[1] < 95)) && ((g.face[1] < -0.5 && g.dir[1] > -0.8) || (g.curl && g.face[2] > 0.6 && g.dir[1] < -0.6)); out.fly = !!(shown(out.L) && shown(out.R));
-    return out;
+    return (bodyOf.out = out);
   }
 
   /* ---------- what the hands mean ---------- */
@@ -136,7 +164,7 @@
   let touched = 0, toggled = false;                                // since when your hand is on your chest
   let copied = 0;                                                  // when your body was last seen
   let streams = false, lost = 0, aim = null, from = null;                                 // the light from both hands; since when one of yours is missing
-  function forget() { DO.copy(null); if (grip) DO.grab(false); grip = null; gripFrom = gripLost = 0; gripped = false; heartFrom = 0; if (streams) DO.stream(false); streams = false; lost = 0; body = null; seenHands = []; copied = 0; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
+  function forget() { DO.copy(null); if (grip) DO.grab(false); facing.at = null; bodyOf.out = null; past.length = 0; hop = null; for (const n in held) delete held[n]; grip = null; gripFrom = gripLost = 0; gripped = false; heartFrom = 0; if (streams) DO.stream(false); streams = false; lost = 0; body = null; seenHands = []; copied = 0; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
   // where the light goes: as far from the middle of the screen as your hands have moved since it began; a small movement of yours is a large one of his
   function aimed(got) {
     if (!from) { from = {}; aim = { left: [0, 0], right: [0, 0] }; }
@@ -144,11 +172,13 @@
     return aim;
   }
   function read(hands, now, body) {
-    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Both arms down, palms to the floor: fly · Fist, then open: shoot · Both together: beam · Pinch: pick him up · Pinch with both: size"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
+    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Jump, or both arms down with palms to the floor: fly · Fist, then open: shoot · Both together: beam · Pinch: pick him up · Pinch with both: size"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
     if (stands && DO.burned() && !grip && !streams && hearted(hands, now) && DO.unburn()) say("Finger heart · The chat is back");
     const pinch = stands && !(you && you.fly && !grip) && pinching(hands, now, !streams), V = !pinch && hands.some((h) => h.sign === "Victory");
     const busy = streams || pinch || (side.left && side.left.fist) || (side.right && side.right.fist);      // hands that shoot can pass in front of your chest
     if (you && you.touch < 0.27 && !V && !busy) { touched = touched || now; if (!toggled && now - touched > 0.4 && now > quietMask) { toggled = true; quietMask = now + 2; if (DO.paint()) say("Colour"); } } else if (you) { touched = 0; if (you.touch > 0.36) toggled = false; }      // it counts once; take your hand away before the next time
+    if (stands && body && body !== jumped.last) { jumped.last = body; if (jumped(body, now)) leap = now; }
+    if (leap && now - leap < 1.2 && stands && !pinch && !flying) { if (streams) { streams = false; lost = 0; DO.stream(false); } if (DO.hover(4.5)) { leap = 0; say("Jump · Flying"); } } else leap = 0;      // he may still have to finish what he is doing
     if (you && !pinch && (flying ? you.stay : you.fly)) { flyFrom = flyFrom || now; flyLast = now; if (now - flyFrom > 0.9 && !flown) { if (flying) { if (!DO.hover(true)) flown = true; } else if (DO.hover()) { flying = true; say("Flying"); } } } else if (now - flyLast > (flying ? 0.5 : 0.2)) { flyFrom = 0; flown = flying = false; }      // held: he stays up a while; let go, and he comes down
     if (stands && DO.burned() && !streams && !pinch && !/heart/.test(note.textContent)) say("Finger heart: the chat comes back");
     else if (!hands.length && !copied && !(stands && DO.burned())) say("Show me your hand");
