@@ -697,4 +697,7 @@ html, body { height: 100%; }
 #boot.huds .hands__s { position: absolute; top: 0; right: calc(min(168px, 34vw) + 14px); width: min(230px, calc(66vw - 56px)); font-size: 13px; }
 /* gesture control is not there until he stands */
 #boot:not(.talks) .hands, #boot.gone .hands { display: none; }
+/* he has flown away: the cards go up after him, one behind the other, and are gone */
+#boot.gone .hud { visibility: hidden; pointer-events: none; transition: visibility 0s 1.5s; } #boot.gone .hud .hud__c { animation: hudOff 0.6s calc(var(--i) * 0.09s) cubic-bezier(0.6, 0, 0.8, 0.4) both; }
+@keyframes hudOff { 25% { opacity: 1; filter: brightness(1.7); } to { opacity: 0; transform: translateY(-46vh) scale(0.7); filter: brightness(2.2); } }
 @media (min-aspect-ratio: 1001/1000) { #boot.huds .hands__v { width: min(168px, 24vh); } }      /* the right board begins under the camera, also on a low screen */

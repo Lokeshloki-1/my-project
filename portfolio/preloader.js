@@ -498,7 +498,7 @@
       { const s = R3.steps(); if (s > trod) stomp(s); trod = s; }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
       if (window.ROBOT_HUD && window.ROBOT_HUD.done) { doneFor += dt; if (doneFor > 0.6) R3.leave(); } else doneFor = 0;      // all ten pictures seen: he flies away
-      if (R3.sky().gone) { if (!boot.classList.contains("gone")) { boot.classList.add("gone"); hint.textContent = ""; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); if (window.ROBOT_HUD) window.ROBOT_HUD.clear([0.5]); } }
+      if (R3.sky().gone) { if (!boot.classList.contains("gone")) { boot.classList.add("gone"); hint.textContent = ""; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); if (window.ROBOT_HUD) { window.ROBOT_HUD.clear([0.5]); window.ROBOT_HUD.leave(); } } }
       else if (fell > R3.upAt) { if (alone && window.ROBOT_CAMERA) window.ROBOT_CAMERA.open(); if (talker) talker.stand(); if (window.ROBOT_HUD) { window.ROBOT_HUD.show(true); window.ROBOT_HUD.clear([...R3.palms(), ...R3.feet()].filter(Boolean).map((p) => p.x)); } boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots · His feet: he flies" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;

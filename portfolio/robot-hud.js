@@ -81,12 +81,13 @@ window.ROBOT_HUD = (() => {
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
 
-  let up = false, edge = null; addEventListener("resize", () => { edge = null; });
+  let up = false, gone = false, edge = null; addEventListener("resize", () => { edge = null; });
   return {
-    show(on) { if (on === up) return; up = on; edge = null; boot.classList.toggle("huds", on); if (!on) { close(true); seen.clear(); } },
+    show(on) { if (on === up) return; up = on; gone = false; edge = null; boot.classList.toggle("huds", on); if (!on) { close(true); seen.clear(); } },
+    leave() { gone = true; close(); },      // he has flown away: the cards go after him (style.css, #boot.gone)
     get done() { return seen.size === CARDS.length && layer.hidden; },      // all ten were opened, and the last one is closed again
     // by voice (robot-voice.js): a card by its number from 0, the next or the last one, and away
-    names: CARDS.map((c) => c[1]), get at() { return layer.hidden || leaving ? -1 : at; }, open(i) { if (!up) return false; if (layer.hidden || leaving) open(i); else turn(i - at); return true; }, turn, close() { close(); },
+    names: CARDS.map((c) => c[1]), get at() { return layer.hidden || leaving ? -1 : at; }, open(i) { if (!up || gone) return false; if (layer.hidden || leaving) open(i); else turn(i - at); return true; }, turn, close() { close(); },
     // where his hands and feet are now (0 to 1 across the window): a side he reaches into fades
     clear(xs) {
       if (!up || !xs.length) return; edge = edge || [sides[0].getBoundingClientRect().right / innerWidth, sides[1].getBoundingClientRect().left / innerWidth];
