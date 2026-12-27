@@ -1,6 +1,6 @@
 import { Listener } from "./listener.js";
 import { Speaker, voicesFor } from "./speaker.js";
-import { drawCore } from "./core.js";
+import { drawCore, drawGauge } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
 const stored = (key, otherwise) => { try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; } };
@@ -18,6 +18,7 @@ async function post(path, body, signal) {
 }
 
 // ---------- what is happening now ----------
+let answerTime = 0; // seconds from sending the last question to its answer
 let waiting = 0, saying = false, asked = 0, shown = 0;
 const listener = new Listener({
   onStart() { if (saying) speaker.stop(); render(); },
@@ -57,7 +58,7 @@ async function say(text) {
 }
 
 async function ask(input) {
-  const id = ++asked;
+  const id = ++asked, from = performance.now();
   waiting++;
   showError("");
   if (input.text) speaker.stop();
@@ -66,6 +67,7 @@ async function ask(input) {
     const history = turns.slice(-12).map(({ said, replied }) => ({ said: said.slice(0, 4000), replied: replied.slice(0, 8000) }));
     const out = await (await post("/api/ask", { ...input, history, name: settings.name })).json();
     if (!out.heard) return; // only noise
+    answerTime = (performance.now() - from) / 1000;
     turns = [...turns, { said: out.heard, replied: out.reply, steps: out.steps }].slice(-100);
     store("mark-turns", turns);
     addTurn(turns.at(-1));
@@ -150,6 +152,16 @@ applySettings();
 turns.forEach(addTurn);
 render();
 drawCore($("core"), () => document.body.dataset.state, () => listener.level);
+setInterval(() => {
+  const steps = turns.flatMap((t) => t.steps || []), done = steps.filter((s) => s.ok).length, heard = Math.min(1, listener.level * 9);
+  const gauges = {
+    mic: [heard, listener.on ? `${Math.round(heard * 100)}%` : "Off"],
+    answer: [answerTime / 10, answerTime ? `${answerTime.toFixed(1)} s` : "None"],
+    done: [steps.length && done / steps.length, steps.length ? `${done} of ${steps.length}` : "None"],
+    speed: [settings.rate / 1.8, `${Math.round(settings.rate * 100)}%`],
+  };
+  for (const [key, [part, text]] of Object.entries(gauges)) { drawGauge($(`gauge-${key}`), part); $(`value-${key}`).textContent = text; }
+}, 100);
 fetch("/api/status").then((r) => r.json())
   .then((s) => { if (!s.has_key) showError("No Gemini API key yet. Put it in the .env file in the mark-assistant folder, then restart Mark."); })
   .catch(() => showError("The Mark service is not running. Start start.bat again."));

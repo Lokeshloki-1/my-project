@@ -23,6 +23,12 @@
         <button id="mic" class="primary" type="button" aria-pressed="false">Start listening</button>
         <button id="stop" type="button" hidden>Stop speaking <kbd>Esc</kbd></button>
       </div>
+      <div class="gauges">
+        <div class="gauge"><canvas id="gauge-mic" aria-hidden="true"></canvas><b id="value-mic"></b><span>Microphone</span></div>
+        <div class="gauge"><canvas id="gauge-answer" aria-hidden="true"></canvas><b id="value-answer"></b><span>Last answer</span></div>
+        <div class="gauge"><canvas id="gauge-done" aria-hidden="true"></canvas><b id="value-done"></b><span>Commands done</span></div>
+        <div class="gauge"><canvas id="gauge-speed" aria-hidden="true"></canvas><b id="value-speed"></b><span>Voice speed</span></div>
+      </div>
     </section>
 
     <section class="talk" aria-label="Conversation">
