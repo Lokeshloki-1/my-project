@@ -1,7 +1,7 @@
 /* Gesture control: the camera sees your hands and your body, and he follows them. It runs on this device: no picture is kept or sent.
    The hand reader in hands/ is MediaPipe Tasks Vision 0.10.21 with its gesture model and its small pose model, by Google (Apache License 2.0, see hands/LICENSE).
 
-   It comes when he stands, for 30 seconds: he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
+   It comes when he stands, and stays until you say "gesture control off", press its button or call Lusy: he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
                                      close either hand and open it: his hand on that side shoots; close both and open them together: light streams from both his palms, and goes where you move your hands, until you close or lower one; thumb and first finger together: you pick him up, carry him and put him down anywhere; the same with both hands, apart or together: his size; a finger heart: the burned chat box comes back; two fingers (V): the mask; your hand held on your chest: his colour; both arms hanging straight down with both palms to the floor, held for a second: he lifts off.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
@@ -9,13 +9,12 @@
   const make = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
   const box = make("div", "hands"), video = make("video", "hands__v"), note = make("p", "hands__s"), btn = make("button", "hands__b", "Gesture control");
   btn.type = "button"; btn.setAttribute("aria-pressed", "false"); note.setAttribute("role", "status"); video.muted = video.playsInline = true; box.append(video, note, btn); boot.append(box);
-  const LASTS = 30;                                                 // seconds: then the camera goes off by itself. Press the button for another 30
-  let left = 0, back = 0, clock = 0, reader = null, poser = null, stream = null, on = false, run = 0;
+  let back = false, reader = null, poser = null, stream = null, on = false, run = 0;
   const say = (s) => { if (note.textContent !== s) note.textContent = s; };
 
   function stop(why = "") {
-    clearInterval(clock); on = false; run++; if (stream) for (const t of stream.getTracks()) t.stop(); stream = null; video.srcObject = null;
-    box.classList.remove("on"); btn.textContent = "Gesture control"; btn.setAttribute("aria-pressed", "false"); btn.disabled = false; say(why); forget(); left = 0;
+    on = false; run++; if (stream) for (const t of stream.getTracks()) t.stop(); stream = null; video.srcObject = null;
+    box.classList.remove("on"); btn.textContent = "Gesture control"; btn.setAttribute("aria-pressed", "false"); btn.disabled = false; say(why); forget();
   }
   // the reader is big (23 MB): it is fetched while he still hangs, so that the camera works at once when he stands
   const at = (n) => new URL("hands/" + n, document.baseURI).href, stock = {};
@@ -25,11 +24,11 @@
   const model = async (n) => { const b = await get(n); return b ? { modelAssetBuffer: b } : { modelAssetPath: at(n) }; };
 
   async function start(again = 0) {
-    const my = ++run, secs = back || LASTS; back = 0; btn.disabled = true; say("Asking for the camera");
+    const my = ++run; back = false; btn.disabled = true; say("Asking for the camera");
     let cam;
     try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
     catch (e) {
-      if (my !== run) return settle(); if (!again && e && /^(NotReadable|Abort)Error$/.test(e.name)) { await new Promise((r) => setTimeout(r, 1200)); back = secs < LASTS ? secs : 0; return my === run ? start(1) : settle(); }      // something else still holds it: once more
+      if (my !== run) return settle(); if (!again && e && /^(NotReadable|Abort)Error$/.test(e.name)) { await new Promise((r) => setTimeout(r, 1200)); return my === run ? start(1) : settle(); }      // something else still holds it: once more
       settle(); return stop(e && e.name === "NotFoundError" ? "No camera found" : e && e.name === "NotReadableError" ? "Another app is using the camera" : "The camera is not available here. Open this page in Chrome and allow the camera"); }
     settle(); if (my !== run) { for (const t of cam.getTracks()) t.stop(); return; }
     stream = cam; video.srcObject = cam; box.classList.add("on"); btn.textContent = "Stop camera"; btn.setAttribute("aria-pressed", "true"); btn.disabled = false; on = true; say("Getting ready");
@@ -45,18 +44,15 @@
         const hands = await open("GPU").catch(() => open("CPU")); poser = await body("GPU").catch(() => body("CPU")).catch((e) => { console.warn(e); return null; }); reader = hands; delete stock["model.bin"]; delete stock["pose.bin"];      // without the body reader the hands still work
       }
     } catch (e) { console.warn(e); return my === run && stop("Gesture control could not load. Try again"); }
-    if (my === run) { say("Show me your hand"); look(my); if (my === run) count(secs); }
+    if (my === run) { say("Show me your hand"); look(my); }
   }
   const over = () => { if (window.ROBOT_TALK && window.ROBOT_TALK.end) window.ROBOT_TALK.end(); };      // he says that it is off (robot-voice.js)
-  function count(secs = LASTS) {                                                // the seconds begin when he can see you, not while the reader is still loading
-    clearInterval(clock); const until = performance.now() + secs * 1000, tell = () => { left = Math.ceil((until - performance.now()) / 1000); if (left <= 0) { stop(); return over(); } btn.textContent = "Stop camera · " + left; }; tell(); clock = setInterval(tell, 250);
-  }
   // he stands: the camera opens by itself, once for each landing. asked: settled when the question about the camera is answered
   let opened = false, settle; const answered = new Promise((r) => { settle = r; });
-  window.ROBOT_CAMERA = { asked: () => answered, get on() { return on || btn.disabled || !!back; }, off() { opened = true; back = 0; settle(); if (on || btn.disabled) stop(); }, again() { opened = false; back = 0; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
-  btn.addEventListener("click", () => { back = 0; if (on) { stop(); over(); } else start(); });
-  // out of sight the camera is off; when you come back it goes on for the seconds that were left
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (on) { const rest = left > 0 ? left : LASTS; stop("The camera is off"); back = rest; } } else if (back && !on && !btn.disabled) start(); });
+  window.ROBOT_CAMERA = { asked: () => answered, get on() { return on || btn.disabled || !!back; }, off() { opened = true; back = false; settle(); if (on || btn.disabled) stop(); }, again() { opened = false; back = false; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) settle(); else if (!btn.disabled) start(); else settle(); } };
+  btn.addEventListener("click", () => { back = false; if (on) { stop(); over(); } else start(); });
+  // out of sight the camera is off; when you come back it goes on
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (on) { stop("The camera is off"); back = true; } } else if (back && !on && !btn.disabled) start(); });
 
   let lastTime = -1, turn = 0, body = null, bodyAt = 0, seenHands = [];
   function look(my) {

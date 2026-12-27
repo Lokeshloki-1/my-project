@@ -24,7 +24,7 @@ export default async (req) => {
   if (!text || text.length > 1700 || !VOICES.includes(voice)) return Response.json({ error: "bad request" }, { status: 400 });
   try {
     const out = await gemini(["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"], {
-      contents: [{ role: "user", parts: [{ text: `Say in a ${voice === "Aoede" ? "warm, bright, friendly woman's" : "deep, calm, friendly man's"} voice: ${text}` }] }],
+      contents: [{ role: "user", parts: [{ text: `Say in a ${voice === "Aoede" ? "warm, bright, friendly woman's" : "deep, calm, friendly man's"} voice, fluently, with the natural accent of a native speaker of the language it is written in: ${text}` }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
     }, true);
     const a = out.candidates?.[0]?.content?.parts?.find((x) => x.inlineData)?.inlineData;

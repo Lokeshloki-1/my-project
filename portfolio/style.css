@@ -639,12 +639,6 @@ html, body { height: 100%; }
 #boot:not(.talks) .hands, #boot.ended .hands, #boot.gone .hands { display: none; }
 /* Lusy was called: he, the light and the floor go out, and the screen is black for her. The credit goes with the armour it belongs to */
 #boot.gone .talk, #boot.gone .boot__hint, #boot.gone .boot__foot { display: none; } #boot canvas { transition: opacity 0.4s; } #boot.gone #boot3d, #boot.gone #bootCv, #boot.gone .boot__credit { opacity: 0; visibility: hidden; transition: opacity 0.5s ease-in, visibility 0s 0.5s; }
-/* after gesture control: how to call her. The words can be pressed, too */
-.offer { position: absolute; left: 50%; bottom: 32px; z-index: 5; transform: translateX(-50%); padding: 12px 28px; border: 1px solid rgba(120, 210, 250, 0.55); border-radius: 28px; background: rgba(4, 14, 22, 0.82); color: #e9f8ff; font: 500 clamp(17px, 2.6vmin, 22px)/1.25 Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; animation: offerIn 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both, offerOn 2.4s 0.7s ease-in-out infinite alternate; }
-.offer b { font-weight: 700; color: #7fdcff; } .offer:focus-visible { outline: 2px solid #fff; outline-offset: 3px; } .offer[hidden] { display: none; } #boot.offers .boot__hint { display: none; }
-@keyframes offerIn { from { opacity: 0; transform: translate(-50%, 24px); } } @keyframes offerOn { from { box-shadow: 0 0 0 rgba(74, 190, 255, 0); } to { box-shadow: 0 0 30px rgba(74, 190, 255, 0.55); } }
-@media (max-aspect-ratio: 1/1) { .offer { bottom: 118px; white-space: normal; width: max-content; max-width: 88vw; } }
-
 /* ---------- LUSY, once she is called (robot-lusy.js) ---------- */
 .ai { --size: min(62vmin, 520px); --v: 0; position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; } .ai[hidden] { display: none; }
 .ai__in { position: relative; isolation: isolate; width: var(--size); height: var(--size); } .ai__in i { position: absolute; inset: 0; border-radius: 50%; }

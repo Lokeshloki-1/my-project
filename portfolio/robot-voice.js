@@ -13,7 +13,7 @@ window.ROBOT_TALK = (() => {
 
   // with and without his mask: how the device's own voice is bent, and which of Claude's stands in for it
   const LOOKS = { armour: { pitch: 0.4, rate: 0.92, claude: "rounded", gem: "Charon", hello: "" }, face: { pitch: 0.4, rate: 0.92, claude: "rounded", gem: "Charon", hello: "Mask off." }, mask: { pitch: 0.3, rate: 0.9, claude: "rounded", gem: "Charon", hello: "Mask on." }, lusy: { pitch: 1.12, rate: 1, claude: "airy", gem: "Aoede", hello: "" } };
-  // who is here: the robot, nobody (after gesture control; only "Lusy" is listened for), or Lusy
+  // who is here: the robot, nobody (Lusy was sent away; only her name is listened for), or Lusy
   let who = "robot";
   let answering = false, look = "armour", up = false, run = 0, talkingOn = false, misses = 0; const history = [], caps = { ai: null, tts: null, dict: null, gem: false };
   const status = (s) => { stateEl.textContent = s; form.dataset.now = (/^(Listening|Thinking|Speaking|Tap|Click)/.exec(s) || [""])[0].replace("Click", "Tap"); log.scrollTop = log.scrollHeight; };
@@ -39,18 +39,22 @@ window.ROBOT_TALK = (() => {
     for (const re of [/(aria|jenny|ava|emma|neerja|sonia|libby|michelle).*(natural|online)/i, /google uk english female/i, /microsoft (zira|heera|hazel|susan)/i, /\b(samantha|karen|moira|tessa|veena|victoria)\b/i, /en-(us-x-(iob|iog|sfg|tpc|tpf)|gb-x-(gba|gbc|gbg|fis)|in-x-(ena|enc|ahp|cxx))/i, /female/i]) { const v = all.find((x) => re.test(x.name)); if (v) return v; }
     return all.find((v) => /US/i.test(v.lang)) || all[0] || null;
   }
-  // which language a text is in, from its letters; anything in plain letters counts as English
-  const LETTERS = [[/[\u0B80-\u0BFF]/, "ta"], [/[\u0C00-\u0C7F]/, "te"], [/[\u0D00-\u0D7F]/, "ml"], [/[\u0C80-\u0CFF]/, "kn"], [/[\u0900-\u097F]/, "hi"], [/[\u0980-\u09FF]/, "bn"]], tongue = (text) => (LETTERS.find(([re]) => re.test(text)) || [0, "en"])[1];
+  const T = window.TONGUES, tongue = T.tongue;                    // robot-tongues.js
+  // the device's best voice for a language: a natural one first, then one that sounds like who is speaking
+  function native(own) {
+    const all = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().replace("_", "-").split("-")[0] === own), tag = T.tag(own).toLowerCase(), her = /female|valluvar|pallavi|swara|shruti|sobhana|sapna|tanishaa|kalpana|heera|elvira|denise|katja|elsa|francisca|nanami|sunhi|xiaoxiao|svetlana|zariyah/i, him = /(^|[^e])male|valluvar|madhur|mohan|midhun|gagan|bashkar|hemant|alvaro|henri|conrad|diego|antonio|keita|injoon|yunxi|dmitry|hamed/i;
+    const worth = (v) => (/natural|online|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + ((who === "lusy" ? her : him).test(v.name) ? 3 : 0) + (v.lang.toLowerCase().replace("_", "-") === tag ? 1 : 0); return all.sort((a, b) => worth(b) - worth(a))[0];
+  }
   // the device's own voice, made deep; false if it has none
   function device(text, my, lively) {
     if (!("speechSynthesis" in window)) return Promise.resolve(false);
-    const own = tongue(text), all = speechSynthesis.getVoices(), voice = own === "en" ? (who === "lusy" ? woman() : man()) : all.find((v) => v.lang.toLowerCase().startsWith(own)); if (own !== "en" && all.length && !voice) return Promise.resolve(null);      // it cannot speak this language: at once to the next voice
-    const parts = text.split(/(?<=[.!?])\s+/).filter(Boolean), L = LOOKS[look];
+    const own = tongue(text), all = speechSynthesis.getVoices(), voice = own === "en" ? (who === "lusy" ? woman() : man()) : native(own); if (own !== "en" && all.length && !voice) return Promise.resolve(null);      // it cannot speak this language: at once to the next voice
+    const parts = text.split(/(?<=[.!?।؟])\s+|(?<=[。！？])/).filter(Boolean), L = LOOKS[look];
     return wait(80).then(() => my !== turn ? true : new Promise((res) => {      // Chrome drops what is said right after a cancel
-      let left = parts.length, began = false, done = false; const end = () => { if (done) return; done = true; clearTimeout(guard); if (my === turn) sound.on = false; res(began); }, guard = setTimeout(end, text.length * 95 + 4000);
+      let left = parts.length, began = false, done = false; const end = () => { if (done) return; done = true; clearTimeout(guard); if (my === turn) sound.on = false; res(began); }, guard = setTimeout(end, text.length * (/^(ja|zh|ko)$/.test(own) ? 300 : 95) + 4000);
       setTimeout(() => { if (!began) { if (my === turn) speechSynthesis.cancel(); end(); } }, 3500);
       for (const part of parts) {
-        const u = new SpeechSynthesisUtterance(part); u.lang = voice ? voice.lang : own === "en" ? "en-US" : own + "-IN"; if (voice) u.voice = voice; u.pitch = lively && who === "robot" ? 0.9 : L.pitch; u.rate = lively ? 1.1 : L.rate;
+        const u = new SpeechSynthesisUtterance(part); u.lang = voice ? voice.lang : own === "en" ? "en-US" : T.tag(own); if (voice) u.voice = voice; u.pitch = own !== "en" ? (who === "lusy" ? 1.05 : 0.9) : lively && who === "robot" ? 0.9 : L.pitch; u.rate = own !== "en" ? 1 : lively ? 1.1 : L.rate;      // a deep, slow voice blurs the words of other languages
         u.onstart = () => { began = true; if (my === turn) sound.on = true; }; u.onboundary = () => { sound.pulse = performance.now(); };
         u.onend = () => { if (my === turn) sound.on = false; if (--left === 0) end(); }; u.onerror = end; speechSynthesis.speak(u);
       }
@@ -59,7 +63,7 @@ window.ROBOT_TALK = (() => {
   const canSpeak = (text) => !deaf && "speechSynthesis" in window && speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith(tongue(text)));
   async function gemini(text, my) {                                // if it is slow, the device's own voice speaks instead
     ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") await Promise.race([ac.resume(), wait(600)]); if (ac.state !== "running") return false;
-    const stop = new AbortController(), late = setTimeout(() => stop.abort(), canSpeak(text) ? 2500 : 15000), r = await fetch("/api/voice", { method: "POST", signal: stop.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1700), voice: LOOKS[look].gem }) }).finally(() => clearTimeout(late)); if (!r.ok) return false;
+    const stop = new AbortController(), late = setTimeout(() => stop.abort(), canSpeak(text) ? (since ? Math.max(500, 2000 - (performance.now() - since)) : 2500) : 15000), r = await fetch("/api/voice", { method: "POST", signal: stop.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1700), voice: LOOKS[look].gem }) }).finally(() => clearTimeout(late)); if (!r.ok) return false;
     const buf = await ac.decodeAudioData(await r.arrayBuffer()); if (my !== turn) return true;
     await new Promise((res) => {
       src = ac.createBufferSource(); const an = ac.createAnalyser(), wave = new Uint8Array(an.fftSize = 512); src.buffer = buf; src.connect(an).connect(ac.destination);
@@ -67,6 +71,7 @@ window.ROBOT_TALK = (() => {
       const end = () => { clearInterval(tick); clearTimeout(guard); if (my === turn) { sound.level = -1; sound.on = false; } res(); }; src.onended = end; src.start(); sound.on = true;
     }); return true;
   }
+  let since = 0;                                                    // when you stopped talking: his voice should begin within 2 seconds of it
   let deaf = false, failed = 0, spoken = "";                                               // the device has no voice: no need to wait for it each time
   async function speak(text, lively) {
     hush(); const my = turn; spoken = text;
@@ -91,32 +96,37 @@ window.ROBOT_TALK = (() => {
   const BOX = /\b(search|se?a?rch|chat|message|text|typing)\s*(box|bar)\b|(சர்ச்|செர்ச்|சேர்ச்|ஸர்ச்|சாட்|தேடல்|தேடும்)\s*-?\s*(பாக்ஸ்|பார்|பாக்|பெட்டி)/i, AWAY = /\b(close|hide|remove|away|off|don'?t|no|vend?[ao]m|venam|vena|moodu|edu|eduthu)\b|வேண்டாம்|வேணாம்|வேண்டா|வேணா(?!ும்)|மூடு|க்ளோஸ்|குளோஸ்|எடு|ரிமூவ்|மறை/i, ABOUT = /\b(what|how|why|who|when|which|enna|epp?adi|en)\b|என்ன|எப்படி|ஏன்/i;
   const boxed = (on) => form.classList.toggle("box", on);
   // "Hey Lusy", however the listener writes it: what was said after her name, or null if she was not called
-  const HER = "lu+[csz]+(?:y|i|ie|ee|ey|ia)|loo+[csz]+(?:y|i|ie|ee|ey)|lucky|ல[ூுொ]+[சஸஷ]்?[சஸ]?[ிீ]|லக்கி", HI = "hey+|hay|hei|hi+|hello|hallo|helo|okay|ok|a|ஹே+(?:ய்)?|ஹெய்|ஹேய்|ஏ(?:ய்)?|ஹாய்|ஹாய|ஹலோ|ஹெலோ|ஹலே", CALLED = new RegExp(`(?:^|\\s)(?:${HI})\\s*(?:${HER})(?=\\s|$)`, "i"), ALONE = new RegExp(`^(?:(?:say|open|please|call|ஓபன்|ஓப்பன்)\\s+)?(?:${HER})(?=\\s|$)`, "i");
+  const HER = "lu+[csz]+(?:y|i|ie|ee|ey|ia)|loo+[csz]+(?:y|i|ie|ee|ey)|lucky|ல[ூுொ]+[சஸஷ]்?[சஸ]?[ிீ]|லக்கி|ल[ुू][सश][िी]|ల[ుూ][సశష][ిీ]|ല[ുൂ][സശഷ][ിീ]|ಲ[ುೂ][ಸಶಷ][ಿೀ]|ল[ুূ][সশষ][িী]|લ[ુૂ][સશ][િી]|люси|ルーシー|露西|루시|لوسي", HI = "hey+|hay|hei|hi+|hello|hallo|helo|okay|ok|a|ஹே+(?:ய்)?|ஹெய்|ஹேய்|ஏ(?:ய்)?|ஹாய்|ஹாய|ஹலோ|ஹெலோ|ஹலே|हे|हाय|हेलो|हैलो|హే|హాయ్|హలో|ഹേ|ഹായ്|ഹലോ|ಹೇ|ಹಾಯ್|ಹಲೋ|হে|হাই|হ্যালো|hola|salut|эй|привет", CALLED = new RegExp(`(?:^|\\s)(?:${HI})\\s*(?:${HER})(?=\\s|$)`, "i"), ALONE = new RegExp(`^(?:(?:say|open|please|call|ஓபன்|ஓப்பன்)\\s+)?(?:${HER})(?=\\s|$)`, "i");
   const plain = (q) => q.replace(/[.,!?'"।]/g, " ").replace(/\s+/g, " ").trim();
-  function called(q) { const t = plain(q), m = CALLED.exec(t) || (!/^(lucky|லக்கி)/i.test(t) && ALONE.exec(t)); return m ? t.slice(m.index + m[0].length).trim().replace(/^(to )?(open|come|ஓபன்|ஓப்பன்|வா|வாங்க)( here| up| pannu| panu| பண்ணு| பண்ணுங்க)?$/i, "") : null; }
+  const OPENS = /(^|\s)(open|start|launch|call|bring|show|ஓபன்|ஓப்பன்|திற|திறங்க|கூப்பிடு|கூப்பிடுங்க|வர ?சொல்லு|ओपन|खोलो|खोलिए|बुलाओ|ఓపెన్|ഓപ്പൺ|ഓപ്പണ്‍|ഓപ്പൻ|ಓಪನ್|ওপেন|খোলো)(?=\s|$)/i, NAMED = new RegExp(`(^|\\s)(?:${HER})(?:ய|யை|யைக்|யக்)?(?=\\s|$)`, "i"), NOT = /\b(don'?t|do not|not|vend?[ao]m|venam|vena)\b|வேண்டாம்|வேணாம்|^(what|how|why|who|when)\b/i;      // "Iron Man, open Lusy"
+  function called(q) { const t = plain(q); if (NAMED.test(t) && OPENS.test(t) && !NOT.test(t) && t.split(" ").length < 10) return ""; const m = CALLED.exec(t) || (!/^(lucky|லக்கி)/i.test(t) && ALONE.exec(t)); return m ? t.slice(m.index + m[0].length).trim().replace(/^(to )?(open|come|ஓபன்|ஓப்பன்|வா|வாங்க)( here| up| pannu| panu| பண்ணு| பண்ணுங்க)?$/i, "") : null; }
   // "gesture control off", "Jarvis, turn off", "ஜார்விஸ் ஆஃப் பண்ணு": gesture control ends
-  const OFF = "off|of|stop|close|shut ?down|switch off|turn off|bye|goodbye|ஆஃப்|ஆப்|ஆஃப|ஆஃபு|ஓஃப்|ஸ்டாப்|நிறுத்து|க்ளோஸ்|குளோஸ்|மூடு|பை", OFFS = new RegExp(`(?:^|\\s)(?:${OFF})(?=\\s|$)`, "i"), HIM = /\b(jarvis|jarvi|service|controls?|camera|gestures?|gest[aeo]r|jest[aeo]r|guest(ure|er)|gaster|guster|iron ?man|robot)\b|கண்ட்ரோ|கன்ட்ரோ|கண்ட்றோ|கேமரா|ஜார்?வி[ஸஷச]|ஜா[ர்]*வீஸ்|கெஸ்ட|ஜெஸ்ட|ஜஸ்ட[ரச]|கெஸ்ச|ஜெஸ்ச|அய[னர]்?\s?மேன்|அயன்மேன்|ஐயன்|ரோபோ/i, ONLY = /^(please )?(turn off|switch off|shut ?down|(turn|switch) (it|yourself) off|off( pannu| panu| pannunga)?|(ஆஃப்|ஆப்)( பண்ணு| பண்ணுங்க| பண்ணிடு)?)$/i;
+  const OFF = "off|of|stop|close|shut ?down|switch off|turn off|bye|goodbye|ஆஃப்|ஆப்|ஆஃப|ஆஃபு|ஓஃப்|ஸ்டாப்|நிறுத்து|க்ளோஸ்|குளோஸ்|மூடு|பை|ऑफ|ऑफ़|बंद|ఆఫ్|ఆపు|ഓഫ്|ಆಫ್|অফ|বন্ধ", OFFS = new RegExp(`(?:^|\\s)(?:${OFF})(?=\\s|$)`, "i"), HIM = /\b(jarvis|jarvi|service|controls?|camera|gestures?|gest[aeo]r|jest[aeo]r|guest(ure|er)|gaster|guster|iron ?man|robot)\b|कंट्रोल|कण्ट्रोल|जेस्चर|आयरन|కంట్రోల్|కంట్రోల|జెస్చర్|കൺട്രോൾ|കണ്‍ട്രോള്‍|ಕಂಟ್ರೋಲ್|কন্ট্রোল|கண்ட்ரோ|கன்ட்ரோ|கண்ட்றோ|கேமரா|ஜார்?வி[ஸஷச]|ஜா[ர்]*வீஸ்|கெஸ்ட|ஜெஸ்ட|ஜஸ்ட[ரச]|கெஸ்ச|ஜெஸ்ச|அய[னர]்?\s?மேன்|அயன்மேன்|ஐயன்|ரோபோ/i, ONLY = /^(please )?(turn off|switch off|shut ?down|(turn|switch) (it|yourself) off|off( pannu| panu| pannunga)?|(ஆஃப்|ஆப்)( பண்ணு| பண்ணுங்க| பண்ணிடு)?)$/i;
   const ends = (q, name) => { const t = plain(q); return ONLY.test(t) || (name.test(t) && OFFS.test(t) && !/^(what|how|why|who|when|which|is|are|can)\b|என்ன(?=\s|$)|எப்படி|ஏன்/i.test(t) && t.split(" ").length < 10); };
   function command(q, my) {
     const tamil = tongue(q) === "ta";
+    const to = T.wanted(q); if (to) lang(to);      // "speak in Hindi": from now on he listens in Hindi; the AI answers in it by itself
     if (who === "lusy") { if (!ends(q, new RegExp(HER, "i"))) return false; answering = true; const text = tamil ? "சரி, பை." : "Okay, bye."; line("ai", text); status(""); speak(text).then(() => { if (my === run) sleep(); }); return true; }
-    const her = called(q); if (her !== null) { wake(her, tongue(q)); return true; }
+    const her = called(q); if (her === "" || (her && CALLED.test(plain(q)))) { wake(her, tongue(q)); return true; }
     if (ends(q, HIM)) { status(""); end(); return true; }
     if (!BOX.test(q) || ABOUT.test(q) || q.split(/\s+/).length > 9) return false; const on = !AWAY.test(q), ta = tongue(q) === "ta"; boxed(on); if (on) { if (window.ROBOT_HANDS && window.ROBOT_HANDS.burned()) window.ROBOT_HANDS.unburn(); input.focus({ preventScroll: true }); }
     say(on ? (ta ? "இதோ, சர்ச் பாக்ஸ்." : "Here is the search box.") : (ta ? "சரி, எடுத்துட்டேன்." : "Okay, it's gone."), my); return true;
   }
   // audio: a recording for Gemini, which hears by itself which language it is and writes it down
   async function ask(q, audio) {
-    q = q.trim(); if (!q && !audio) return; if (q && who === "none") return calls(q); const my = ++run; ear(false); hush(); answering = true; boot.classList.add("talked"); if (q) line("me", q); input.value = ""; if (q && command(q, my)) return; status("Thinking");
-    let text = "", box = null; await Promise.race([asked, wait(4000)]); if (my !== run) return;
-    if (caps.ai) try { const r = await caps.ai(window.buildPrompt(q, history, false, who), { modelTier: "default", effort: "low", cache: false, onText: ({ text: t }) => { if (my !== run) return; box = box || line("ai", ""); box.textContent = t; log.scrollTop = log.scrollHeight; } }); text = ((r && r.text) || "").trim(); } catch (e) { if (e && e.code === "not_granted") caps.ai = null;  }
+    q = q.trim(); if (!q && !audio) return; if (q && who === "none") return calls(q); const my = ++run; ear(false); hush(); answering = true; boot.classList.add("talked"); if (q) line("me", q); input.value = ""; if (q && command(q, my)) return; status("Thinking"); since = performance.now();
+    let text = "", box = null, early = null, begun = ""; await Promise.race([asked, wait(4000)]); if (my !== run) return;
+    if (caps.ai) try { const r = await caps.ai(window.buildPrompt(q, history, false, who), { modelTier: "quick", cache: false, onText: ({ text: t }) => { if (my !== run) return; box = box || line("ai", ""); box.textContent = t;
+      if (!early && canSpeak(t)) { const m = /^[\s\S]{12,}?(?:[.!?।؟](?=\s)|[。！？])/.exec(t); if (m && t.length > m[0].length + 3) { begun = m[0]; early = speak(begun).catch(() => false); } }      // the first sentence is said while the rest is still being written
+      log.scrollTop = log.scrollHeight; } }); text = ((r && r.text) || "").trim(); } catch (e) { if (e && e.code === "not_granted") caps.ai = null;  }
     else if (caps.gem) try { const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(audio ? { audio, history, who } : { q, history, who }) }); if (r.ok) { const a = await r.json(); if (my !== run) return; text = (a.text || "").trim(); if (audio) { q = (a.heard || "").trim(); if (!q) return heard(""); if (who === "none") return calls(q); misses = 0; line("me", q); if (command(q, my)) return; } } } catch (_) { /* told below */ }
     if (my !== run) { if (box && !text) box.remove(); return; }
     if (!text) { if (box) box.remove(); return say(caps.ai || caps.gem ? "Sorry, I couldn't answer just now. Please send it again." : "I can't answer here yet, because no AI is connected to this page.", my); }
-    history.push([q, text]); if (history.length > 6) history.shift(); if (box) box.remove(); await say(text, my);
+    if (!caps.dict) { const own = tongue(text); if (own !== hears && !T.names(q) && text.length > 12) lang(own); }      // you changed the language: the ear follows. Claude's listener would need a tap for that, so there only when you ask
+    history.push([q, text]); if (history.length > 6) history.shift(); if (box) box.remove(); if (early && text.startsWith(begun)) { const ok = await early; if (my !== run) return; if (ok) return say(text, my, text.slice(begun.length).trim()); } await say(text, my);
   }
-  async function say(text, my = ++run) {
-    answering = true; line("ai", text); status(""); const ok = await speak(text); if (my !== run) return; 
+  async function say(text, my = ++run, rest = text) {
+    answering = true; line("ai", text); if (rest === text) status(""); const ok = !rest || await speak(rest); since = 0; if (my !== run) return;
     owed = !ok && caps.tts ? text : ""; status(ok ? "" : owed ? "Click once to hear me" : "No voice on this browser"); if (!talkingOn) return;
     if (window.ROBOT_CAMERA) await Promise.race([window.ROBOT_CAMERA.asked(), wait(15000)]); if (my === run && talkingOn) listen();      // one question at a time: first the camera, then the mic
   }
@@ -128,7 +138,7 @@ window.ROBOT_TALK = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let watch = 0, rec = null, partly = "", hearing = false, words = "", settled = "", quiet = 0;
   function talk(on) { talkingOn = on; misses = 0; if (on) form.classList.remove("nomic"); mic.lastChild.textContent = on ? "Stop" : "Talk"; mic.classList.toggle("on", on); mic.setAttribute("aria-pressed", on); if (!on) { tap = false; ear(false); shut(); if (/^(Listening|Tap)/.test(stateEl.textContent)) status(""); } }
   // Claude's listener may only be opened by a tap, so once open it stays open (live) and what comes while he thinks or speaks is not counted
-  let live = false, tap = false; const shut = async () => { if (!live) return; live = hearing = false; try { await Promise.race([caps.dict.stop(), wait(2500)]); } catch (_) {} };
+  let live = false, liveIn = "", tap = false; const shut = async () => { if (!live) return; live = hearing = false; try { await Promise.race([caps.dict.stop(), wait(2500)]); } catch (_) {} };
   function ear(on) { clearTimeout(quiet); clearTimeout(watch); stopTape(); partly = ""; if (on) return; words = settled = ""; hearing = false; if (rec) { const r = rec; rec = null; try { r.abort(); } catch (_) {} } }
   function none(why) { talk(false); form.classList.add("nomic"); status(why); }      // the mic is shown crossed out; the box still comes only when it is asked for
   // no words on the page: only when you press the mic or Send yourself is a problem told, for a few seconds
@@ -136,23 +146,19 @@ window.ROBOT_TALK = (() => {
   // nobody is here: only her name counts, everything else is dropped at once and goes nowhere
   function calls(q) { const rest = called(q); if (rest === null) { status(""); return heard(""); } wake(rest, tongue(q)); }
   function wake(rest, own) {
-    offers(false); ending = false; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off(); boxed(false); boot.classList.remove("talked"); boot.classList.add("gone"); who = look = "lusy"; run++; ear(false); hush(); history.length = 0; log.textContent = ""; answering = true; const ta = own === "ta"; window.ROBOT_LUSY.show();
-    const my = run; status(""); setTimeout(() => { if (my !== run) return; if (rest.split(" ").length > 1) ask(rest); else say(ta ? "ஹாய்! நான் லூசி. சொல்லுங்க." : "Hi, I'm Lucy. How can I help you?", my); }, 1300);
+    ending = false; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off(); boxed(false); boot.classList.remove("talked"); boot.classList.add("gone"); who = look = "lusy"; run++; ear(false); hush(); history.length = 0; log.textContent = ""; answering = true; const mine = own === "en" && hears !== "en" ? hears : own; window.ROBOT_LUSY.show();
+    const my = run; status(""); setTimeout(() => { if (my !== run) return; if (rest.split(" ").length > 1) ask(rest); else say(T.hello(mine), my); }, 1300);
   }
-  // gesture control is over (its 30 seconds, its button, or your word): he says so, and from now on only her name counts
-  let ending = false; const offer = document.createElement("button"); offer.type = "button"; offer.className = "offer"; offer.hidden = true; boot.append(offer);
-  offer.addEventListener("click", () => { if (who !== "lusy") wake("", "en"); });
-  function offers(on) { offer.hidden = !on; boot.classList.toggle("offers", on); if (on) words2(); }
-  function words2() { const shut = !talkingOn || /^Tap/.test(stateEl.textContent), key = shut ? "shut" : "open"; if (offer.dataset.key === key) return; offer.dataset.key = key; offer.innerHTML = shut ? "Tap here to open <b>Lusy</b>" : "Say <b>“Lusy”</b> to open"; }
-  setInterval(() => { if (!offer.hidden) words2(); }, 300);
+  // gesture control is over (its button, or your word): he says so and how to open Lusy, and goes on talking with you
+  let ending = false;
   async function end() {
     if (who !== "robot" || ending || !up) return; ending = true; boot.classList.add("ended"); if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off();
     for (let i = 0; i < 80 && (/^(Thinking|Speaking)/.test(stateEl.textContent) || sound.on); i++) await wait(250);      // he finishes what he is saying
-    if (who !== "robot" || !up) { ending = false; return; } run++; ear(false); const my = run; answering = true; const text = "Gesture control off. I created Lucy. Say Lucy, to open."; line("ai", text); status(""); offers(true); await Promise.race([speak(text), wait(16000)]);
-    ending = false; if (who !== "robot" || !up) return; who = "none"; window.ROBOT_LUSY.load(); if (my === run) { status(""); if (talkingOn) listen(); }
+    if (who !== "robot" || !up) { ending = false; return; } run++; ear(false); const my = run; answering = true; const text = "Gesture control off. I created Lucy. Say Lucy, to open."; line("ai", text); status(""); await Promise.race([speak(text), wait(16000)]);
+    ending = false; if (who !== "robot" || !up) return; window.ROBOT_LUSY.load(); if (my === run) { status(""); if (talkingOn) listen(); }
   }
   // Lusy was sent away: black, and the mic waits for her name again
-  function sleep() { who = "none"; run++; hush(); boxed(false); log.textContent = ""; history.length = 0; owed = ""; status(""); window.ROBOT_LUSY.hide(); offers(true); if (talkingOn) listen(); }
+  function sleep() { who = "none"; run++; hush(); boxed(false); log.textContent = ""; history.length = 0; owed = ""; status(""); window.ROBOT_LUSY.hide(); if (talkingOn) listen(); }
   function heard(q) { if (q) { misses = 0; return ask(q); } if (!talkingOn) return; misses++; const my = run; setTimeout(() => talkingOn && my === run && !document.hidden && listen(), Math.min(1500, 200 + (who === "none" ? 0 : misses * 100))); }
   let openEar = () => {}; const answersNow = () => /^(Thinking|Speaking)/.test(stateEl.textContent);
   function wire(d) {
@@ -161,19 +167,19 @@ window.ROBOT_TALK = (() => {
     const own = (t) => { const w = bare(t), said = new Set(bare(spoken)); return performance.now() - ended < (w.length > 2 ? 4000 : 900) && w.length > 0 && w.filter((x) => said.has(x)).length / w.length > 0.7; };
     const send = () => { if (!hearing) return; const q = words; hearing = false; words = settled = ""; clearTimeout(quiet); heard(q); };
     const got = (t, pause) => { words = t.trim(); clearTimeout(quiet); if (who === "none" && called(words) === "") pause = 450; if (words) quiet = setTimeout(send, pause); };
-    d.onPartial(({ text }) => { if (!hearing) return; if (text && own(text)) return; got(settled + " " + text, 1100); });
-    d.onFinal(({ text }) => { if (!hearing) return; if (own(text)) return; settled = (settled + " " + text).trim(); got(settled, 500); });
+    d.onPartial(({ text }) => { if (!hearing) return; if (text && own(text)) return; got(settled + " " + text, 900); });
+    d.onFinal(({ text }) => { if (!hearing) return; if (own(text)) return; settled = (settled + " " + text).trim(); got(settled, 350); });
     openEar = () => { ended = performance.now(); hearing = true; words = settled = ""; status("Listening"); };
     d.onState(({ state, reason }) => {
       if (state === "listening") { live = true; tap = false; if (talkingOn && !sound.on && !/^Thinking/.test(stateEl.textContent)) openEar(); else if (!talkingOn) shut(); return; }
       if (state !== "idle") return; const was = hearing, q = words; live = hearing = false; clearTimeout(quiet); if (reason === "stopped" || !talkingOn) return;
-      if (reason === "viewer_stopped") talk(false); else if (reason === "unavailable" && hears === "ta") noTamil(); else if (was && q) { words = settled = ""; heard(q); } else if (was && !document.hidden) setTimeout(() => talkingOn && !live && !sound.on && !answersNow() && listen(), 400);
+      if (reason === "viewer_stopped") talk(false); else if (reason === "unavailable" && hears !== "en") unheard(); else if (was && q) { words = settled = ""; heard(q); } else if (was && !document.hidden) setTimeout(() => talkingOn && !live && !sound.on && !answersNow() && listen(), 400);
     });
   }
-  // the language he listens to, where the listener has to be told: Tamil or English
+  // the language he listens to, where the listener has to be told: any in robot-tongues.js
   let hears = "en"; try { hears = localStorage.getItem("hears") || (/^ta/i.test(navigator.language) ? "ta" : "en"); } catch (_) {}
-  function lang(to) { hears = to; langBtn.textContent = to === "ta" ? "தமிழ்" : "EN"; try { localStorage.setItem("hears", to); } catch (_) {} } lang(hears);
-  langBtn.addEventListener("click", () => { lang(hears === "ta" ? "en" : "ta"); if (talkingOn && !/^(Thinking|Speaking)/.test(stateEl.textContent)) { ear(false); shut(); setTimeout(() => talkingOn && listen(), 350); } });
+  function lang(to) { hears = to; langBtn.textContent = to === "ta" ? "தமிழ்" : to.toUpperCase(); if (live && to !== liveIn) shut(); try { if (/^(en|ta)$/.test(to)) localStorage.setItem("hears", to); } catch (_) {} } lang(hears);
+  langBtn.addEventListener("click", () => { const go = ["en", "ta", "hi", "te", "ml", "kn"]; lang(go[(go.indexOf(hears) + 1) % go.length]); if (talkingOn && !/^(Thinking|Speaking)/.test(stateEl.textContent)) { ear(false); shut(); setTimeout(() => talkingOn && listen(), 350); } });
   let micNo = false, srNo = false; const records = () => !(who === "none" && SR && !srNo) && caps.gem && !micNo && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   asked.then(() => { langBtn.hidden = records() || !(caps.dict || SR); });
   /* with Gemini: record until you stop talking, then send it */
@@ -199,18 +205,18 @@ window.ROBOT_TALK = (() => {
     tape = { stream, from, node, get busy() { return !!first; }, tick: setInterval(() => {
       const now = performance.now(); if (my !== run || !talkingOn) return stopTape();
       if (first && spoke < 0.15 && now - last > 900) { first = spoke = 0; chunks.length = 0; }      // only a knock
-      if (first && (now - last > 750 || now - first > 25000)) { stopTape(); ask("", wav(chunks, rate)); } else if (!first && now - t0 > 9000) { stopTape(); heard(""); }
+      if (first && (now - last > 600 || now - first > 25000)) { stopTape(); ask("", wav(chunks, rate)); } else if (!first && now - t0 > 9000) { stopTape(); heard(""); }
     }, 60) };
   }
-  // Claude's listener may not know Tamil: then the browser's own is tried
-  let dictNo = false;
-  function noTamil() { if (dictNo) return; dictNo = true; if (SR && talkingOn) return listen(); lang("en"); talk(false); status("I can't hear Tamil here. Type in Tamil, or speak English"); }
+  // Claude's listener may not know a language: then the browser's own is tried
+  const dictNo = new Set();
+  function unheard() { if (dictNo.has(hears)) return; dictNo.add(hears); if (SR && talkingOn) return listen(); lang("en"); talk(false); status("I can't hear that language here. Please speak English"); }
   function listen() {
     hush(); run++; ear(false); if (records()) return record();
-    if (caps.dict && !(hears === "ta" && dictNo)) { if (live) return openEar(); const my = run; caps.dict.start(hears === "ta" ? { language: "ta" } : { language: "en" }).catch((e) => { if (hears === "ta" && e && e.code === "unavailable") return noTamil(); if (my !== run && e && e.code === "stopped") return; if (e && e.code === "not_granted") { caps.dict = null; none("The mic is not allowed"); } else if (e && e.code === "unavailable") { caps.dict = null; listen(); } else if (talkingOn) { tap = true; status("Tap anywhere, then speak"); } }); return; }
+    if (caps.dict && !dictNo.has(hears)) { if (live) return openEar(); const my = run; liveIn = hears; caps.dict.start({ language: hears }).catch((e) => { if (hears !== "en" && e && e.code === "unavailable") return unheard(); if (my !== run && e && e.code === "stopped") return; if (e && e.code === "not_granted") { caps.dict = null; none("The mic is not allowed"); } else if (e && e.code === "unavailable") { caps.dict = null; listen(); } else if (talkingOn) { tap = true; status("Tap anywhere, then speak"); } }); return; }
     if (!SR) return none("The mic doesn't work here. Open me in Chrome");
-    const r = rec = new SR(); let final = "", bad = false; const alive = () => { clearTimeout(watch); watch = setTimeout(() => { if (rec !== r) return; rec = null; try { r.abort(); } catch (_) {} heard(""); }, 15000); }; alive(); r.lang = hears === "ta" ? "ta-IN" : "en-IN"; r.interimResults = true;
-    r.onstart = () => { alive(); status("Listening"); }; r.onresult = (e) => { alive(); let now = ""; for (let i = e.resultIndex; i < e.results.length; i++) e.results[i].isFinal ? final += e.results[i][0].transcript + " " : now += e.results[i][0].transcript; partly = (final + now).trim(); if (who === "none" && called(partly) === "") { const said = partly; clearTimeout(quiet); quiet = setTimeout(() => { if (rec === r && partly === said) { ear(false); heard(said); } }, 450); } };
+    const r = rec = new SR(); let final = "", bad = false; const alive = () => { clearTimeout(watch); watch = setTimeout(() => { if (rec !== r) return; rec = null; try { r.abort(); } catch (_) {} heard(""); }, 15000); }; alive(); r.lang = T.tag(hears); r.interimResults = true;
+    r.onstart = () => { alive(); status("Listening"); }; r.onresult = (e) => { alive(); let now = ""; for (let i = e.resultIndex; i < e.results.length; i++) e.results[i].isFinal ? final += e.results[i][0].transcript + " " : now += e.results[i][0].transcript; partly = (final + now).trim(); if (who !== "none" && partly) { const said = partly; clearTimeout(quiet); quiet = setTimeout(() => { if (rec === r && partly === said) { ear(false); heard(said); } }, now ? 1000 : 350); } if (who === "none" && called(partly) === "") { const said = partly; clearTimeout(quiet); quiet = setTimeout(() => { if (rec === r && partly === said) { ear(false); heard(said); } }, 450); } };
     r.onerror = (e) => { if (e.error === "network" && caps.gem) srNo = true; if (/not-allowed|service-not-allowed|audio-capture/.test(e.error) && rec === r) { bad = true; rec = null; none("The mic doesn't work here. Open me in Chrome"); } };
     r.onend = () => { if (rec !== r || bad) return; clearTimeout(watch); rec = null; partly = ""; heard(final.trim()); };
     try { r.start(); } catch (_) { none("The mic doesn't work here"); }
@@ -234,7 +240,7 @@ window.ROBOT_TALK = (() => {
     stand() { if (up) return; up = true; boot.classList.add("talks"); talk(true); say(`Hi! What would you like to talk about?`); },
     // gesture control is over; who is here; what they are doing now, and why they cannot
     end, sleep, get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
-    rest() { up = ending = false; who = "robot"; offers(false); boot.classList.remove("ended"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
+    rest() { up = ending = false; who = "robot"; boot.classList.remove("ended"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
     change(to) { if (who === "lusy") return; look = to; if (up && who === "robot" && !ending) { ear(false); say(LOOKS[look].hello); } },
   };
 })();

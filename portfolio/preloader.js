@@ -12,7 +12,7 @@
 ========================================================= */
 (() => {
   const boot = document.getElementById("boot"), cv = document.getElementById("bootCv"), cv3 = document.getElementById("boot3d"), R3 = window.ROBOT3D, nEl = document.getElementById("bootN"), skipBtn = document.getElementById("bootSkip");
-  const talker = window.ROBOT_TALK, onBar = (e) => !!(e.target.closest && e.target.closest(".talk, .hands, .offer"));      // robot-voice.js: he speaks and listens once he stands
+  const talker = window.ROBOT_TALK, onBar = (e) => !!(e.target.closest && e.target.closest(".talk, .hands"));      // robot-voice.js: he speaks and listens once he stands
   const TITLE = ((window.PROFILE || {}).name || "Hello").toUpperCase();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const TEAL = "95,240,228";
@@ -143,10 +143,10 @@
     tone(n, 105, 38, w, 0.24); hiss(n, "lowpass", 420, w * 0.9, 0.14); hiss(n + 0.01, "bandpass", rr(1500, 2300), w * 0.25, 0.05); tone(n + 0.01, rr(300, 360), 300, w * 0.09, 0.22);
     if (s < 5) { tone(n + 0.16, 120, 210, 0.04, 0.42); hiss(n + 0.16, "bandpass", 900, 0.03, 0.4); }
   }
-  let fellFor = -1, offFor = 0, goneFor = 0;
+  let fellFor = -1, goneFor = 0;
   const down = () => (R3.fallen ? R3.fallen() : -1);
   function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 0.95); for (const [at, f0, l] of [[0.6, 520, 0.3], [1.2, 600, 0.32], [1.8, 720, 0.38], [2.4, 900, 0.46]]) hiss(n + at, "lowpass", f0, l, 0.95); hiss(n + 0.78, "lowpass", 1000, 0.6, 0.4); hiss(n + 0.78, "bandpass", 2100, 0.14, 0.25); hiss(n, "bandpass", 1900, 0.2, 1.7); tone(n, 70, 120, 0.3, 1.8); } }
-  function lift() { R3.mend(); if (talker) { talker.rest(); talker.change("armour"); } if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); snapped = 0; fellFor = -1; offFor = goneFor = 0; lit = false; boot.classList.remove("down", "gone"); hint.textContent = hintText; }
+  function lift() { R3.mend(); if (talker) { talker.rest(); talker.change("armour"); } if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); snapped = 0; fellFor = -1; goneFor = 0; lit = false; boot.classList.remove("down", "gone"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
   function word(text, t, on, off, at, size, left) {               // a big word lands, and goes
@@ -498,7 +498,7 @@
       { const s = R3.steps(); if (s > trod) stomp(s); trod = s; }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
       if (boot.classList.contains("gone")) goneFor += dt;           // Lusy was called
-      else if (fell > R3.upAt) { const C = alone && window.ROBOT_CAMERA; if (C) C.open(); if (talker) { talker.stand(); if (alone && !(C && C.on)) { offFor += dt; if (offFor > 30) talker.end(); } else offFor = 0; }      // no camera here: after as long he is done, too
+      else if (fell > R3.upAt) { const C = alone && window.ROBOT_CAMERA; if (C) C.open(); if (talker) talker.stand();
         boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
