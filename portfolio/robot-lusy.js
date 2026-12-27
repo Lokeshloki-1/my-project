@@ -1,95 +1,94 @@
-/* LUSY, the second assistant, in black and orange. Iron Man goes, the screen is black, and she comes in:
-   a drop falls out of the upper right corner, splashes on the floor, crawls three steps on tendrils like a living liquid,
-   leaps to the middle, bursts into spikes and closes into her glass ball. Then she says hello. She moves with her voice.
+/* LUSY, the second assistant, in black and orange: one AI for the whole business. Iron Man goes, the screen is black, and she comes in:
+   the parts of a business light up all round, a single core in the middle reaches out and joins them, draws them all into itself,
+   and what they were made of closes into a turning globe of light, which becomes her glass ball. Then she says hello. She moves with her voice.
    robot-voice.js listens for her name and answers; this file only draws. The moving ball is lusy/orb.mp4; without it a drawn one is shown. */
 window.ROBOT_LUSY = (() => {
   const boot = document.getElementById("boot"), el = document.createElement("div"); el.className = "ai"; el.hidden = true;
-  el.innerHTML = '<div class="ai__bg" aria-hidden="true"><i></i><i></i><i></i></div><canvas class="ai__goo" aria-hidden="true"></canvas><div class="ai__in" role="img" aria-label="Lusy"><i class="ai__glow"></i><i class="ai__wave"></i><i class="ai__wave"></i><i class="ai__wave"></i><div class="ai__ball"><video muted loop playsinline preload="none" disablepictureinpicture aria-hidden="true"></video></div></div><p class="ai__name" aria-hidden="true">' + [..."LUSY"].map((c, i) => `<span style="--n:${i}">${c}</span>`).join("") + '</p><p class="ai__s" role="status"></p>';
-  boot.append(el); const video = el.querySelector("video"), note = el.querySelector(".ai__s"), goo = el.querySelector(".ai__goo"), seat = el.querySelector(".ai__in"), still = matchMedia("(prefers-reduced-motion: reduce)");
+  el.innerHTML = '<div class="ai__bg" aria-hidden="true"><i></i><i></i><i></i></div><canvas class="ai__net" aria-hidden="true"></canvas><canvas class="ai__net" aria-hidden="true"></canvas><div class="ai__in" role="img" aria-label="Lusy"><i class="ai__glow"></i><i class="ai__wave"></i><i class="ai__wave"></i><i class="ai__wave"></i><div class="ai__ball"><video muted loop playsinline preload="none" disablepictureinpicture aria-hidden="true"></video></div></div><p class="ai__name" aria-hidden="true">' + [..."LUSY"].map((c, i) => `<span style="--n:${i}">${c}</span>`).join("") + '</p><p class="ai__tag">One AI. Your whole business.</p><p class="ai__s" role="status"></p>';
+  boot.append(el); const video = el.querySelector("video"), note = el.querySelector(".ai__s"), [dust, net] = el.querySelectorAll(".ai__net"), seat = el.querySelector(".ai__in"), still = matchMedia("(prefers-reduced-motion: reduce)");
   let on = false, v = 0, raf = 0, gone = 0, ready = false, born = 0, ink = null;
   video.muted = true; video.addEventListener("error", () => el.classList.add("plain"));
   const play = () => { if (!on || document.hidden || still.matches) video.pause(); else video.play().catch(() => {}); };
   document.addEventListener("visibilitychange", play); still.addEventListener("change", play); addEventListener("click", () => { if (on && video.paused) play(); });
   // fetched and made ready beforehand, so that she comes at once
-  function load() { if (ready) return; ready = true; video.poster = "lusy/orb.jpg"; video.src = "lusy/orb.mp4"; video.preload = "auto"; video.load(); try { ink = liquid(); } catch (_) { ink = null; } }
+  function load() { if (ready) return; ready = true; video.poster = "lusy/orb.jpg"; video.src = "lusy/orb.mp4"; video.preload = "auto"; video.load(); try { ink = network(); } catch (_) { ink = null; } }
 
   /* ---------- how she comes in, in seconds ---------- */
-  const FALL = 0.72, REST = 1.12, STEP = 0.56, STEPS = 3, CROUCH = REST + STEP * STEPS, LEAP = CROUCH + 0.22, THERE = LEAP + 0.42, BALL = THERE + 0.62, DONE = BALL + 0.4;
-  const BALLS = 16, ARMS = 14, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t, ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); }, out = (x) => 1 - (1 - clamp(x)) ** 3, hop = (x) => Math.sin(Math.PI * clamp(x)), any = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+  const PARTS = [
+    ["Sales", "M4 20V13M10 20V9M16 20V5M3 20H21"], ["Finance", "M7 4H17M7 8.5H17M7 4C15 4 15 13 7 13L15 20"], ["HR", "M12 11a3.6 3.6 0 1 0 0-7.2a3.6 3.6 0 0 0 0 7.2M4.5 20.5c.6-9 14.4-9 15 0"], ["Marketing", "M12 20.5a8.5 8.5 0 1 0 0-17a8.5 8.5 0 0 0 0 17M12 16a4 4 0 1 0 0-8a4 4 0 0 0 0 8M12 12L20 4"],
+    ["Support", "M4 5H20V16H11L7 20V16H4Z M8 10.5H8.1M12 10.5H12.1M16 10.5H16.1"], ["Stock", "M12 3L20 7.5V16.5L12 21L4 16.5V7.5ZM4 7.5L12 12L20 7.5M12 12V21"], ["Projects", "M4 6L6 8L9 4.5M12 6.5H20M4 12.5L6 14.5L9 11M12 13H20M4 19L6 21L9 17.5M12 19.5H20"], ["Reports", "M12 3.5V12H20.5A8.5 8.5 0 1 1 12 3.5M15.5 3.8A8.5 8.5 0 0 1 20.2 8.5H15.5Z"],
+  ];
+  const N = PARTS.length, LIGHT = 0.12, EACH = 0.08, JOIN = 0.86, JOINED = 1.5, DRAW = 2.25, GLOBE = 3.3, BALL = 4.1, DONE = BALL + 0.45, DOTS = 3600;
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t, ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); }, out = (x) => 1 - (1 - clamp(x)) ** 3, spring = (x) => { x = clamp(x); return 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2; };
 
-  // the liquid: balls and arms that melt into each other, lit as one wet body
-  function liquid() {
-    const gl = goo.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" }); if (!gl) return null;
+  // the dots of light: each belongs to one part, flies to it, is drawn into the middle and takes its place on the globe
+  function network() {
+    const gl = dust.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" }), c = net.getContext("2d"); if (!gl || !c) return null;
     const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }, prog = gl.createProgram();
-    gl.attachShader(prog, make(gl.VERTEX_SHADER, "attribute vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }"));
-    gl.attachShader(prog, make(gl.FRAGMENT_SHADER, `precision highp float;
-      uniform vec2 size; uniform vec3 ball[${BALLS}]; uniform vec4 arm[${ARMS}]; uniform vec2 wide[${ARMS}]; uniform float melt, thick, heat, time, fade, ground, unit; uniform vec3 pool;
-      float join(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
-      float field(vec2 p) {
-        float d = 9.; p += .0035 * unit * vec2(sin(p.y * 58. / unit + time * 5.), sin(p.x * 51. / unit - time * 4.));
-        for (int i = 0; i < ${BALLS}; i++) { if (ball[i].z > 0.) d = join(d, length(p - ball[i].xy) - ball[i].z, melt); }
-        for (int i = 0; i < ${ARMS}; i++) { if (wide[i].x > 0.) { vec2 a = arm[i].xy, b = arm[i].zw - a; float h = clamp(dot(p - a, b) / max(dot(b, b), 1e-6), 0., 1.); d = join(d, length(p - a - b * h) - mix(wide[i].x, wide[i].y, h) * (1. - .5 * sin(3.1416 * h)), melt * .7); } }
-        return d;
-      }
+    gl.attachShader(prog, make(gl.VERTEX_SHADER, `precision highp float; attribute vec4 a; attribute vec3 b;      // a: random, and which part; b: its place on the globe
+      uniform vec2 size, mid; uniform vec3 part[${N}]; uniform float t, big, dot; varying float glow; varying float warm;
+      float soft(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
       void main() {
-        vec2 p = gl_FragCoord.xy / size.y; float d = field(p), px = 1.2 / size.y; vec3 col = vec3(0.); float a = 0.;
-        // its light on the floor, and in the air round it
-        vec2 f = (p - vec2(pool.x, ground)) / vec2(.34, .035) / unit; col += vec3(1., .3, .03) * pool.z * exp(-dot(f, f)) * .5; col += vec3(1., .28, .02) * (.1 + .32 * heat) * exp(-max(d, 0.) * 15. / unit);
-        if (d < px) {
-          float e = .0025 * unit; vec2 g = vec2(field(p + vec2(e, 0.)) - d, field(p + vec2(0., e)) - d) / e; g /= max(length(g), 1.);
-          float k = clamp(-d / thick, 0., 1.), z = sqrt(max(1. - (1. - k) * (1. - k), 0.)); vec3 n = normalize(vec3(g * (1. - k), z + .03));
-          vec2 q = (p - pool.xy) / (thick + .02 * unit) * 1.5; q += .7 * vec2(sin(q.y * 1.3 + time * 1.4), cos(q.x * 1.1 - time * 1.1)); q += .4 * vec2(sin(q.y * 2.3 - time), cos(q.x * 2.1 + time * 1.3)); float flow = .5 + .5 * sin(q.x + q.y * .8 + time);
-          vec3 inside = mix(vec3(.75, .13, .0), vec3(1., .47, .06), flow), skin = vec3(.03, .008, .002);
-          vec3 c = mix(skin, inside, smoothstep(.25, .95, z) * mix(.16 + .22 * flow, 1., heat));
-          float rim = pow(1. - n.z, 2.2); c += rim * vec3(1., .38, .05) * (.35 + .65 * clamp(n.x * .5 - n.y * .5 + .6, 0., 1.)) * (1. - .45 * heat);
-          float up = n.x * -.45 + n.y * .89, side = n.x * .92 + n.y * -.2;                                    // two long lamps mirrored in the wet skin
-          c += vec3(1., .86, .68) * smoothstep(.1, .0, abs(up - .62) - .05) * smoothstep(-.5, .2, n.x + .4) * .95; c += vec3(1., .55, .2) * smoothstep(.07, .0, abs(side - .78) - .02) * .6;
-          c += vec3(1., .95, .85) * pow(max(dot(n, normalize(vec3(-.42, .55, .72))), 0.), 70.) * 1.2;
-          a = smoothstep(px, -px, d); col = mix(col, c, a);
-        }
-        gl_FragColor = vec4(min(col, 1.), max(a, min(max(col.r, max(col.g, col.b)), 1.))) * fade;
-      }`)); gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-    gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, "a"); const at = gl.getAttribLocation(prog, "a"); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-    const U = {}; for (const n of ["size", "ball", "arm", "wide", "melt", "thick", "heat", "time", "fade", "ground", "unit", "pool"]) U[n] = gl.getUniformLocation(prog, n);
-    const balls = new Float32Array(BALLS * 3), arms = new Float32Array(ARMS * 4), wide = new Float32Array(ARMS * 2);
+        vec3 home = vec3(0.); for (int i = 0; i < ${N}; i++) if (abs(float(i) - a.w) < .5) home = part[i];
+        float ang = a.x * 6.2832 + t * (1.2 + a.y * 2.), r = big * (.13 + .17 * a.z);                                          // a small cloud round its part
+        vec2 cloud = home.xy + r * vec2(cos(ang), sin(ang) * mix(.35, 1., a.y));
+        vec2 far = mid + (cloud - mid) * (1.7 + 1.5 * a.z) + vec2(a.x - .5, a.y - .5) * size * .9;
+        float come = soft((t - ${LIGHT.toFixed(2)} - a.w * ${EACH.toFixed(2)} * .8 - a.z * .2) / .55); vec2 p = mix(far, cloud, come);
+        float go = soft((t - ${DRAW.toFixed(2)} - a.w * .05 - a.x * .42) / .72), turn = go * (1. - go) * 3.4;                       // the way in is a spiral
+        float spin = t * 2.4 + 9. * pow(1. - soft((t - ${DRAW.toFixed(2)}) / 1.5), 2.); vec3 g = vec3(b.x * cos(spin) + b.z * sin(spin), b.y, b.z * cos(spin) - b.x * sin(spin)); float tip = .42; g = vec3(g.x, g.y * cos(tip) - g.z * sin(tip), g.z * cos(tip) + g.y * sin(tip));
+        float close = soft((t - ${GLOBE.toFixed(2)}) / .7), swell = mix(1.5, 1., close) * (1. + .1 * sin(b.y * 9. - t * 11.) * (1. - close)); vec2 seat = mid + g.xy * big * swell / (1. - g.z * .16);
+        vec2 way = p - mid; float s = sin(turn), k = cos(turn); way = vec2(way.x * k - way.y * s, way.x * s + way.y * k); p = mix(mid + way, seat, go);
+        float front = mix(1., .3 + .7 * smoothstep(-.7, .9, g.z), go), scan = go * exp(-pow((b.y - 1.5 + 3. * fract((t - ${GLOBE.toFixed(2)}) * 1.25)) * 7., 2.));
+        glow = come * front * (.35 + .5 * a.y + .6 * go * (1. - go) * 4. * .5) + scan * .9; glow *= 1. - soft((t - ${BALL.toFixed(2)} + .1) / .4); warm = clamp(a.z * .7 + scan + go * .15, 0., 1.);
+        gl_Position = vec4(p / size * 2. - 1., 0., 1.); gl_Position.y *= -1.; gl_PointSize = dot * (1.3 + 1.7 * a.z * a.z + 1.2 * go * max(g.z, 0.) + 1.5 * scan);
+      }`));
+    gl.attachShader(prog, make(gl.FRAGMENT_SHADER, "precision mediump float; varying float glow; varying float warm; void main() { vec2 q = gl_PointCoord - .5; float d = dot(q, q) * 4.; if (d > 1.) discard; float k = (1. - d) * (1. - d) * glow; gl_FragColor = vec4(mix(vec3(1., .3, .03), vec3(1., .74, .4), warm) * k, k * .6); }"));
+    gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null; gl.useProgram(prog);
+    const data = new Float32Array(DOTS * 7); for (let i = 0; i < DOTS; i++) { const y = 1 - 2 * (i + 0.5) / DOTS, r = Math.sqrt(1 - y * y), f = i * 2.39996; data.set([Math.random(), Math.random(), Math.random(), i % N, Math.cos(f) * r, y, Math.sin(f) * r], i * 7); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); for (const [n, k, at] of [["a", 4, 0], ["b", 3, 16]]) { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, gl.FLOAT, false, 28, at); }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
+    const U = {}; for (const n of ["size", "mid", "part", "t", "big", "dot"]) U[n] = gl.getUniformLocation(prog, n); const icons = PARTS.map((p) => new Path2D(p[1])), at = new Float32Array(N * 3);
+    // one soft light, drawn once and used everywhere
+    const lamp = document.createElement("canvas"); lamp.width = lamp.height = 128; { const l = lamp.getContext("2d"), g = l.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, "rgba(255,214,160,1)"); g.addColorStop(0.14, "rgba(255,140,40,.75)"); g.addColorStop(0.42, "rgba(255,84,6,.24)"); g.addColorStop(1, "rgba(255,70,0,0)"); l.fillStyle = g; l.fillRect(0, 0, 128, 128); }
+    const light = (x, y, r, k) => { if (k <= 0.004 || r <= 0) return; c.globalAlpha = Math.min(1, k); c.drawImage(lamp, x - r, y - r, r * 2, r * 2); c.globalAlpha = 1; };
     return {
       get lost() { return gl.isContextLost(); },
-      clear() { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); },
+      clear() { gl.clear(gl.COLOR_BUFFER_BIT); c.clearRect(0, 0, net.width, net.height); },
       // everything is worked out from the time alone, so a slow device drops pictures but never lags behind her voice
       draw(t) {
-        const w = goo.clientWidth, h = goo.clientHeight, s = Math.min(devicePixelRatio || 1, 2, Math.sqrt(9e5 / (w * h))), W = Math.round(w * s), H = Math.round(h * s); if (!W || !H) return; if (goo.width !== W || goo.height !== H) { goo.width = W; goo.height = H; } gl.viewport(0, 0, W, H);
-        const wideAs = w / h, u = Math.min(1, wideAs * 1.15), box = seat.getBoundingClientRect(), all = goo.getBoundingClientRect(), mid = { x: (box.left + box.width / 2 - all.left) / h, y: 1 - (box.top + box.height / 2 - all.top) / h }, big = box.width * 0.4 / h, body = 0.066 * u, floor = Math.max(0.1, mid.y - big - 0.12 * u), from = wideAs * 0.86;
-        const stand = floor + body * 0.75, spot = (k) => mix(from, wideAs * 0.5, k / STEPS);
-        // where the body is at a time
-        const path = (q) => {
-          if (q < FALL) { const f = clamp(q / FALL); return [mix(wideAs * 0.985, from, ease(f)), mix(1.06, stand, f * f)]; }
-          if (q < REST) return [from, stand - body * 0.35 * hop((q - FALL) / (REST - FALL))];
-          if (q < CROUCH) { const k = Math.floor((q - REST) / STEP), f = (q - REST) / STEP - k, go = ease((f - 0.34) / 0.52); return [mix(spot(k), spot(k + 1), go), stand + 0.12 * u * hop((f - 0.34) / 0.52) - body * 0.3 * hop((f - 0.86) / 0.14)]; }
-          if (q < LEAP) return [spot(STEPS), stand - body * 0.55 * ease((q - CROUCH) / 0.18)];
-          const f = out((q - LEAP) / (THERE - LEAP)); return [mix(spot(STEPS), mid.x, f), mix(stand, mid.y, f) + 0.035 * u * hop((q - THERE) / 0.3)];
-        };
-        balls.fill(0); arms.fill(0); wide.fill(0); let nb = 0, na = 0; const drop = (x, y, r) => { if (nb < BALLS && r > 0.0005) balls.set([x, y, r], 3 * nb++); }, limb = (x, y, X, Y, r, R) => { if (na < ARMS && r > 0.0004) { arms.set([x, y, X, Y], 4 * na); wide.set([r, R], 2 * na++); } };
-        const [x, y] = path(t), grow = ease((t - THERE) / (BALL - THERE - 0.08)), splat = t < FALL ? 0 : Math.exp(-(t - FALL) * 5.2) * Math.abs(Math.cos((t - FALL) * 9)), press = Math.max(splat, 0.75 * hop((t - CROUCH) / 0.26) * (t < LEAP ? 1 : 0.5));
-        // the body: a big ball and smaller ones that come after it, so that it stretches when it is quick
-        const size = mix(mix(0.42, 1, ease(t / FALL)), big / body, grow) * (1 + 0.05 * grow * Math.sin((t - THERE) * 24) * Math.exp(-(t - THERE) * 5)); drop(x, y - body * 0.35 * press, body * size * (1 - 0.32 * press));
-        for (let i = 1; i < 7; i++) { const [X, Y] = path(t - i * (t > LEAP ? 0.022 : 0.03)), a = i * 2.4 + t * 5, side = i % 2 ? 1 : -1, r = body * mix(0.82 - i * 0.085, 0.3, grow) * (t < FALL ? 0.5 : 1); drop(X + body * (0.24 * Math.cos(a) + side * press * i * 0.62) * (1 - grow), Math.max(floor + r * 0.4, Y + body * 0.3 * Math.sin(a) * (1 - press) * (1 - grow) - body * 0.4 * press), r * (1 - 0.3 * press)); }
-        // the thread it falls on, until it snaps
-        if (t < FALL + 0.1) { const top = path(-0.01), f = clamp((t - FALL * 0.62) / 0.3); limb(x, y, mix(top[0], x, f), mix(1.05, y, f * f), body * 0.34 * (1 - f), body * 0.12 * (1 - f)); }
-        // splashes, which are drunk up again
-        for (let i = 0; i < 7; i++) { const f = (t - FALL) / 0.5, dir = (i - 3) / 3 + (any(i) - 0.5) * 0.3; if (f > 0 && f < 1) drop(x + dir * 0.17 * u * out(f) * (1 - ease((f - 0.6) / 0.4)), floor + Math.max(0, (0.1 + 0.13 * any(i + 9)) * u * 4 * f * (1 - f) * (1 - Math.abs(dir) * 0.4)) + body * 0.1, body * (0.13 + 0.13 * any(i + 4)) * (1 - ease((f - 0.75) / 0.25))); }
-        // each step: arms shoot ahead and grip, then the body is dragged after them; two old ones let go behind
-        for (let k = 0; k < STEPS; k++) {
-          const f = (t - REST) / STEP - k; if (f < 0 || f > 1.35) continue; const dir = -1, reach = spot(k + 1);
-          for (let i = 0; i < 4; i++) { const go = out((f - i * 0.045) / 0.24), back = ease((f - 0.86) / 0.3), X = reach + dir * (0.085 + 0.05 * i) * u + (any(k * 7 + i) - 0.5) * 0.03 * u, Y = [floor, floor + 0.2 * u, floor + 0.004, floor + 0.07 * u][i] + (i % 2 ? 0.05 * u * any(k + i) : 0), e = go * (1 - back); if (e > 0.02) { const ex = mix(x, X, e), ey = mix(y, Y, e) + 0.03 * u * hop(go) * (i % 2 ? 1 : -0.2); limb(x, y, ex, Math.max(floor, ey), body * (0.46 - i * 0.03) * (1 - 0.4 * back), body * (0.13 + 0.05 * (go > 0.98 ? 1 : 0))); } }
-          for (let i = 0; i < 2; i++) { const lag = clamp((f - 0.34) / 0.5), end = ease((f - 0.62) / 0.34); if (lag > 0 && end < 1) limb(x, y, mix(spot(k) - dir * 0.03 * i * u, x, end), mix(floor, y, end), body * 0.3 * (1 - end), body * 0.16 * (1 - end)); }
-        }
-        // the leap: strings still stick to the floor, grow thin and snap
-        if (t > LEAP && t < THERE + 0.16) for (let i = 0; i < 5; i++) { const f = (t - LEAP) / (THERE - LEAP), end = ease((f - 0.62 - 0.08 * any(i)) / 0.4), X = spot(STEPS) + (i - 2) * 0.045 * u; if (end < 1) limb(x, y, mix(X, x, end * 0.7), mix(floor, y, end), body * 0.34 * (1 - end), body * 0.2 * (1 - 0.8 * clamp(f)) * (1 - end)); }
-        // there: spikes in every direction, drawn back in as the ball closes
-        if (t > THERE - 0.06 && t < BALL + 0.1) for (let i = 0; i < 11; i++) { const f = clamp((t - THERE + 0.06 - 0.09 * any(i + 20)) / 0.56), a = i / 11 * 6.283 + 0.5 * any(i) + 0.5 * f, len = (big * 0.55 + big * (0.75 + 0.5 * any(i + 3))) * hop(f) ** 0.8; if (f > 0 && f < 1) limb(x, y, x + Math.cos(a) * len, y + Math.sin(a) * len, body * 0.5 * (1 - 0.5 * f), body * 0.03); }
-        const heat = mix(0.12 + 0.12 * clamp(t / CROUCH), 1, ease((t - LEAP) / (BALL - LEAP)));
-        gl.uniform2f(U.size, W, H); gl.uniform3fv(U.ball, balls); gl.uniform4fv(U.arm, arms); gl.uniform2fv(U.wide, wide); gl.uniform1f(U.melt, mix(0.045, 0.06, grow) * u); gl.uniform1f(U.thick, mix(body * 0.8, big * 0.9, grow)); gl.uniform1f(U.heat, heat); gl.uniform1f(U.time, t); gl.uniform1f(U.fade, 1 - ease((t - BALL + 0.02) / (DONE - BALL))); gl.uniform1f(U.ground, floor - 0.004); gl.uniform1f(U.unit, u);
-        gl.uniform3f(U.pool, x, y, clamp(1.15 - (y - floor) / (0.34 * u)) * clamp((t - 0.25) * 2)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const w = net.clientWidth, h = net.clientHeight; if (!w || !h) return; const s = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2e6 / (w * h))), W = Math.round(w * s), H = Math.round(h * s); if (net.width !== W || net.height !== H) { net.width = dust.width = W; net.height = dust.height = H; }
+        const box = seat.getBoundingClientRect(), all = net.getBoundingClientRect(), mx = box.left + box.width / 2 - all.left, my = box.top + box.height / 2 - all.top, big = box.width * 0.4;
+        const card = clamp(Math.min(w, h) * 0.055, 21, 40), rx = Math.min(w / 2 - card * 1.9, h * 0.72), ry = Math.max(card * 3, Math.min(my - card * 1.7, h - my - card * 2.6, w * 0.62)), text = clamp(card * 0.42, 11, 16);
+        // where each part is: on a slowly turning ring, then drawn in on a spiral
+        const parts = PARTS.map((_, i) => { const go = clamp((t - DRAW - i * 0.05) / 0.85), k = 1 - go * go * (3 - 2 * go), a = -Math.PI / 2 + (i + 0.5) / N * Math.PI * 2 + 0.05 * (t - 1) + 1.9 * go * go, pop = spring((t - LIGHT - i * EACH) / 0.42) * (t > LIGHT + i * EACH ? 1 : 0); return { x: mx + Math.cos(a) * rx * k, y: my + Math.sin(a) * ry * k, k, pop, go }; });
+        parts.forEach((p, i) => at.set([p.x, p.y, p.pop], i * 3));
+        gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform2f(U.size, w, h); gl.uniform2f(U.mid, mx, my); gl.uniform3fv(U.part, at); gl.uniform1f(U.t, t); gl.uniform1f(U.big, big); gl.uniform1f(U.dot, s * clamp(Math.min(w, h) / 420, 1, 1.9)); gl.drawArrays(gl.POINTS, 0, DOTS);
+
+        c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, w, h); c.globalCompositeOperation = "lighter"; c.lineCap = c.lineJoin = "round"; const leave = 1 - ease((t - BALL + 0.15) / 0.4);
+        // the core: a point of light that grows with every part it takes in
+        const taken = parts.reduce((n, p) => n + ease(p.go * 1.25 - 0.25), 0) / N, core = out((t - 0.45) / 0.5) * leave; light(mx, my, big * (0.28 + 0.1 * ease((t - JOIN) / 0.5) + 1.25 * taken + 0.03 * Math.sin(t * 9)), core * 0.95);
+        // rings of an instrument round the core, turning against each other
+        const ring = ease((t - JOIN + 0.15) / 0.5) * (1 - ease((t - GLOBE - 0.25) / 0.5)); if (ring > 0) for (const [r, v, n, len, width] of [[0.34, 1.6, 3, 0.62, 2], [0.43, -1.05, 5, 0.3, 1.2], [0.52, 0.7, 36, 0.3, 4]]) { const R = big * r * mix(0.5, 1, out((t - JOIN + 0.15) / 0.6)) * (1 + 1.25 * taken); c.strokeStyle = `rgba(255,${n > 9 ? 110 : 150},${n > 9 ? 20 : 60},${(n > 9 ? 0.4 : 0.8) * ring})`; c.lineWidth = width; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + t * v; c.beginPath(); c.arc(mx, my, R, a, a + Math.PI * 2 / n * len); c.stroke(); } }
+        // it reaches out to every part, and the parts are joined to each other; then work runs along the lines into it
+        parts.forEach((p, i) => {
+          const f = out((t - JOIN - i * 0.045) / 0.42) * (p.go > 0 ? 1 - ease(p.go * 1.6) : 1); if (f <= 0) return; const dx = p.x - mx, dy = p.y - my, L = Math.hypot(dx, dy) || 1, r0 = Math.min(L, big * 0.3), r1 = Math.max(r0, L - card * 1.15), bend = 0.12 * L * (i % 2 ? 1 : -1), qx = mx + dx * 0.5 - dy / L * bend, qy = my + dy * 0.5 + dx / L * bend;
+          const on = (u) => { const v = 1 - u, X = v * v * (mx + dx / L * r0) + 2 * v * u * qx + u * u * (mx + dx / L * r1), Y = v * v * (my + dy / L * r0) + 2 * v * u * qy + u * u * (my + dy / L * r1); return [X, Y]; };
+          c.beginPath(); for (let k = 0; k <= 22; k++) { const [X, Y] = on(k / 22 * f); k ? c.lineTo(X, Y) : c.moveTo(X, Y); } c.strokeStyle = `rgba(255,120,30,${0.55 * leave})`; c.lineWidth = 1.4; c.stroke(); if (f < 0.98 && p.go <= 0) { const [X, Y] = on(f); light(X, Y, 13, 1); }
+          if (t > JOIN + 0.4) for (let k = 0; k < 3; k++) { const u = 1 - ((t * 1.35 + k / 3 + i * 0.17) % 1), [X, Y] = on(u * f); light(X, Y, 8, 0.95 * ease((t - JOIN - 0.4) / 0.3)); }
+          const q = parts[(i + 1) % N], e = ease((t - JOINED + 0.25 - i * 0.03) / 0.35) * (1 - ease(p.go * 3)); if (e > 0) { c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(mix(p.x, q.x, e), mix(p.y, q.y, e)); c.strokeStyle = `rgba(255,100,20,${0.2 * e})`; c.lineWidth = 1; c.stroke(); }
+        });
+        // one beat goes out from the core when all are joined
+        { const f = (t - JOINED) / 0.6; if (f > 0 && f < 1) { c.beginPath(); c.ellipse(mx, my, mix(big * 0.3, rx * 1.12, out(f)), mix(big * 0.3, ry * 1.12, out(f)), 0, 0, 7); c.strokeStyle = `rgba(255,150,60,${0.6 * (1 - f)})`; c.lineWidth = 2.5; c.stroke(); } }
+        // the parts themselves
+        parts.forEach((p, i) => {
+          if (p.pop <= 0) return; const z = Math.max(0, p.pop) * mix(0.18, 1, p.k), fade = clamp(p.k * 6) , r = card * z, hit = Math.exp(-(((t - JOINED - 0.28) * 6) ** 2)); if (r < 1) return; light(p.x, p.y, r * (2.5 + hit), (0.32 + 0.5 * hit) * fade);
+          c.globalCompositeOperation = "source-over"; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fillStyle = `rgba(20,7,1,${0.86 * fade})`; c.fill(); c.globalCompositeOperation = "lighter"; c.strokeStyle = `rgba(255,${Math.round(134 + 80 * hit)},${Math.round(44 + 100 * hit)},${0.95 * fade})`; c.lineWidth = 1.6; c.stroke();
+          c.beginPath(); const a = t * (i % 2 ? 1.5 : -1.5) + i; c.arc(p.x, p.y, r * 1.17, a, a + 1.5); c.strokeStyle = `rgba(255,170,90,${0.7 * fade})`; c.stroke();
+          c.save(); c.translate(p.x, p.y); c.scale(r / 21, r / 21); c.translate(-12, -12); c.strokeStyle = `rgba(255,226,196,${fade})`; c.lineWidth = 1.8; c.stroke(icons[i]); c.restore();
+          const say = clamp((t - LIGHT - i * EACH - 0.2) / 0.3) * (1 - ease(p.go * 5)); if (say > 0) { c.font = `500 ${text}px Inter, system-ui, sans-serif`; c.textAlign = "center"; c.fillStyle = `rgba(255,232,210,${say})`; c.fillText(PARTS[i][0], p.x, p.y + r * 1.2 + text * 1.25); }
+        });
+        // the globe closes: a flash, and her ball is there
+        const flash = Math.exp(-(((t - BALL + 0.02) / 0.13) ** 2)); light(mx, my, big * 2.5, flash * 0.85); c.globalCompositeOperation = "source-over";
       },
     };
   }
