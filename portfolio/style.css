@@ -696,5 +696,5 @@ html, body { height: 100%; }
 /* with the screens there, the words of gesture control stand beside the camera picture, not under it */
 #boot.huds .hands__s { position: absolute; top: 0; right: calc(min(168px, 34vw) + 14px); width: min(230px, calc(66vw - 56px)); font-size: 13px; }
 /* gesture control is not there until he stands */
-#boot:not(.talks) .hands { display: none; }
+#boot:not(.talks) .hands, #boot.gone .hands { display: none; }
 @media (min-aspect-ratio: 1001/1000) { #boot.huds .hands__v { width: min(168px, 24vh); } }      /* the right board begins under the camera, also on a low screen */

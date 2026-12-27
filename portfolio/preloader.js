@@ -143,10 +143,10 @@
     tone(n, 105, 38, w, 0.24); hiss(n, "lowpass", 420, w * 0.9, 0.14); hiss(n + 0.01, "bandpass", rr(1500, 2300), w * 0.25, 0.05); tone(n + 0.01, rr(300, 360), 300, w * 0.09, 0.22);
     if (s < 5) { tone(n + 0.16, 120, 210, 0.04, 0.42); hiss(n + 0.16, "bandpass", 900, 0.03, 0.4); }
   }
-  let fellFor = -1;
+  let fellFor = -1, doneFor = 0;
   const down = () => (R3.fallen ? R3.fallen() : -1);
   function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 0.95); for (const [at, f0, l] of [[0.6, 520, 0.3], [1.2, 600, 0.32], [1.8, 720, 0.38], [2.4, 900, 0.46]]) hiss(n + at, "lowpass", f0, l, 0.95); hiss(n + 0.78, "lowpass", 1000, 0.6, 0.4); hiss(n + 0.78, "bandpass", 2100, 0.14, 0.25); hiss(n, "bandpass", 1900, 0.2, 1.7); tone(n, 70, 120, 0.3, 1.8); } }
-  function lift() { R3.mend(); if (window.ROBOT_HUD) window.ROBOT_HUD.show(false); if (talker) { talker.rest(); talker.change("armour"); } if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); snapped = 0; fellFor = -1; lit = false; boot.classList.remove("down"); hint.textContent = hintText; }
+  function lift() { R3.mend(); if (window.ROBOT_HUD) window.ROBOT_HUD.show(false); if (talker) { talker.rest(); talker.change("armour"); } if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); snapped = 0; fellFor = -1; doneFor = 0; lit = false; boot.classList.remove("down", "gone"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
   function word(text, t, on, off, at, size, left) {               // a big word lands, and goes
@@ -421,7 +421,7 @@
     const s = R3.sky(), m = mood, say = (t) => { if (talker) talker.react(t); };
     if (s.t >= 0 && m.t < 0) { m.said = 0; m.frights = 0; m.cuts = s.cuts; }
     if (s.t >= 0) {
-      if (!m.said && s.t > 2.6 && s.down < 0) { m.said = 1; say("Wow! I'm flying!"); }
+      if (!m.said && s.away < 0 && s.t > 2.6 && s.down < 0) { m.said = 1; say("Wow! I'm flying!"); }
       if (s.cuts !== m.cuts) { m.cuts = s.cuts; if (s.h < 1.6) say("Oh no!"); else if (m.frights++ === 0) say("Whoa! What's happening?"); }
     }
     if (s.t < 0 && m.t >= 0) say("Phew. That was close.");
@@ -435,7 +435,7 @@
     if (s.cuts !== cuts) { cuts = s.cuts; spit(s); if (on) { const n = ac.currentTime; tone(n, 300, 60, 0.22, 0.13); hiss(n, "bandpass", 700, 0.35, 0.07); tone(n + 0.03, 900, 180, 0.05, 0.35); } }      // one side dies
     if (s.pops !== pops) { pops = s.pops; if (on) { const n = ac.currentTime; tone(n, 90, 170, 0.35, 0.12); hiss(n, "lowpass", 900, 0.55, 0.14); hiss(n + 0.09, "bandpass", 1700, 0.18, 0.08); } }      // and catches again
     if (!on) return; if (s.power > 0.03 && !burn) { const src = ac.createBufferSource(), low = ac.createBiquadFilter(), high = ac.createBiquadFilter(), a = ac.createGain(), b = ac.createGain(); src.buffer = noise; src.loop = true; low.type = "lowpass"; low.frequency.value = 520; high.type = "bandpass"; high.frequency.value = 2300; a.gain.value = b.gain.value = 0; src.connect(low); low.connect(a); src.connect(high); high.connect(b); a.connect(ac.destination); b.connect(ac.destination); src.start(); burn = { src, a, b, low }; }
-    if (burn) { const n = ac.currentTime, w = s.power * (s.t >= 0 ? s.j.reduce((a, b) => a + b) / 4 : 1); burn.a.gain.setTargetAtTime(0.55 * w, n, 0.02); burn.b.gain.setTargetAtTime(0.1 * w * w, n, 0.02); burn.low.frequency.setTargetAtTime(380 + 420 * w, n, 0.03); if (s.power < 0.01) { burn.src.stop(n + 0.2); burn = null; } }
+    if (burn) { const n = ac.currentTime, w = s.power / (1 + 0.03 * Math.max(0, s.h - 9)) * (s.t >= 0 ? s.j.reduce((a, b) => a + b) / 4 : 1); burn.a.gain.setTargetAtTime(0.55 * w, n, 0.02); burn.b.gain.setTargetAtTime(0.1 * w * w, n, 0.02); burn.low.frequency.setTargetAtTime(380 + 420 * w, n, 0.03); if (s.power < 0.01) { burn.src.stop(n + 0.2); burn = null; } }
   }
   function mask() { const to = R3.change(); if (to === "mask") maskOn(); else if (to) maskOff(); if (talker && to) talker.change(to); }
   addEventListener("click", (e) => {
@@ -497,7 +497,9 @@
       if (fellFor < R3.lampAt && fell >= R3.lampAt) glowUp(); if (fellFor < R3.eyesAt && fell >= R3.eyesAt) eyesOn();
       { const s = R3.steps(); if (s > trod) stomp(s); trod = s; }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (fell > R3.upAt) { if (alone && window.ROBOT_CAMERA) window.ROBOT_CAMERA.open(); if (talker) talker.stand(); if (window.ROBOT_HUD) { window.ROBOT_HUD.show(true); window.ROBOT_HUD.clear([...R3.palms(), ...R3.feet()].filter(Boolean).map((p) => p.x)); } boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots · His feet: he flies" : "He is up · Scroll to enter the site"; }
+      if (window.ROBOT_HUD && window.ROBOT_HUD.done) { doneFor += dt; if (doneFor > 0.6) R3.leave(); } else doneFor = 0;      // all ten pictures seen: he flies away
+      if (R3.sky().gone) { if (!boot.classList.contains("gone")) { boot.classList.add("gone"); hint.textContent = ""; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); if (window.ROBOT_HUD) window.ROBOT_HUD.clear([0.5]); } }
+      else if (fell > R3.upAt) { if (alone && window.ROBOT_CAMERA) window.ROBOT_CAMERA.open(); if (talker) talker.stand(); if (window.ROBOT_HUD) { window.ROBOT_HUD.show(true); window.ROBOT_HUD.clear([...R3.palms(), ...R3.feet()].filter(Boolean).map((p) => p.x)); } boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots · His feet: he flies" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself

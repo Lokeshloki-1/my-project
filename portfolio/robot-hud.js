@@ -58,9 +58,9 @@ window.ROBOT_HUD = (() => {
   nav.append(button("Previous", () => turn(-1)), count, button("Next", () => turn(1)), button("Close", () => close())); box.append(body, nav); ticks(box); layer.append(box); boot.append(...sides, layer);
   // the light he is projected from: a beam and rings under the picture
   const BASE = '<svg class="holo__base" viewBox="0 0 300 432" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hbBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#58d4ff" stop-opacity=".6"/><stop offset=".4" stop-color="#2a9dff" stop-opacity=".16"/><stop offset="1" stop-color="#2a9dff" stop-opacity="0"/></linearGradient><radialGradient id="hbPool"><stop offset="0" stop-color="#e2f9ff"/><stop offset=".3" stop-color="#48bdff" stop-opacity=".6"/><stop offset="1" stop-color="#0a63d8" stop-opacity="0"/></radialGradient></defs><path d="M100 404 L0 30 H300 L200 404 Z" fill="url(#hbBeam)"/><ellipse cx="150" cy="404" rx="140" ry="26" fill="url(#hbPool)"/><g fill="none" stroke="#8fe6ff"><ellipse cx="150" cy="404" rx="132" ry="21" stroke-width="1.4"/><ellipse class="run" cx="150" cy="404" rx="106" ry="16" stroke-width="2.6" stroke-dasharray="46 16 9 16"/><ellipse cx="150" cy="404" rx="70" ry="10" stroke-width="1.6"/></g></svg>';
-  let at = -1, leaving = null;
+  let at = -1, leaving = null, seen = new Set();
   function fill(i) {
-    at = i; const [kind, title, inside] = CARDS[i], f = make("div", "hudbig__f"), holo = make("div", "holo"), img = document.createElement("img"), side = make("div", "hudbig__t"); img.src = file(i); img.alt = title; holo.append(img); f.innerHTML = BASE; f.append(holo); box.setAttribute("aria-label", title); count.textContent = `${two(i)} / ${CARDS.length}`;
+    at = i; seen.add(i); const [kind, title, inside] = CARDS[i], f = make("div", "hudbig__f"), holo = make("div", "holo"), img = document.createElement("img"), side = make("div", "hudbig__t"); img.src = file(i); img.alt = title; holo.append(img); f.innerHTML = BASE; f.append(holo); box.setAttribute("aria-label", title); count.textContent = `${two(i)} / ${CARDS.length}`;
     side.append(make("p", "hud__h", `${two(i)} // ${kind}`), make("h2", "hudbig__h", title));
     const b = make("div", "hud__b hud__b--" + two(i)); b.innerHTML = inside; side.append(b);
     body.replaceChildren(f, side); body.scrollTop = 0;
@@ -83,7 +83,8 @@ window.ROBOT_HUD = (() => {
 
   let up = false, edge = null; addEventListener("resize", () => { edge = null; });
   return {
-    show(on) { if (on === up) return; up = on; edge = null; boot.classList.toggle("huds", on); if (!on) close(true); },
+    show(on) { if (on === up) return; up = on; edge = null; boot.classList.toggle("huds", on); if (!on) { close(true); seen.clear(); } },
+    get done() { return seen.size === CARDS.length && layer.hidden; },      // all ten were opened, and the last one is closed again
     // by voice (robot-voice.js): a card by its number from 0, the next or the last one, and away
     names: CARDS.map((c) => c[1]), get at() { return layer.hidden || leaving ? -1 : at; }, open(i) { if (!up) return false; if (layer.hidden || leaving) open(i); else turn(i - at); return true; }, turn, close() { close(); },
     // where his hands and feet are now (0 to 1 across the window): a side he reaches into fades
