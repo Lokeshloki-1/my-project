@@ -1,7 +1,7 @@
 // Gemini's voice: GET ?text=...&voice=Charon gives a WAV (POST {text, voice} for long lines). The same line again comes from Netlify's cache.
 import { gemini, hasKey, ownPage, fail } from "../lib/gemini.mjs";
 
-const VOICES = ["Charon", "Algenib", "Orus", "Fenrir"];
+const VOICES = ["Charon", "Algenib", "Orus", "Fenrir", "Aoede"];
 
 // Gemini may send a finished WAV or bare 16-bit samples; browsers need the WAV
 export function toWav(data, mime = "") {
@@ -24,7 +24,7 @@ export default async (req) => {
   if (!text || text.length > 1700 || !VOICES.includes(voice)) return Response.json({ error: "bad request" }, { status: 400 });
   try {
     const out = await gemini(["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"], {
-      contents: [{ role: "user", parts: [{ text: `Say in a deep, calm, friendly man's voice: ${text}` }] }],
+      contents: [{ role: "user", parts: [{ text: `Say in a ${voice === "Aoede" ? "warm, bright, friendly woman's" : "deep, calm, friendly man's"} voice: ${text}` }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
     }, true);
     const a = out.candidates?.[0]?.content?.parts?.find((x) => x.inlineData)?.inlineData;

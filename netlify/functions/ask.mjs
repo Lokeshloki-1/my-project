@@ -20,7 +20,7 @@ export default async (req) => {
     const out = await gemini(["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"], {
       contents: [{ role: "user", parts: [
         ...(audio ? [{ inlineData: { mimeType: "audio/wav", data: audio } }] : []),
-        { text: globalThis.buildPrompt(audio ? "" : q, history, true) },
+        { text: globalThis.buildPrompt(audio ? "" : q, history, true, body.who === "lusy" ? "lusy" : "robot") },
       ] }],
       generationConfig: { maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: "minimal" }, ...(audio && {
         responseMimeType: "application/json",

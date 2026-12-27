@@ -143,10 +143,10 @@
     tone(n, 105, 38, w, 0.24); hiss(n, "lowpass", 420, w * 0.9, 0.14); hiss(n + 0.01, "bandpass", rr(1500, 2300), w * 0.25, 0.05); tone(n + 0.01, rr(300, 360), 300, w * 0.09, 0.22);
     if (s < 5) { tone(n + 0.16, 120, 210, 0.04, 0.42); hiss(n + 0.16, "bandpass", 900, 0.03, 0.4); }
   }
-  let fellFor = -1, doneFor = 0;
+  let fellFor = -1, doneFor = 0, goneFor = 0;
   const down = () => (R3.fallen ? R3.fallen() : -1);
   function wind() { if (ac && ac.state === "running") { hiss(ac.currentTime, "bandpass", 420, 0.22, R3.landsAt); hiss(ac.currentTime + 0.25, "bandpass", 900, 0.16, R3.landsAt - 0.25); const n = ac.currentTime + 0.3; hiss(n, "lowpass", 620, 0.5, 0.95); for (const [at, f0, l] of [[0.6, 520, 0.3], [1.2, 600, 0.32], [1.8, 720, 0.38], [2.4, 900, 0.46]]) hiss(n + at, "lowpass", f0, l, 0.95); hiss(n + 0.78, "lowpass", 1000, 0.6, 0.4); hiss(n + 0.78, "bandpass", 2100, 0.14, 0.25); hiss(n, "bandpass", 1900, 0.2, 1.7); tone(n, 70, 120, 0.3, 1.8); } }
-  function lift() { R3.mend(); if (window.ROBOT_HUD) window.ROBOT_HUD.show(false); if (talker) { talker.rest(); talker.change("armour"); } if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); snapped = 0; fellFor = -1; doneFor = 0; lit = false; boot.classList.remove("down", "gone"); hint.textContent = hintText; }
+  function lift() { R3.mend(); if (window.ROBOT_HUD) window.ROBOT_HUD.show(false); if (talker) { talker.rest(); talker.change("armour"); } if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); snapped = 0; fellFor = -1; doneFor = goneFor = 0; lit = false; boot.classList.remove("down", "gone"); hint.textContent = hintText; }
   const hint = boot.querySelector(".boot__hint"), hintText = hint.textContent;
 
   function word(text, t, on, off, at, size, left) {               // a big word lands, and goes
@@ -329,6 +329,7 @@
   let blow = null, due = [], lit = false, tapped = 0;                                        // the punch being thrown, and the ones waiting
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
+    if (goneFor > 3) return;                                        // black: nothing to draw, all the power is for Lusy
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
     R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i ? 2 : 0 }, mouse: near && !plain ? { x: cx / innerWidth, y: cy / innerHeight } : null, handX: 0.5, handY: 0.22, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, voice: talker ? talker.level() : 0, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
@@ -497,9 +498,9 @@
       if (fellFor < R3.lampAt && fell >= R3.lampAt) glowUp(); if (fellFor < R3.eyesAt && fell >= R3.eyesAt) eyesOn();
       { const s = R3.steps(); if (s > trod) stomp(s); trod = s; }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
-      if (window.ROBOT_HUD && window.ROBOT_HUD.done) { doneFor += dt; if (doneFor > 0.6) R3.leave(); } else doneFor = 0;      // all ten pictures seen: he flies away
-      if (R3.sky().gone) { if (!boot.classList.contains("gone")) { boot.classList.add("gone"); hint.textContent = ""; if (talker) talker.rest(); if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.again(); if (window.ROBOT_HUD) { window.ROBOT_HUD.clear([0.5]); window.ROBOT_HUD.leave(); } } }
-      else if (fell > R3.upAt) { if (alone && window.ROBOT_CAMERA) window.ROBOT_CAMERA.open(); if (talker) talker.stand(); if (window.ROBOT_HUD) { window.ROBOT_HUD.show(true); window.ROBOT_HUD.clear([...R3.palms(), ...R3.feet()].filter(Boolean).map((p) => p.x)); } boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots · His feet: he flies" : "He is up · Scroll to enter the site"; }
+      if ((window.ROBOT_HUD && window.ROBOT_HUD.done) || (talker && talker.off)) { doneFor += dt; if (doneFor > 0.6) R3.leave(); } else doneFor = 0;      // all ten pictures seen, or "Jarvis off": he flies away
+      if (R3.sky().gone) { goneFor += dt; if (!boot.classList.contains("gone")) { boot.classList.add("gone"); hint.textContent = ""; if (talker) talker.sleep(); if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off(); if (window.ROBOT_HUD) { window.ROBOT_HUD.clear([0.5]); window.ROBOT_HUD.leave(); } } }
+      else if (fell > R3.upAt) { if (alone && window.ROBOT_CAMERA && !(talker && talker.off)) window.ROBOT_CAMERA.open(); if (talker) talker.stand(); if (window.ROBOT_HUD) { window.ROBOT_HUD.show(true); window.ROBOT_HUD.clear([...R3.palms(), ...R3.feet()].filter(Boolean).map((p) => p.x)); } boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots · His feet: he flies" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
     // scrolling past a mark throws a whole punch at its own speed; stop scrolling and the hand is back on the glass by itself

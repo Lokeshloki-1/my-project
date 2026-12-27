@@ -52,7 +52,7 @@
   }
   // he stands: the camera opens by itself, once for each landing. asked: settled when the question about the camera is answered
   let opened = false, settle; const answered = new Promise((r) => { settle = r; });
-  window.ROBOT_CAMERA = { asked: () => answered, again() { opened = false; back = 0; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
+  window.ROBOT_CAMERA = { asked: () => answered, off() { opened = true; back = 0; settle(); if (on || btn.disabled) stop(); }, again() { opened = false; back = 0; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
   btn.addEventListener("click", () => { back = 0; on ? stop() : start(); });
   // out of sight the camera is off; when you come back it goes on for the seconds that were left
   document.addEventListener("visibilitychange", () => { if (document.hidden) { if (on) { const rest = left > 0 ? left : LASTS; stop("The camera is off"); back = rest; } } else if (back && !on && !btn.disabled) start(); });

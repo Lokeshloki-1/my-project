@@ -22,3 +22,6 @@ backups/
 # Gemini key for the portfolio backend (server.mjs)
 /.env
 /.env.txt
+
+# the moving ball of the assistant LUSY: supplied by the user, its maker keeps the rights, so not in this public repository
+/portfolio/lusy/
