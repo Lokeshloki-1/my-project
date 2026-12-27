@@ -95,7 +95,7 @@ window.ROBOT_TALK = (() => {
   const plain = (q) => q.replace(/[.,!?'"।]/g, " ").replace(/\s+/g, " ").trim();
   function called(q) { const t = plain(q), m = CALLED.exec(t) || (!/^(lucky|லக்கி)/i.test(t) && ALONE.exec(t)); return m ? t.slice(m.index + m[0].length).trim().replace(/^(to )?(open|come|ஓபன்|ஓப்பன்|வா|வாங்க)( here| up| pannu| panu| பண்ணு| பண்ணுங்க)?$/i, "") : null; }
   // "gesture control off", "Jarvis, turn off", "ஜார்விஸ் ஆஃப் பண்ணு": gesture control ends
-  const OFF = "off|of|stop|close|shut ?down|switch off|turn off|bye|goodbye|ஆஃப்|ஆப்|ஆஃப|ஆஃபு|ஓஃப்|ஸ்டாப்|நிறுத்து|க்ளோஸ்|குளோஸ்|மூடு|பை", OFFS = new RegExp(`(?:^|\\s)(?:${OFF})(?=\\s|$)`, "i"), HIM = /\b(jarvis|jarvi|service|gestures?|guest(ure|er| control)|gaster|guster|iron ?man|robot)\b|ஜார்?வி[ஸஷச]|ஜா[ர்]*வீஸ்|கெஸ்ட|ஜெஸ்ட|ஜஸ்ட[ரச]|கெஸ்ச|ஜெஸ்ச|அய[னர]்?\s?மேன்|அயன்மேன்|ஐயன்|ரோபோ/i, ONLY = /^(please )?(turn off|switch off|shut ?down|(turn|switch) (it|yourself) off|off( pannu| panu| pannunga)?|(ஆஃப்|ஆப்)( பண்ணு| பண்ணுங்க| பண்ணிடு)?)$/i;
+  const OFF = "off|of|stop|close|shut ?down|switch off|turn off|bye|goodbye|ஆஃப்|ஆப்|ஆஃப|ஆஃபு|ஓஃப்|ஸ்டாப்|நிறுத்து|க்ளோஸ்|குளோஸ்|மூடு|பை", OFFS = new RegExp(`(?:^|\\s)(?:${OFF})(?=\\s|$)`, "i"), HIM = /\b(jarvis|jarvi|service|controls?|camera|gestures?|gest[aeo]r|jest[aeo]r|guest(ure|er)|gaster|guster|iron ?man|robot)\b|கண்ட்ரோ|கன்ட்ரோ|கண்ட்றோ|கேமரா|ஜார்?வி[ஸஷச]|ஜா[ர்]*வீஸ்|கெஸ்ட|ஜெஸ்ட|ஜஸ்ட[ரச]|கெஸ்ச|ஜெஸ்ச|அய[னர]்?\s?மேன்|அயன்மேன்|ஐயன்|ரோபோ/i, ONLY = /^(please )?(turn off|switch off|shut ?down|(turn|switch) (it|yourself) off|off( pannu| panu| pannunga)?|(ஆஃப்|ஆப்)( பண்ணு| பண்ணுங்க| பண்ணிடு)?)$/i;
   const ends = (q, name) => { const t = plain(q); return ONLY.test(t) || (name.test(t) && OFFS.test(t) && !/^(what|how|why|who|when|which|is|are|can)\b|என்ன(?=\s|$)|எப்படி|ஏன்/i.test(t) && t.split(" ").length < 10); };
   function command(q, my) {
     const tamil = tongue(q) === "ta";
@@ -141,15 +141,15 @@ window.ROBOT_TALK = (() => {
   }
   // gesture control is over (its 30 seconds, its button, or your word): he says so, and from now on only her name counts
   let ending = false; const offer = document.createElement("button"); offer.type = "button"; offer.className = "offer"; offer.hidden = true; boot.append(offer);
-  offer.addEventListener("click", () => { if (who === "none") wake("", "en"); });
+  offer.addEventListener("click", () => { if (who !== "lusy") wake("", "en"); });
   function offers(on) { offer.hidden = !on; boot.classList.toggle("offers", on); if (on) words2(); }
   function words2() { const shut = !talkingOn || /^Tap/.test(stateEl.textContent), key = shut ? "shut" : "open"; if (offer.dataset.key === key) return; offer.dataset.key = key; offer.innerHTML = shut ? "Tap here to open <b>Lusy</b>" : "Say <b>“Lusy”</b> to open"; }
   setInterval(() => { if (!offer.hidden) words2(); }, 300);
   async function end() {
-    if (who !== "robot" || ending || !up) return; ending = true; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off();
+    if (who !== "robot" || ending || !up) return; ending = true; boot.classList.add("ended"); if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off();
     for (let i = 0; i < 80 && (/^(Thinking|Speaking)/.test(stateEl.textContent) || sound.on); i++) await wait(250);      // he finishes what he is saying
-    if (who !== "robot" || !up) { ending = false; return; } run++; ear(false); const my = run; answering = true; line("ai", "Gesture control off."); status(""); await Promise.race([speak("Gesture control off."), wait(9000)]);
-    ending = false; if (who !== "robot" || !up) return; who = "none"; window.ROBOT_LUSY.load(); offers(true); if (my === run) { status(""); if (talkingOn) listen(); }
+    if (who !== "robot" || !up) { ending = false; return; } run++; ear(false); const my = run; answering = true; const text = "Gesture control off. I created Lucy. Say Lucy, to open."; line("ai", text); status(""); offers(true); await Promise.race([speak(text), wait(16000)]);
+    ending = false; if (who !== "robot" || !up) return; who = "none"; window.ROBOT_LUSY.load(); if (my === run) { status(""); if (talkingOn) listen(); }
   }
   // Lusy was sent away: black, and the mic waits for her name again
   function sleep() { who = "none"; run++; hush(); boxed(false); log.textContent = ""; history.length = 0; owed = ""; status(""); window.ROBOT_LUSY.hide(); offers(true); if (talkingOn) listen(); }
@@ -234,7 +234,7 @@ window.ROBOT_TALK = (() => {
     stand() { if (up) return; up = true; boot.classList.add("talks"); talk(true); say(`Hi! What would you like to talk about?`); },
     // gesture control is over; who is here; what they are doing now, and why they cannot
     end, sleep, get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
-    rest() { up = ending = false; who = "robot"; offers(false); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
+    rest() { up = ending = false; who = "robot"; offers(false); boot.classList.remove("ended"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
     change(to) { if (who === "lusy") return; look = to; if (up && who === "robot" && !ending) { ear(false); say(LOOKS[look].hello); } },
   };
 })();

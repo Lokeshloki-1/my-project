@@ -635,8 +635,8 @@ html, body { height: 100%; }
 @keyframes lusyUp { 0% { transform: none; opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(-340px); opacity: 0; } }
 @keyframes lusyFlick { 0%, 46%, 49%, 91%, 94%, 100% { opacity: 1; } 47.5% { opacity: 0.55; } 92.5% { opacity: 0.7; } }
 #boot.cut .lusy, #boot.open .lusy { opacity: 0; visibility: hidden; animation: none; transform: scaleY(0.04); transform-origin: 50% 92%; filter: brightness(3); transition: opacity 0.4s, transform 0.4s, filter 0.2s, visibility 0s 0.4s; }
-/* gesture control is not there until he stands */
-#boot:not(.talks) .hands, #boot.gone .hands { display: none; }
+/* gesture control is not there until he stands, and its button is gone once it was off */
+#boot:not(.talks) .hands, #boot.ended .hands, #boot.gone .hands { display: none; }
 /* Lusy was called: he, the light and the floor go out, and the screen is black for her. The credit goes with the armour it belongs to */
 #boot.gone .talk, #boot.gone .boot__hint, #boot.gone .boot__foot { display: none; } #boot canvas { transition: opacity 0.4s; } #boot.gone #boot3d, #boot.gone #bootCv, #boot.gone .boot__credit { opacity: 0; visibility: hidden; transition: opacity 0.5s ease-in, visibility 0s 0.5s; }
 /* after gesture control: how to call her. The words can be pressed, too */
