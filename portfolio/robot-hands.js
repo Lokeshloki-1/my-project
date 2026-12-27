@@ -47,13 +47,14 @@
     } catch (e) { console.warn(e); return my === run && stop("Gesture control could not load. Try again"); }
     if (my === run) { say("Show me your hand"); look(my); if (my === run) count(secs); }
   }
+  const over = () => { if (window.ROBOT_TALK && window.ROBOT_TALK.end) window.ROBOT_TALK.end(); };      // he says that it is off (robot-voice.js)
   function count(secs = LASTS) {                                                // the seconds begin when he can see you, not while the reader is still loading
-    clearInterval(clock); const until = performance.now() + secs * 1000, tell = () => { left = Math.ceil((until - performance.now()) / 1000); if (left <= 0) return stop(); btn.textContent = "Stop camera · " + left; }; tell(); clock = setInterval(tell, 250);
+    clearInterval(clock); const until = performance.now() + secs * 1000, tell = () => { left = Math.ceil((until - performance.now()) / 1000); if (left <= 0) { stop(); return over(); } btn.textContent = "Stop camera · " + left; }; tell(); clock = setInterval(tell, 250);
   }
   // he stands: the camera opens by itself, once for each landing. asked: settled when the question about the camera is answered
   let opened = false, settle; const answered = new Promise((r) => { settle = r; });
-  window.ROBOT_CAMERA = { asked: () => answered, off() { opened = true; back = 0; settle(); if (on || btn.disabled) stop(); }, again() { opened = false; back = 0; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
-  btn.addEventListener("click", () => { back = 0; on ? stop() : start(); });
+  window.ROBOT_CAMERA = { asked: () => answered, get on() { return on || btn.disabled || !!back; }, off() { opened = true; back = 0; settle(); if (on || btn.disabled) stop(); }, again() { opened = false; back = 0; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) { if (left > 0) count(); settle(); } else if (!btn.disabled) start(); else settle(); } };
+  btn.addEventListener("click", () => { back = 0; if (on) { stop(); over(); } else start(); });
   // out of sight the camera is off; when you come back it goes on for the seconds that were left
   document.addEventListener("visibilitychange", () => { if (document.hidden) { if (on) { const rest = left > 0 ? left : LASTS; stop("The camera is off"); back = rest; } } else if (back && !on && !btn.disabled) start(); });
 
@@ -189,7 +190,7 @@
     return aim;
   }
   function read(hands, now, body) {
-    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Jump, or both arms down with palms to the floor: fly · Fist, then open: shoot · Both together: beam · Pinch: pick him up · Pinch with both: size"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
+    const stands = DO.standing(), you = stands && body ? bodyOf(body, hands, now) : null; if (you) { if (!copied) say("He copies you · Touch your chest: colour · Two fingers: mask · Fist, then open: shoot · Both together: beam · Pinch: pick him up · Pinch with both: size"); copied = now; DO.copy(you); } else if (copied && (!stands || now - copied > 0.8)) { copied = 0; DO.copy(null); }
     if (stands && DO.burned() && !grip && !streams && hearted(hands, now) && DO.unburn()) say("Finger heart · The chat is back");
     const pinch = stands && !(you && you.fly && !grip) && pinching(hands, now, !streams), V = !pinch && hands.some((h) => h.sign === "Victory");
     const busy = streams || pinch || (side.left && side.left.fist) || (side.right && side.right.fist);      // hands that shoot can pass in front of your chest
