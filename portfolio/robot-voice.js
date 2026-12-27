@@ -39,6 +39,7 @@ window.ROBOT_TALK = (() => {
     for (const re of [/(aria|jenny|ava|emma|neerja|sonia|libby|michelle).*(natural|online)/i, /google uk english female/i, /microsoft (zira|heera|hazel|susan)/i, /\b(samantha|karen|moira|tessa|veena|victoria)\b/i, /en-(us-x-(iob|iog|sfg|tpc|tpf)|gb-x-(gba|gbc|gbg|fis)|in-x-(ena|enc|ahp|cxx))/i, /female/i]) { const v = all.find((x) => re.test(x.name)); if (v) return v; }
     return all.find((v) => /US/i.test(v.lang)) || all[0] || null;
   }
+  const SOFT = window.PRODUCTS;                                     // robot-products.js: the software Lucy presents
   const T = window.TONGUES, tongue = T.tongue;                    // robot-tongues.js
   // the device's best voice for a language: a natural one first, then one that sounds like who is speaking
   function native(own) {
@@ -106,21 +107,30 @@ window.ROBOT_TALK = (() => {
   function command(q, my) {
     const tamil = tongue(q) === "ta";
     const to = T.wanted(q); if (to) lang(to);      // "speak in Hindi": from now on he listens in Hindi; the AI answers in it by itself
-    if (who === "lusy") { if (!ends(q, new RegExp(HER, "i"))) return false; answering = true; const text = tamil ? "சரி, பை." : "Okay, bye."; line("ai", text); status(""); speak(text).then(() => { if (my === run) sleep(); }); return true; }
+    if (who === "lusy") { if (!ends(q, new RegExp(HER, "i"))) return shows(q, my); answering = true; const text = tamil ? "சரி, பை." : "Okay, bye."; line("ai", text); status(""); speak(text).then(() => { if (my === run) sleep(); }); return true; }
     const her = called(q); if (her === "" || (her && CALLED.test(plain(q)))) { wake(her, tongue(q)); return true; }
     if (ends(q, HIM)) { status(""); end(); return true; }
     if (!BOX.test(q) || ABOUT.test(q) || q.split(/\s+/).length > 9) return false; const on = !AWAY.test(q), ta = tongue(q) === "ta"; boxed(on); if (on) { if (window.ROBOT_HANDS && window.ROBOT_HANDS.burned()) window.ROBOT_HANDS.unburn(); input.focus({ preventScroll: true }); }
     say(on ? (ta ? "இதோ, சர்ச் பாக்ஸ்." : "Here is the search box.") : (ta ? "சரி, எடுத்துட்டேன்." : "Okay, it's gone."), my); return true;
   }
+  // "what software do you have", "open CRM": the tabs open at once and she explains. In a language she has no words ready for, the AI does the talking
+  let wish = null, own = "en"; const TANGLISH = /\b(enna|iruk\w*|kattu\w*|kaat+u\w*|sollu\w*|pannu\w*|panunga|pathi|paka\w*|paar?k\w*|ella\w*|la|ku)\b/i;
+  function shows(q, my) {
+    const a = wish = SOFT.find(q); own = TANGLISH.test(q) ? "ta" : q.trim().split(/\s+/).length < 3 && tongue(q) === "en" ? hears : tongue(q); if (!a) return false; SOFT.act(a);
+    if (a.quiet) { status(""); answering = false; if (my === run && talkingOn) listen(); return true; } if (!/^(en|ta)$/.test(own) && (caps.ai || caps.gem)) return false;
+    const text = SOFT.speech(a, own); history.push([q, text]); if (history.length > 6) history.shift(); say(text, my); return true;
+  }
+  // what she wrote, without the mark that opens a tab
+  const bared = (t) => { if (who !== "lusy") return t; const m = SOFT.mark(t); if (m.act) { if (!wish) SOFT.act(m.act); wish = wish || m.act; } return m.text; };
   // audio: a recording for Gemini, which hears by itself which language it is and writes it down
   async function ask(q, audio) {
     q = q.trim(); if (!q && !audio) return; if (q && who === "none") return calls(q); const my = ++run; ear(false); hush(); answering = true; boot.classList.add("talked"); if (q) line("me", q); input.value = ""; if (q && command(q, my)) return; status("Thinking"); since = performance.now();
     let text = "", box = null, early = null, begun = ""; await Promise.race([asked, wait(4000)]); if (my !== run) return;
-    if (caps.ai) try { const r = await caps.ai(window.buildPrompt(q, history, false, who), { modelTier: "quick", cache: false, onText: ({ text: t }) => { if (my !== run) return; box = box || line("ai", ""); box.textContent = t;
+    if (caps.ai) try { const r = await caps.ai(window.buildPrompt(q, history, false, who), { modelTier: "quick", cache: false, onText: ({ text: t }) => { if (my !== run || (who === "lusy" && SOFT.half(t))) return; t = bared(t); box = box || line("ai", ""); box.textContent = t;
       if (!early && canSpeak(t)) { const m = /^[\s\S]{12,}?(?:[.!?।؟](?=\s)|[。！？])/.exec(t); if (m && t.length > m[0].length + 3) { begun = m[0]; early = speak(begun).catch(() => false); } }      // the first sentence is said while the rest is still being written
       log.scrollTop = log.scrollHeight; } }); text = ((r && r.text) || "").trim(); } catch (e) { if (e && e.code === "not_granted") caps.ai = null;  }
     else if (caps.gem) try { const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(audio ? { audio, history, who } : { q, history, who }) }); if (r.ok) { const a = await r.json(); if (my !== run) return; text = (a.text || "").trim(); if (audio) { q = (a.heard || "").trim(); if (!q) return heard(""); if (who === "none") return calls(q); misses = 0; line("me", q); if (command(q, my)) return; } } } catch (_) { /* told below */ }
-    if (my !== run) { if (box && !text) box.remove(); return; }
+    if (my !== run) { if (box && !text) box.remove(); return; } if (text) text = bared(text).trim(); if (!text && who === "lusy" && wish) text = SOFT.speech(wish, own);
     if (!text) { if (box) box.remove(); return say(caps.ai || caps.gem ? "Sorry, I couldn't answer just now. Please send it again." : "I can't answer here yet, because no AI is connected to this page.", my); }
     if (!caps.dict) { const own = tongue(text); if (own !== hears && !T.names(q) && text.length > 12) lang(own); }      // you changed the language: the ear follows. Claude's listener would need a tap for that, so there only when you ask
     history.push([q, text]); if (history.length > 6) history.shift(); if (box) box.remove(); if (early && text.startsWith(begun)) { const ok = await early; if (my !== run) return; if (ok) return say(text, my, text.slice(begun.length).trim()); } await say(text, my);
@@ -239,7 +249,10 @@ window.ROBOT_TALK = (() => {
     // he has got up: he says hello, the round mic comes, and the mic opens by itself
     stand() { if (up) return; up = true; setTimeout(() => window.ROBOT_LUSY.load(), 5000); boot.classList.add("talks"); talk(true); say(`Hi! What would you like to talk about?`); },
     // gesture control is over; who is here; what they are doing now, and why they cannot
-    end, sleep, get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
+    end, sleep,
+    // a tab was touched: she explains it
+    present(a) { if (who !== "lusy") return; const my = ++run, text = SOFT.speech(a, own); ear(false); hush(); history.push([`(touched the tab ${SOFT.all[a.n].name})`, text]); if (history.length > 6) history.shift(); say(text, my); },
+    get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
     rest() { up = ending = false; who = "robot"; boot.classList.remove("ended"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
     change(to) { if (who === "lusy") return; look = to; if (up && who === "robot" && !ending) { ear(false); say(LOOKS[look].hello); } },
   };
