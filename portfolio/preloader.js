@@ -329,7 +329,7 @@
   let blow = null, due = [], lit = false, tapped = 0;                                        // the punch being thrown, and the ones waiting
   let now = 0, shown = 0, hitAt = -9, hard = 1, mx = 0, my = 0, px = 0, py = 0, dt = 0.016, real = 0, toX = 0, toY = 0;
   function scene(t, plain) {
-    if (goneFor > 3) return;                                        // black: nothing to draw, all the power is for Lusy
+    if (goneFor > 0.7) return;                                        // black: nothing to draw, all the power is for Lusy
     const since = plain ? 9 : now - hitAt, jolt = Math.exp(-since * 9) * hard;
     R3.draw({ t, T, now, dt, real, w: W, h: H, lookX, lookY, toX, toY, px, py, since, hard, warm: ease(warmth), punch: blow && { s: blow.s, i: blow.i ? 2 : 0 }, mouse: near && !plain ? { x: cx / innerWidth, y: cy / innerHeight } : null, handX: 0.5, handY: 0.22, swayX: sx, swayY: sy, tap: tapping, foldL: ease(curl.L) * 0.62, foldR: ease(curl.R) * 0.62, voice: talker ? talker.level() : 0, show: plain ? 1 : ease(clamp(shown / 0.9)) });
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);

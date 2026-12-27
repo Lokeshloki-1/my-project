@@ -146,8 +146,8 @@ window.ROBOT_TALK = (() => {
   // nobody is here: only her name counts, everything else is dropped at once and goes nowhere
   function calls(q) { const rest = called(q); if (rest === null) { status(""); return heard(""); } wake(rest, tongue(q)); }
   function wake(rest, own) {
-    ending = false; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off(); boxed(false); boot.classList.remove("talked"); boot.classList.add("gone"); who = look = "lusy"; run++; ear(false); hush(); history.length = 0; log.textContent = ""; answering = true; const mine = own === "en" && hears !== "en" ? hears : own; window.ROBOT_LUSY.show();
-    const my = run; status(""); setTimeout(() => { if (my !== run) return; if (rest.split(" ").length > 1) ask(rest); else say(T.hello(mine), my); }, 1300);
+    ending = false; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off(); boxed(false); boot.classList.remove("talked"); boot.classList.add("gone"); who = look = "lusy"; run++; ear(false); hush(); history.length = 0; log.textContent = ""; answering = true; const mine = own === "en" && hears !== "en" ? hears : own; const there = window.ROBOT_LUSY.show(), asks = rest.split(" ").length > 1;
+    const my = run; status(""); setTimeout(() => { if (my !== run) return; if (asks) ask(rest); else say(T.hello(mine), my); }, asks ? Math.max(500, there - 1500) : there);      // she speaks when her ball has closed; a question is sent a little before
   }
   // gesture control is over (its button, or your word): he says so and how to open Lusy, and goes on talking with you
   let ending = false;
@@ -237,7 +237,7 @@ window.ROBOT_TALK = (() => {
       if (up && talkingOn && (!caps.dict || (live && !words && !deaf && canSpeak(text))) && /^Listening/.test(stateEl.textContent) && !partly && !input.value && !(tape && tape.busy)) { const my = ++run; ear(false); answering = false; speak(text, true).catch(() => {}).then(() => { if (my === run && talkingOn) listen(); }); return; }      // the mic is open but you are silent: it closes for these words, so that he does not hear himself
       if (up && !taken()) { answering = false; speak(text, true).catch(() => {}); } },
     // he has got up: he says hello, the round mic comes, and the mic opens by itself
-    stand() { if (up) return; up = true; boot.classList.add("talks"); talk(true); say(`Hi! What would you like to talk about?`); },
+    stand() { if (up) return; up = true; setTimeout(() => window.ROBOT_LUSY.load(), 5000); boot.classList.add("talks"); talk(true); say(`Hi! What would you like to talk about?`); },
     // gesture control is over; who is here; what they are doing now, and why they cannot
     end, sleep, get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
     rest() { up = ending = false; who = "robot"; boot.classList.remove("ended"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
