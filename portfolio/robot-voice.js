@@ -146,7 +146,7 @@ window.ROBOT_TALK = (() => {
   // nobody is here: only her name counts, everything else is dropped at once and goes nowhere
   function calls(q) { const rest = called(q); if (rest === null) { status(""); return heard(""); } wake(rest, tongue(q)); }
   function wake(rest, own) {
-    ending = false; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off(); boxed(false); boot.classList.remove("talked"); boot.classList.add("gone"); who = look = "lusy"; run++; ear(false); hush(); history.length = 0; log.textContent = ""; answering = true; const mine = own === "en" && hears !== "en" ? hears : own; const there = window.ROBOT_LUSY.show(), asks = rest.split(" ").length > 1;
+    ending = false; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off(); boxed(false); boot.classList.remove("talked"); boot.classList.add("gone"); who = look = "lusy"; run++; ear(false); hush(); history.length = 0; log.textContent = ""; answering = true; const mine = own === "en" && hears !== "en" ? hears : own; const asks = rest.split(" ").length > 1, there = window.ROBOT_LUSY.show(asks);
     const my = run; status(""); setTimeout(() => { if (my !== run) return; if (asks) ask(rest); else say(T.hello(mine), my); }, asks ? Math.max(500, there - 1500) : there);      // she speaks when her ball has closed; a question is sent a little before
   }
   // gesture control is over (its button, or your word): he says so and how to open Lusy, and goes on talking with you
