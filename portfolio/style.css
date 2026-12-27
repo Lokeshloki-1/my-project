@@ -622,7 +622,7 @@ html, body { height: 100%; }
 .hands.on .hands__b { background: #ff8a4c; color: #2a0d00; } .hands__b:disabled { opacity: 0.6; } .hands__b:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .burn { position: absolute; z-index: 5; pointer-events: none; } .burn[hidden] { display: none; }      /* the fire on the chat box (robot-burn.js) */
 
-/* LUSY, the hologram at the top left while he hangs, under the cracks; and the ten cards once he stands (robot-hud.js) */
+/* LUCY, the hologram at the top left while he hangs, under the cracks; and the ten cards once he stands (robot-hud.js) */
 .lusy { position: absolute; left: clamp(2px, 0.9vw, 16px); top: 14px; width: clamp(48px, min(9.6vw, 17.5vh), 170px); pointer-events: none; perspective: 500px; transition: opacity 0.4s, transform 0.4s, filter 0.4s; animation: lusyFlick 6.5s linear infinite; }
 .lusy svg { display: block; width: 100%; overflow: visible; }
 .lusy text { font: 800 80px Inter, system-ui, sans-serif; text-anchor: middle; }
@@ -637,9 +637,9 @@ html, body { height: 100%; }
 #boot.cut .lusy, #boot.open .lusy { opacity: 0; visibility: hidden; animation: none; transform: scaleY(0.04); transform-origin: 50% 92%; filter: brightness(3); transition: opacity 0.4s, transform 0.4s, filter 0.2s, visibility 0s 0.4s; }
 /* gesture control is not there until he stands, and its button is gone once it was off */
 #boot:not(.talks) .hands, #boot.ended .hands, #boot.gone .hands { display: none; }
-/* Lusy was called: he, the light and the floor go out, and the screen is black for her. The credit goes with the armour it belongs to */
+/* Lucy was called: he, the light and the floor go out, and the screen is black for her. The credit goes with the armour it belongs to */
 #boot.gone .talk, #boot.gone .boot__hint, #boot.gone .boot__foot { display: none; } #boot canvas { transition: opacity 0.4s; } #boot.gone #boot3d, #boot.gone #bootCv, #boot.gone .boot__credit { opacity: 0; visibility: hidden; transition: opacity 0.5s ease-in, visibility 0s 0.5s; }
-/* ---------- LUSY, once she is called (robot-lusy.js) ---------- */
+/* ---------- LUCY, once she is called (robot-lusy.js) ---------- */
 .ai { --size: min(62vmin, 520px); --v: 0; --in: 0.1s; --lit: 0.1s; position: absolute; inset: 0; z-index: 5; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; background: #000; } .ai[hidden] { display: none; }
 /* the black room ; orange light comes into its corners slowly from the first spark on, and brightens when she is there and with her voice */
 .ai__bg { position: absolute; inset: 0; animation: aiRoom 3.6s var(--lit) ease-in-out both, aiBeat 1.6s var(--in) ease-out; } .ai__bg i { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; will-change: transform; }

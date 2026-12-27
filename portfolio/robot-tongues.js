@@ -1,5 +1,5 @@
 /* The languages the assistants speak and hear: which one a text is in, and which one you ask for ("speak in Hindi").
-   code: [what the browser calls it, its names as you may say them, how Lusy greets in it] */
+   code: [what the browser calls it, its names as you may say them, how Lucy greets in it] */
 (() => {
   const ALL = {
     en: ["en-IN", "english|englis|inglish|ingl[eé]s|ingl[eê]s|anglais|englisch|inglese|இங்கிலீஷ்|இங்கிலிஷ்|இங்லீஷ்|இங்லிஷ்|ஆங்கில|इंग्लिश|अंग्रेज़?ी|ఇంగ్లీష్|ఇంగ్లిష్|ഇംഗ്ലീഷ്|ಇಂಗ್ಲಿಷ್|ಇಂಗ್ಲೀಷ್|ইংরেজি|ইংলিশ|английск|英語|英语|영어|الإنجليزية|انگریزی", "Hi, I'm Lucy. How can I help you?"],

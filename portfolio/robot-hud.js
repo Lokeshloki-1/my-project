@@ -1,8 +1,8 @@
-/* LUSY, the hologram at the left while he hangs. It goes when the last wire is cut. */
+/* LUCY, the hologram at the left while he hangs. It goes when the last wire is cut. */
 (() => {
   const make = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
-  const name = make("div", "lusy"); name.setAttribute("role", "img"); name.setAttribute("aria-label", "LUSY");
-  const letters = [..."LUSY"].map((c, i) => `<text x="50" y="${70 + i * 77}">${c}</text>`).join("");
+  const name = make("div", "lusy"); name.setAttribute("role", "img"); name.setAttribute("aria-label", "LUCY");
+  const letters = [..."LUCY"].map((c, i) => `<text x="50" y="${70 + i * 77}">${c}</text>`).join("");
   name.innerHTML = `<svg viewBox="0 0 100 404" aria-hidden="true"><defs>
     <linearGradient id="lsBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#4fd2ff" stop-opacity=".62"/><stop offset=".35" stop-color="#2a9dff" stop-opacity=".2"/><stop offset="1" stop-color="#2a9dff" stop-opacity="0"/></linearGradient>
     <linearGradient id="lsInk" x1="0" y1="0" x2="0" y2="404" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e9fbff" stop-opacity=".9"/><stop offset=".75" stop-color="#6fd6ff" stop-opacity=".55"/><stop offset="1" stop-color="#2a9dff" stop-opacity=".4"/></linearGradient>
