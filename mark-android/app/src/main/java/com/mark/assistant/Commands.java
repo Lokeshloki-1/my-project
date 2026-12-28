@@ -153,6 +153,29 @@ final class Commands {
         return best;
     }
 
+    private static final Pattern CALLED = Pattern.compile("(?:.* )?(?:hey|hi|ok|okay) mark(?: (.*))?|(?:\\S+ )?mark (next|stop|pause|volume up|volume down)( .*)?|(?:(?:a|the|hay|they|he) )?mark");
+
+    /** For the small ear: null if Mark is not called in these words, else the command after his name, or "". */
+    static String calledIn(String words) {
+        Matcher m = CALLED.matcher(words);
+        if (!m.matches()) return null;
+        Matcher command = Pattern.compile("(next|stop|pause|volume up|volume down)\\b.*").matcher(m.group(2) != null ? m.group(2) : m.group(1) != null ? m.group(1) : "");
+        return command.matches() ? command.group(1) : "";
+    }
+
+    /** With YouTube in front, a bare title or singer is something to play. A question is not. */
+    static String titleIn(String said, boolean called) {
+        String t = withoutName(said);
+        if (t.isEmpty() || t.split(" ").length > 6 || t.matches("(.* )?(what|who|how|why|when|where|which|enna|yaar|yaaru|epdi|eppadi|evlo|enga|என்ன|யார்|யாரு|எப்படி|எங்க|எவ்ளோ|எப்போ|ஏன்)( .*)?")) return null;
+        Matcher m = Pattern.compile("(.*?)(?: (?:pannu|panu|podu|podunga|போடு|பண்ணு|please))*").matcher(t);
+        String title = m.matches() ? m.group(1) : t;
+        boolean clear = title.matches(".+ (songs?|video|videos|trailer|movie|music|bgm|paattu|pattu|paatu|padam|comedy|பாட்டு|பாடல்|பாடல்கள்|சாங்|சாங்ஸ்|படம்|வீடியோ|காமெடி)");
+        return called || clear ? title : null;
+    }
+
+    /** Needs a finger on the screen, which Mark does not have. */
+    static boolean needsTouch(String said) { return plain(said).matches("(.* )?(scroll|skip|full screen|fullscreen|like|subscribe|click|tap|ஸ்க்ரோல்|ஸ்கிப்)( .*)?") && plain(said).split(" ").length <= 6; }
+
     static boolean isYes(String said) { return withoutName(said).matches("(yes|yeah|yep|ok|okay|aama|ama|amam|aamaa|sari|seri|correct|ஆமா|ஆமாம்|சரி|ஓகே|எஸ்)( .{0,12})?"); }
     static boolean isNo(String said) { return withoutName(said).matches("(no|nope|cancel|stop|illa|illai|venam|venda|vendam|vena|வேண்டாம்|வேணாம்|இல்ல|இல்லை|நோ)( .{0,12})?"); }
 

@@ -52,6 +52,57 @@ public class OnDeviceTest {
             shell("content insert " + at + "data --bind raw_contact_id:i:" + id + " --bind mimetype:s:vnd.android.cursor.item/" + d);
     }
 
+    /** What the ear makes of a clip: null if his name was not heard. */
+    private String heardIn(String clip) throws Exception {
+        byte[] all = new byte[600000];
+        int size = 0;
+        try (java.io.InputStream in = device.getContext().getAssets().open(clip + ".wav")) { for (int n; (n = in.read(all, size, all.length - size)) > 0; ) size += n; }
+        java.nio.ShortBuffer sound = java.nio.ByteBuffer.wrap(all, 44, size - 44).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+        try (Ear.Hearing ear = new Ear.Hearing()) {
+            short[] some = new short[3200];
+            while (sound.hasRemaining()) {
+                int n = Math.min(some.length, sound.remaining());
+                sound.get(some, 0, n);
+                String what = ear.hear(some, n);
+                if (what != null) return what;
+            }
+        }
+        return null;
+    }
+
+    private void whileMusicPlays() throws Exception {
+        device.runOnMainSync(() -> MarkService.current.fetchEar());
+        for (int i = 0; i < 240 && !Ear.isReady(); i++) SystemClock.sleep(500);
+        assertTrue("the ear did not arrive", Ear.isReady());
+        String a = heardIn("hey_mark"), b = heardIn("mark_next_song"), c = heardIn("other_talk");
+        Log.i("MarkTest", "ear: hey_mark=" + a + " mark_next_song=" + b + " other_talk=" + c);
+        assertEquals("", a);
+        assertEquals("next", b);
+        org.junit.Assert.assertNull(c);
+
+        short[] tone = new short[44100];
+        for (int i = 0; i < tone.length; i++) tone[i] = (short) (3000 * Math.sin(i * 2 * Math.PI * 440 / 44100));
+        android.media.AudioTrack music = new android.media.AudioTrack.Builder().setTransferMode(android.media.AudioTrack.MODE_STATIC).setBufferSizeInBytes(tone.length * 2)
+            .setAudioFormat(new android.media.AudioFormat.Builder().setSampleRate(44100).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build()).build();
+        music.write(tone, 0, tone.length);
+        music.setLoopPoints(0, tone.length, -1);
+        music.play();
+        for (int i = 0; i < 40 && !MarkService.current.ear.isOn(); i++) SystemClock.sleep(250);
+        SystemClock.sleep(6000);
+        Log.i("MarkTest", "music on: " + MarkService.current.state + " ear on: " + MarkService.current.ear.isOn());
+        assertTrue("the ear is not listening while music plays", MarkService.current.ear.isOn());
+        assertEquals(MarkService.State.MUSIC, MarkService.current.state);
+        picture("2");
+        device.runOnMainSync(() -> MarkService.current.called(""));
+        boolean listens = false;
+        for (int i = 0; i < 20 && !listens; i++) { SystemClock.sleep(200); listens = MarkService.current.state == MarkService.State.LISTENING || MarkService.current.state == MarkService.State.HEARING; }
+        Log.i("MarkTest", "after his name: " + MarkService.current.state);
+        assertTrue("he does not listen after his name", listens);
+        music.stop();
+        music.release();
+        SystemClock.sleep(2000);
+    }
+
     private void replied(String part) {
         for (int i = 0; i < 20 && !MarkService.current.reply.contains(part); i++) SystemClock.sleep(250);
         assertTrue(MarkService.current.reply, MarkService.current.reply.contains(part));
@@ -81,10 +132,11 @@ public class OnDeviceTest {
         assertTrue(MarkService.current.onScreen);
         picture("1");
 
+        whileMusicPlays();
+
         say("Settings open pannu");
         waitFor("com.android.settings");
         SystemClock.sleep(6000);
-        picture("2");
 
         say("mark chrome open pannu"); // while another app is in front
         waitFor("com.android.chrome");
@@ -123,6 +175,11 @@ public class OnDeviceTest {
         Log.i("MarkTest", "after play songs: " + inFront() + " reply: " + MarkService.current.reply + " sound: " + sound);
         picture("3");
         assertEquals("Playing " + Commands.ANY_SONGS, MarkService.current.reply);
+        say("Anirudh songs"); // in YouTube, without his name
+        replied("Playing anirudh songs");
+        SystemClock.sleep(8000);
+        say("mark scroll pannu");
+        replied("can not touch");
         assertTrue("he did not speak", MarkService.current.timesSpoken > 0);
     }
 }

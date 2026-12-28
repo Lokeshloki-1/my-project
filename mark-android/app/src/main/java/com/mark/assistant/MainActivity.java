@@ -24,8 +24,8 @@ import android.widget.TextView;
 public final class MainActivity extends Activity {
     private static final int TEXT = 0xFFECEFF6, DIM = 0xFF9AA3B8, ICE = 0xFF7FD4FF;
     private SharedPreferences saved;
-    private TextView state, heard, reply;
-    private Button microphone, language, everywhere, brain;
+    private TextView state, heard, reply, earNote;
+    private Button microphone, language, everywhere, brain, ear;
     private boolean asked;
 
     @Override protected void onCreate(Bundle b) {
@@ -56,6 +56,8 @@ public final class MainActivity extends Activity {
         everywhere = button("Let Mark open apps from everywhere", v -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
         page.addView(everywhere);
         page.addView(brain = button("Add Gemini key, so Mark can answer questions", v -> settings()));
+        page.addView(ear = button("Get \"Hey Mark\" for YouTube (" + Ear.MEGABYTES + " MB, once)", v -> { if (MarkService.current != null) MarkService.current.fetchEar(); }));
+        page.addView(earNote = text(14, DIM));
         controls.setGravity(Gravity.CENTER);
         controls.addView(language = button("", v -> {
             boolean tamil = "ta-IN".equals(saved.getString("language", "en-IN"));
@@ -107,7 +109,11 @@ public final class MainActivity extends Activity {
     private void draw() {
         MarkService mark = MarkService.current;
         MarkService.State s = mark == null ? MarkService.State.OFF : mark.state;
-        state.setText(s.label);
+        state.setText(s == MarkService.State.MUSIC && Ear.isReady() ? "Sound is on. Say: Hey Mark" : s.label);
+        String note = mark == null ? "" : mark.earNote;
+        earNote.setText(note);
+        earNote.setVisibility(note.isEmpty() ? View.GONE : View.VISIBLE);
+        ear.setVisibility(mark == null || Ear.isReady() || note.contains("%") ? View.GONE : View.VISIBLE);
         state.setTextColor(s.colour);
         heard.setText(mark == null || mark.heard.isEmpty() ? "Say: YouTube open pannu, or: play songs" : mark.heard);
         reply.setText(mark == null ? "" : mark.reply);

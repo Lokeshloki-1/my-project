@@ -43,6 +43,15 @@ public class CommandsTest {
         assertTrue(Commands.isYes("aama") && Commands.isYes("ஆமா") && Commands.isNo("venam") && !Commands.isYes("open youtube"));
     }
 
+    @Test public void insideYoutube() {
+        for (String s : new String[]{"hey mark", "love you hey mark", "mark", "a mark", "hey mark the song"}) assertEquals(s, "", Commands.calledIn(s));
+        assertEquals("next", Commands.calledIn("mark next song")); assertEquals("next", Commands.calledIn("hey mark next song")); assertEquals("volume up", Commands.calledIn("a mark volume up"));
+        for (String s : new String[]{"", "market", "hey march", "on your mark my love", "hey", "please mark the date"}) assertNull(s, Commands.calledIn(s));
+        assertEquals("anirudh", Commands.titleIn("Mark Anirudh podu", true)); assertEquals("leo trailer", Commands.titleIn("Leo trailer", false));
+        assertNull(Commands.titleIn("I am going home", false)); assertNull(Commands.titleIn("who is Anirudh", true));
+        assertTrue(Commands.needsTouch("scroll pannu") && !Commands.needsTouch("next song"));
+    }
+
     @Test public void smallTalk() {
         is("hello", "chat:hello"); is("Hi Mark how are you", "chat:hello"); is("who are you", "chat:name"); is("thank you", "chat:thanks");
         is("battery evlo iruku", "battery:"); is("what is the date today", "date:"); is("wifi open pannu", "open:wifi"); is("கேலரி ஓபன் பண்ணு", "open:gallery");
