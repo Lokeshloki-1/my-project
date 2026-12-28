@@ -109,7 +109,9 @@ function needSignIn() { if (S.signedIn) return false; toast(t("outH")); go("#myg
 function pay(p, list) { pending = p; $("#payBody").innerHTML = rows(list); $("#payDlg").showModal(); }
 function receipt(x) {
   $("#receipt").innerHTML = `<h1>${t("brand")}</h1><h2>${t("rcpt")}</h2><dl>${rows([[t("no"), x.no], [t("date"), day(x.at)], [t("item"), txName(x)], ...(x.kind === "gold" ? [[t("value"), inr(x.value, 2)], [t("gst"), inr(x.gst, 2)]] : []), [t("totalPaid"), inr(x.total, 2), "sum"]])}</dl><p>${t("demoR")}</p>`;
-  window.print();
+  $("#rcptBody").innerHTML = $("#receipt").innerHTML.replace(/h2>/g, "h3>").replace(/h1>/g, "h2>");
+  $("#printR").hidden = window.self !== window.top;   // printing is blocked inside another page
+  $("#rcptDlg").showModal();
 }
 function closeMenu() { $("#nav").classList.remove("open"); $("#menu").setAttribute("aria-expanded", false); }
 function closeAlerts() { $("#alerts").hidden = true; $("#bell").setAttribute("aria-expanded", false); }
@@ -141,6 +143,7 @@ document.addEventListener("click", e => {
   else if (d.join) { if (needSignIn()) return; const s = SCHEMES.find(s => s.id === d.join); S.plans.push({ id:s.id, a:s.from, m:s.m }); commit(); toast(t("schOn", { x:t(s.id) })); }
   else if (d.stop) { S.plans.splice(+d.stop, 1); commit(); toast(t("stopped")); }
   else if (d.rcpt) receipt(S.tx[+d.rcpt]);
+  else if (b.id === "printR") window.print();
   else if (b.id === "payOk" && pending) {
     const x = { ...pending, at:new Date().toISOString(), no:"TG" + Date.now() }; pending = null;
     S.tx.unshift(x); if (x.kind === "shop") S.cart = {};
@@ -170,7 +173,7 @@ async function turner(el) {   // puts the views over the still picture, once
     if (f !== shown) { shown = f; c.drawImage(pic, f % 5 * side, Math.floor(f / 5) * side, side, side, 0, 0, side, side); }
     if (el.getAttribute("role") === "slider") el.setAttribute("aria-valuenow", Math.round(T.pos / FULL * 360) % 360); },
     stop() { cancelAnimationFrame(T.raf); },
-    glide() { T.stop(); if (reduce.matches) return; const step = () => { T.speed *= .94; T.set(T.pos + T.speed); if (Math.abs(T.speed) > .02 && el.isConnected) T.raf = requestAnimationFrame(step); }; step(); } };
+    glide() { T.stop(); if (reduce.matches) return; const step = () => { T.speed *= .9; T.set(T.pos + T.speed); if (Math.abs(T.speed) > .02 && el.isConnected) T.raf = requestAnimationFrame(step); }; step(); } };
   T.set(0); return el.turner = T;
 }
 async function showOff(el) {   // one slow turn when the large view opens
