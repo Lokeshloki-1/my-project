@@ -1,7 +1,7 @@
 /* Gesture control: the camera sees your hands and your body, and he follows them. It runs on this device: no picture is kept or sent.
    The hand reader in hands/ is MediaPipe Tasks Vision 0.10.21 with its gesture model and its small pose model, by Google (Apache License 2.0, see hands/LICENSE).
 
-   It comes when he stands, and stays until you say "gesture control off", press its button or call Lucy: he copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
+   It comes when he stands, and goes by itself after 40 seconds (LASTS), or when you say "gesture control off", press its button or call Lucy; "gesture control on" brings it back. Anyone can come before the camera: with several people he follows the one who is nearest. He copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
                                      close either hand and open it: his hand on that side shoots; close both and open them together: light streams from both his palms, and goes where you move your hands, until you close or lower one; thumb and first finger together: you pick him up, carry him and put him down anywhere; the same with both hands, apart or together: his size; a finger heart: the burned chat box comes back; two fingers (V): the mask; your hand held on your chest: his colour; both arms hanging straight down with both palms to the floor, held for a second: he lifts off.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
@@ -9,7 +9,8 @@
   const make = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
   const box = make("div", "hands"), video = make("video", "hands__v"), note = make("p", "hands__s"), btn = make("button", "hands__b", "Gesture control");
   btn.type = "button"; btn.setAttribute("aria-pressed", "false"); note.setAttribute("role", "status"); video.muted = video.playsInline = true; box.append(video, note, btn); boot.append(box);
-  let back = false, reader = null, poser = null, stream = null, on = false, run = 0;
+  let back = false, reader = null, poser = null, crowd = null,      // poser reads one body, crowd up to three, at more cost
+    stream = null, on = false, run = 0;
   const say = (s) => { if (note.textContent !== s) note.textContent = s; };
 
   function stop(why = "") {
@@ -40,30 +41,55 @@
         const files = { wasmLoaderPath: at("vision_wasm_internal.js"), wasmBinaryPath: at("vision_wasm_internal.wasm") };
         const hand = await model("model.bin"), figure = await model("pose.bin");
         const open = (delegate) => V.GestureRecognizer.createFromOptions(files, { baseOptions: { ...hand, delegate }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
-        const body = (delegate) => V.PoseLandmarker.createFromOptions(files, { baseOptions: { ...figure, delegate }, runningMode: "VIDEO", numPoses: 1 });
-        const hands = await open("GPU").catch(() => open("CPU")); poser = await body("GPU").catch(() => body("CPU")).catch((e) => { console.warn(e); return null; }); reader = hands; delete stock["model.bin"]; delete stock["pose.bin"];      // without the body reader the hands still work
+        const body = (many) => (delegate) => V.PoseLandmarker.createFromOptions(files, { baseOptions: { ...figure, delegate }, runningMode: "VIDEO", numPoses: many, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+        const hands = await open("GPU").catch(() => open("CPU")); const made = (many) => body(many)("GPU").catch(() => body(many)("CPU")).catch((e) => { console.warn(e); return null; }); poser = await made(1); crowd = poser && await made(3); for (const r of [crowd, poser]) try { if (r && video.videoWidth) r.detectForVideo(video, performance.now()).close?.(); } catch (_) { /* the first look is only to warm it up */ } looked = performance.now(); reader = hands; delete stock["model.bin"]; delete stock["pose.bin"];      // without the body reader the hands still work
       }
     } catch (e) { console.warn(e); return my === run && stop("Gesture control could not load. Try again"); }
-    if (my === run) { say("Show me your hand"); look(my); }
+    if (my === run) { say("Show me your hand"); lookedAt = 0; look(my); }
   }
   const over = () => { if (window.ROBOT_TALK && window.ROBOT_TALK.end) window.ROBOT_TALK.end(); };      // he says that it is off (robot-voice.js)
   // he stands: the camera opens by itself, once for each landing. asked: settled when the question about the camera is answered
+  const LASTS = 40; let used = 0;                                    // seconds with the camera really at work
   let opened = false, settle; const answered = new Promise((r) => { settle = r; });
-  window.ROBOT_CAMERA = { asked: () => answered, get on() { return on || btn.disabled || !!back; }, off() { opened = true; back = false; settle(); if (on || btn.disabled) stop(); }, again() { opened = false; back = false; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) settle(); else if (!btn.disabled) start(); else settle(); } };
-  btn.addEventListener("click", () => { back = false; if (on) { stop(); over(); } else start(); });
+  window.ROBOT_CAMERA = { asked: () => answered, get on() { return on || btn.disabled || !!back; }, off() { opened = true; back = false; settle(); if (on || btn.disabled) stop(); }, again() { opened = false; back = false; used = 0; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; if (on) settle(); else if (!btn.disabled) start(); else settle(); } };
+  btn.addEventListener("click", () => { back = false; if (on) { stop(); over(); } else { used = 0; start(); } });
   // out of sight the camera is off; when you come back it goes on
   document.addEventListener("visibilitychange", () => { if (document.hidden) { if (on) { stop("The camera is off"); back = true; } } else if (back && !on && !btn.disabled) start(); });
 
-  let lastTime = -1, turn = 0, body = null, bodyAt = 0, seenHands = [];
+  let lastTime = -1, turn = 0, body = null, bodyAt = 0, seenHands = [], lookedAt = 0;
+  // several people: he follows one of them, until that one goes or another stands clearly nearer for a moment
+  let people = [], him = null, rival = 0, many = -9e9, looked = 0;
+  // one person is read the quick way; every two seconds a look round for others, and while there are others they are all read
+  function bodies(t) { if (!crowd || (t - many > 2500 && t - looked < 2000)) return poser.detectForVideo(video, t); looked = t; const r = crowd.detectForVideo(video, t); if (r.landmarks.length > 1) many = t; return r; }
+  function choose(r, now) {
+    people = r.landmarks.map((at, i) => ({ at, room: r.worldLandmarks[i], x: (at[11].x + at[12].x) / 2, y: (at[11].y + at[12].y) / 2, big: Math.max(Math.hypot(at[11].x - at[12].x, at[11].y - at[12].y), Math.hypot((at[11].x + at[12].x - at[23].x - at[24].x) / 2, (at[11].y + at[12].y - at[23].y - at[24].y) / 2) * 0.7) })); if (!people.length) return null;
+    const far = (p) => Math.hypot(p.x - him.x, p.y - him.y), near = people.reduce((a, b) => (b.big > a.big ? b : a)); let one = him && now - him.now < 1 ? people.reduce((a, b) => (far(b) < far(a) ? b : a)) : null; if (one && far(one) > 0.12 + him.big) one = null;
+    if (one && near !== one && near.big > one.big * 1.35) { rival = rival || now; if (now - rival > 0.7) one = null; } else rival = 0;
+    if (!one) { one = near; rival = 0; if (him) anew(); } him = { x: one.x, y: one.y, big: one.big, now }; return one;
+  }
+  // somebody else: nothing of the one before is kept
+  function anew() { facing.at = null; bodyOf.out = null; past.length = 0; hop = null; for (const n in held) delete held[n]; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; vSince = 0; flyFrom = 0; }
+  // with several people the hand reader gets the picture with only the one he follows in it
+  const only = document.createElement("canvas"), pen = only.getContext("2d");
+  function picture() {
+    if (people.length < 2 || !him || !video.videoWidth) return video; const w = video.videoWidth, h = video.videoHeight; if (only.width !== w) { only.width = w; only.height = h; } pen.fillStyle = "#777"; pen.fillRect(0, 0, w, h);
+    const wide = Math.max(0.06, him.big) * 2.3 * w, x = Math.max(0, him.x * w - wide), r = Math.min(w, him.x * w + wide); if (r - x < 2) return video; pen.drawImage(video, x, 0, r - x, h, x, 0, r - x, h); return only;
+  }
+  // of several people's hands only those of the one he follows
+  function theirs(hands) {
+    if (people.length < 2 || !body) return hands; const off = (p, h) => Math.min(...[15, 16].map((i) => Math.hypot(p.at[i].x - h.wrist.x, p.at[i].y - h.wrist.y)));
+    return hands.filter((h) => { const d = off(body, h); return people.every((p) => p === body || off(p, h) >= d); });
+  }
   function look(my) {
-    if (my !== run) return; const t = performance.now();
+    if (my !== run) return; const t = performance.now(); if (lookedAt && DO.standing()) used += (t - lookedAt) / 1000; lookedAt = t;
+    if (used >= LASTS) { used = 0; stop(); return over(); }
     if (video.readyState > 1 && video.currentTime !== lastTime) {
       lastTime = video.currentTime; turn ^= 1;
       try {
-        if (turn && poser && DO.standing()) { const r = poser.detectForVideo(video, t); body = r.landmarks[0] ? { at: r.landmarks[0], room: r.worldLandmarks[0] } : null; if (r.close) r.close(); }      // one look for the body, the next for the hands
-        else { const r = reader.recognizeForVideo(video, t);
+        if (turn && poser && DO.standing()) { const r = bodies(t); body = choose(r, t / 1000); if (r.close) r.close(); }      // one look for the body, the next for the hands
+        else { const r = reader.recognizeForVideo(picture(), t);
           seenHands = r.landmarks.map((p, i) => ({ x: 1 - (p[0].x + p[5].x + p[17].x) / 3, y: (p[0].y + p[5].y + p[17].y) / 3, wrist: p[0], room: r.worldLandmarks[i], form: formOf(p), hand: ((r.handednesses || r.handedness || [])[i] || [{}])[0].categoryName, sign: r.gestures[i][0] && r.gestures[i][0].score > 0.45 ? r.gestures[i][0].categoryName : "None" })); }      // x as in a mirror
-        read(seenHands, t / 1000, body);
+        read(theirs(seenHands).slice(0, 2), t / 1000, body);
       } catch (e) { console.warn(e); return stop("Gesture control stopped. Try again"); }
     }
     setTimeout(() => requestAnimationFrame(() => look(my)), Math.max(12, (poser ? 45 : 70) - (performance.now() - t)));      // a short rest between looks, so the robot stays smooth
@@ -178,7 +204,7 @@
   let touched = 0, toggled = false;                                // since when your hand is on your chest
   let copied = 0;                                                  // when your body was last seen
   let streams = false, lost = 0, aim = null, from = null;                                 // the light from both hands; since when one of yours is missing
-  function forget() { DO.copy(null); if (grip) DO.grab(false); facing.at = null; bodyOf.out = null; past.length = 0; hop = null; for (const n in held) delete held[n]; grip = null; gripFrom = gripLost = 0; gripped = false; heartFrom = 0; if (streams) DO.stream(false); streams = false; lost = 0; body = null; seenHands = []; copied = 0; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
+  function forget() { DO.copy(null); if (grip) DO.grab(false); facing.at = null; bodyOf.out = null; past.length = 0; hop = null; for (const n in held) delete held[n]; grip = null; gripFrom = gripLost = 0; gripped = false; heartFrom = 0; if (streams) DO.stream(false); streams = false; lost = 0; body = him = null; people = []; many = -9e9; looked = 0; seenHands = []; copied = 0; kept = {}; for (const n in firm) delete firm[n]; touched = 0; toggled = false; side = {}; wide = 0; seen = null; vSince = 0; fistBefore = false; }
   // where the light goes: as far from the middle of the screen as your hands have moved since it began; a small movement of yours is a large one of his
   function aimed(got) {
     if (!from) { from = {}; aim = { left: [0, 0], right: [0, 0] }; }

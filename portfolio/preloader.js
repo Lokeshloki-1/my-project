@@ -159,7 +159,7 @@
   /* ---------- the glass ---------- */
   const HITS = [1.45, 2.4], NAME = 4.1, END = T.end, TOTAL = END + 1.2;   // moments, in seconds: the two punches (the second breaks the glass), the name, the glass gives way, all pieces gone
   const SPOT = [[0.265, 0.568], [0.303, 0.662], [0.282, 0.625]];  // where the fist lands on a 16:9 screen, 0 to 1
-  const spot = (i) => [(SPOT[i][0] - 0.5) * 0.51 / R3.view.x * W / U, (SPOT[i][1] - 0.5) * 0.2867 / R3.view.y * H / U];
+  const spot = (i) => [(SPOT[i][0] - 0.5) * R3.SMALL * 0.51 / R3.view.x * W / U, (SPOT[i][1] - 0.5) * R3.SMALL * 0.2867 / R3.view.y * H / U];
   // a punch cracks the glass like a mirror: jagged rays with branches and rings of splinters. Each punch adds to it.
   const landed = [];
   function splinter(big) {

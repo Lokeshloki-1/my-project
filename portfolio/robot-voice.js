@@ -104,12 +104,16 @@ window.ROBOT_TALK = (() => {
   // "gesture control off", "Jarvis, turn off", "ஜார்விஸ் ஆஃப் பண்ணு": gesture control ends
   const OFF = "off|of|stop|close|shut ?down|switch off|turn off|bye|goodbye|ஆஃப்|ஆப்|ஆஃப|ஆஃபு|ஓஃப்|ஸ்டாப்|நிறுத்து|க்ளோஸ்|குளோஸ்|மூடு|பை|ऑफ|ऑफ़|बंद|ఆఫ్|ఆపు|ഓഫ്|ಆಫ್|অফ|বন্ধ", OFFS = new RegExp(`(?:^|\\s)(?:${OFF})(?=\\s|$)`, "i"), HIM = /\b(jarvis|jarvi|service|controls?|camera|gestures?|gest[aeo]r|jest[aeo]r|guest(ure|er)|gaster|guster|iron ?man|robot)\b|कंट्रोल|कण्ट्रोल|जेस्चर|आयरन|కంట్రోల్|కంట్రోల|జెస్చర్|കൺട്രോൾ|കണ്‍ട്രോള്‍|ಕಂಟ್ರೋಲ್|কন্ট্রোল|கண்ட்ரோ|கன்ட்ரோ|கண்ட்றோ|கேமரா|ஜார்?வி[ஸஷச]|ஜா[ர்]*வீஸ்|கெஸ்ட|ஜெஸ்ட|ஜஸ்ட[ரச]|கெஸ்ச|ஜெஸ்ச|அய[னர]்?\s?மேன்|அயன்மேன்|ஐயன்|ரோபோ/i, ONLY = /^(please )?(turn off|switch off|shut ?down|(turn|switch) (it|yourself) off|off( pannu| panu| pannunga)?|(ஆஃப்|ஆப்)( பண்ணு| பண்ணுங்க| பண்ணிடு)?)$/i;
   const ends = (q, name) => { const t = plain(q); return ONLY.test(t) || (name.test(t) && OFFS.test(t) && !/^(what|how|why|who|when|which|is|are|can)\b|என்ன(?=\s|$)|எப்படி|ஏன்/i.test(t) && t.split(" ").length < 10); };
+  // "gesture control on": it comes back for the next person
+  const CONTROL = /\b(controls?|camera|gestures?|gest[aeo]r|jest[aeo]r|gaster|guster)\b|கண்ட்ரோ|கன்ட்ரோ|கண்ட்றோ|கேமரா|கெஸ்ட|ஜெஸ்ட|ஜெஸ்ச|கெஸ்ச|कंट्रोल|जेस्चर|कैमरा/i, ONS = /(^|\s)(on|start|open|again|ஆன்|ஆண்|ஸ்டார்ட்|ஓபன்|ஓப்பன்|ऑन|शुरू|चालू)(?=\s|$)/i;
+  const begins = (q) => { const t = plain(q); return boot.classList.contains("ended") && CONTROL.test(t) && ONS.test(t) && !OFFS.test(t) && !NOT.test(t) && t.split(" ").length < 9; };
   function command(q, my) {
     const tamil = tongue(q) === "ta";
     const to = T.wanted(q); if (to) lang(to);      // "speak in Hindi": from now on he listens in Hindi; the AI answers in it by itself
     if (who === "lusy") { if (!ends(q, new RegExp(HER, "i"))) return shows(q, my); answering = true; const text = tamil ? "சரி, பை." : "Okay, bye."; line("ai", text); status(""); speak(text).then(() => { if (my === run) sleep(); }); return true; }
     const her = called(q); if (her === "" || (her && CALLED.test(plain(q)))) { wake(her, tongue(q)); return true; }
     if (ends(q, HIM)) { status(""); end(); return true; }
+    if (begins(q) && window.ROBOT_CAMERA) { boot.classList.remove("ended"); window.ROBOT_CAMERA.again(); window.ROBOT_CAMERA.open(); say(tamil ? "சரி, கெஸ்ச்சர் கண்ட்ரோல் ஆன்." : "Gesture control on.", my); return true; }
     if (!BOX.test(q) || ABOUT.test(q) || q.split(/\s+/).length > 9) return false; const on = !AWAY.test(q), ta = tongue(q) === "ta"; boxed(on); if (on) { if (window.ROBOT_HANDS && window.ROBOT_HANDS.burned()) window.ROBOT_HANDS.unburn(); input.focus({ preventScroll: true }); }
     say(on ? (ta ? "இதோ, சர்ச் பாக்ஸ்." : "Here is the search box.") : (ta ? "சரி, எடுத்துட்டேன்." : "Okay, it's gone."), my); return true;
   }
@@ -164,7 +168,7 @@ window.ROBOT_TALK = (() => {
   async function end() {
     if (who !== "robot" || ending || !up) return; ending = true; boot.classList.add("ended"); if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off();
     for (let i = 0; i < 80 && (/^(Thinking|Speaking)/.test(stateEl.textContent) || sound.on); i++) await wait(250);      // he finishes what he is saying
-    if (who !== "robot" || !up) { ending = false; return; } run++; ear(false); const my = run; answering = true; const text = "Gesture control off. I created Lucy. Say Lucy, to open."; line("ai", text); status(""); await Promise.race([speak(text), wait(16000)]);
+    if (who !== "robot" || !up) { ending = false; return; } run++; ear(false); const my = run; answering = true; const text = "Gesture control off. I have created an AI assistant. To see it, say Lucy."; line("ai", text); status(""); await Promise.race([speak(text), wait(16000)]);
     ending = false; if (who !== "robot" || !up) return; window.ROBOT_LUSY.load(); if (my === run) { status(""); if (talkingOn) listen(); }
   }
   // Lucy was sent away: black, and the mic waits for her name again

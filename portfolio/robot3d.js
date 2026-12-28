@@ -851,11 +851,11 @@ window.ROBOT3D = (() => {
           gl_FragColor = vec4(vec3(.05, .62, .66) * bar, bar * on * ends); }` })); shaft.position.set(0, -4 - DEEP / 2, -7.5); shaft.visible = false; scene.add(shaft);
     // cables
     cables = { mat: new THREE.MeshStandardMaterial({ color: 0x030405, roughness: 0.55, metalness: 0.25 }), thin: new THREE.MeshStandardMaterial({ color: 0x8fa6b0, roughness: 0.3, metalness: 0.85, emissive: 0x0a1c20 }) };
-    TORN.length = 0;
+    TORN.length = 0; const UP = 24;                                // so many points more, above: small on an upright screen the wires still come from beyond its edge
     // four thin wires, to be cut in turn: left, right, left, right. Top end, lower end, height of the cut
     [[-5.2, -2.9, 9.2], [5.2, 2.9, 9.0], [-3.2, -1.6, 9.5], [3.2, 1.6, 9.3]].forEach(([top, foot, high], order) => {
       const p = [], N = 24, x = Math.sign(top);
-      for (let i = 0; i <= N; i++) { const k = i / N, bow = Math.sin(k * Math.PI); p.push(mix(top, foot, k) + 0.4 * x * bow, mix(13.6, 3.2, k), mix(-3.2, -2.4, k) - 0.3 * bow); }
+      for (let i = -UP; i <= N; i++) { const k = i / N, bow = Math.sin(Math.max(0, k) * Math.PI); p.push(mix(top, foot, k) + 0.4 * x * bow, mix(13.6, 3.2, k), mix(-3.2, -2.4, k) - 0.3 * bow); }
       const c = { pts: p, cut: 0, side: x < 0 ? 1 : -1, order, done: 0, hand: -1 }; while (p[c.cut * 3 + 1] > high) c.cut++;
       c.usual = c.cut; TORN.push(c); split(c, c.cut);
     });
@@ -863,7 +863,7 @@ window.ROBOT3D = (() => {
     HOLD.length = 0;
     for (const x of [-1, 1]) {
       const A = [1.7 * x, 13.2, -2.2], B = [0.3 * x, 5.4, -0.7], p = [], N = 24;
-      for (let i = 0; i <= N; i++) { const k = i / N; for (let a = 0; a < 3; a++) p.push(mix(A[a], B[a], k)); }
+      for (let i = -UP; i <= N; i++) { const k = i / N; for (let a = 0; a < 3; a++) p.push(mix(A[a], B[a], k)); }
       const m = tube(p, 0.16); HOLD.push({ m, p, y: 0, side: x, k: -1 }); scene.add(m);
     }
     J = {}; for (const k in M.joints) J[k] = new THREE.Vector3(...M.joints[k]);
@@ -923,12 +923,13 @@ window.ROBOT3D = (() => {
   }
   const VIEW = {};                                                // tangents of half the picture's height and width
   function frame(w, h) { const a = w / h; if (a >= 16 / 9) { VIEW.x = 0.51; VIEW.y = 0.51 / a; } else if (a >= 1) { VIEW.y = 0.2867; VIEW.x = 0.2867 * a; } else { VIEW.x = 0.41; VIEW.y = 0.41 / a; } VIEW.tall = a < 1; }
+  const SMALL = 0.62;                                             // at the start he and his wires are this much smaller, with room around them; he grows to full size as the camera comes close, or as he falls
   let zoomTo = 1, zoomed = 1, back, shaft;
   function film(t, T, px, py, jolt, now, dt) {
     const s = VIEW.tall ? 0.25 : 1, K = [[T.near, -.35, 7.35, 9.9, -.35, 7.05], [5.7, .9 * s, 7.75, VIEW.tall ? 8.6 : 7.1, .72 * s, 7.45], [7.25, .9 * s, 7.8, VIEW.tall ? 8.4 : 6.9, .72 * s, 7.45], [T.cut + .55, .1, 7.3, 9.7, 0, 7.45], [T.blue, 0, 7.2, 9.4, .1, 7.3], [T.wake + .2, 1 * s, 7.55, VIEW.tall ? 9.2 : 8.2, .85 * s, 7.2], [T.end, .9 * s, 7.5, VIEW.tall ? 9 : 7.9, .8 * s, 7.2]];
     let i = 1; while (i < K.length - 1 && K[i][0] < t) i++; const a = K[i - 1], b = K[i], k = ramp(t, a[0], b[0]), v = a.map((q, j) => mix(q, b[j], k)), close = (9.9 - v[3]) / 3;
     camera.position.set(v[1] + px * 0.42 + Math.sin(now * 71) * jolt * 0.05, v[2] - py * 0.2 + Math.cos(now * 83) * jolt * 0.04, v[3] - jolt * 0.16 - 0.25 * clamp(t / T.near) * (1 - clamp(close)));
-    camera.fov = 2 * Math.atan(VIEW.y) / RAD; camera.aspect = VIEW.x / VIEW.y; camera.updateProjectionMatrix(); camera.lookAt(v[4] + px * 0.1, v[5], 0);
+    camera.fov = 2 * Math.atan(VIEW.y / mix(SMALL, 1, Math.max(ramp(t, T.near, 5.7), fallT >= 0 ? ramp(fallT, 0, 0.9) : 0))) / RAD; camera.aspect = VIEW.x / VIEW.y; camera.updateProjectionMatrix(); camera.lookAt(v[4] + px * 0.1, v[5], 0);
     if (fallT >= 0) {                                             // step back and look down, to see him land
       const f = ramp(fallT, 0, 0.9), hit = fallT > HIT ? Math.exp(-(fallT - HIT) * 4.5) : 0, u = fallT - HIT, r = fall.lift || 0, ahead = fall.drop + 10.5 * ramp(fallT, 0.35, 1.25), y = -DEEP + 1.4 * Math.log(1 + Math.exp((DEEP - ahead) / 1.4)), s = fall.side;      // the camera goes ahead of him and waits above the floor, so he is seen coming down
       const far = VIEW.tall ? 1.55 : 1, e = fall.last || 0, low = -fall.drop, o = fall.round || 0, z0 = fall.ahead || 0, floorAt = FLOOR + 9.3, y0 = Math.max(y, floorAt);      // all of him, from one distance: only your own zoom brings you nearer
@@ -1229,5 +1230,5 @@ window.ROBOT3D = (() => {
     M = await unpack(); await picture(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); maskBuild().catch((e) => console.warn(e)); return true;
   }
   const feet = () => (heart() && legs ? [legs.L, legs.R].map((g) => { const p = g.foot.position, a = at(p.x, p.y, p.z); return { x: a[0], y: a[1], at: [p.x, p.y, p.z] }; }) : []);
-  return { start, draw, at, heart, face, feet, hover, grab, carry, placed: () => ({ x: carried.tx, y: carried.ty, k: carried.tk, h: carried.h, held: carried.held }), sky: () => sky, paint, change, copy, fire, lift, shooting, stream, streaming, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 7.4 + HOLDS, jets, turning: () => (fallT < HIT ? fall.fire || 0 : 0), landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, suitsAt: HIT + HIDE, lampAt: HIT + HIDE + 0.25, eyesAt: HIT + WALK + 0.2, floorY: FLOOR, steps: () => (fallT >= 0 && fall.steps) || 0, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { SMALL, start, draw, at, heart, face, feet, hover, grab, carry, placed: () => ({ x: carried.tx, y: carried.ty, k: carried.tk, h: carried.h, held: carried.held }), sky: () => sky, paint, change, copy, fire, lift, shooting, stream, streaming, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 7.4 + HOLDS, jets, turning: () => (fallT < HIT ? fall.fire || 0 : 0), landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, suitsAt: HIT + HIDE, lampAt: HIT + HIDE + 0.25, eyesAt: HIT + WALK + 0.2, floorY: FLOOR, steps: () => (fallT >= 0 && fall.steps) || 0, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
