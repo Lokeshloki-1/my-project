@@ -24,6 +24,13 @@ import java.util.Arrays;
 public class OnDeviceTest {
     private final Instrumentation device = InstrumentationRegistry.getInstrumentation();
 
+    private int callState() throws Exception {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("mCallState=(\\d)").matcher(shell("dumpsys telephony.registry"));
+        int most = 0;
+        while (m.find()) most = Math.max(most, Integer.parseInt(m.group(1)));
+        return most;
+    }
+
     private String shell(String command) throws Exception {
         ParcelFileDescriptor out = device.getUiAutomation().executeShellCommand(command);
         return Gemini.read(new ParcelFileDescriptor.AutoCloseInputStream(out));
@@ -33,6 +40,21 @@ public class OnDeviceTest {
 
     private void say(String... guesses) {
         device.runOnMainSync(() -> MarkService.current.hear(Arrays.asList(guesses), false));
+    }
+
+    private void addContact(String name, String number) throws Exception {
+        String at = "--uri content://com.android.contacts/";
+        shell("content insert " + at + "raw_contacts --bind account_type:n: --bind account_name:n:");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("_id=(\\d+)").matcher(shell("content query " + at + "raw_contacts --projection _id"));
+        int id = 0;
+        while (m.find()) id = Math.max(id, Integer.parseInt(m.group(1)));
+        for (String d : new String[]{"name --bind data1:s:" + name, "phone_v2 --bind data1:s:" + number})
+            shell("content insert " + at + "data --bind raw_contact_id:i:" + id + " --bind mimetype:s:vnd.android.cursor.item/" + d);
+    }
+
+    private void replied(String part) {
+        for (int i = 0; i < 20 && !MarkService.current.reply.contains(part); i++) SystemClock.sleep(250);
+        assertTrue(MarkService.current.reply, MarkService.current.reply.contains(part));
     }
 
     private String inFront() throws Exception {
@@ -48,7 +70,9 @@ public class OnDeviceTest {
 
     @Test public void doesWhatItHears() throws Exception {
         Context c = device.getTargetContext();
-        for (String p : new String[]{"RECORD_AUDIO", "POST_NOTIFICATIONS"}) shell("pm grant " + c.getPackageName() + " android.permission." + p);
+        for (String p : new String[]{"RECORD_AUDIO", "POST_NOTIFICATIONS", "READ_CONTACTS", "CALL_PHONE"}) shell("pm grant " + c.getPackageName() + " android.permission." + p);
+        addContact("Amma", "5550100");
+        addContact("அப்பா", "5550101");
         shell("appops set " + c.getPackageName() + " SYSTEM_ALERT_WINDOW allow");
         c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         for (int i = 0; i < 40 && MarkService.current == null; i++) SystemClock.sleep(500);
@@ -66,7 +90,29 @@ public class OnDeviceTest {
         waitFor("com.android.chrome");
 
         say("volume 40");
-        assertEquals("Volume 40 percent", MarkService.current.reply);
+        replied("Volume 40 percent");
+        say("gallery open pannu");
+        replied("Opening");
+        say("mark zzzz open pannu");
+        replied("zzzz");
+        say("hey mark");
+        replied("Tell me");
+        SystemClock.sleep(3000);
+        say("அப்பாவுக்கு கால் பண்ணு"); // understood and found, but stopped by a touch
+        replied("அப்பா");
+        picture("4");
+        device.runOnMainSync(() -> MarkService.current.listenNow());
+        SystemClock.sleep(4000);
+        assertEquals("the touch did not stop the call", android.telephony.TelephonyManager.CALL_STATE_IDLE, callState());
+        say("amma ku call pannu");
+        replied("Calling Amma");
+        for (int i = 0; i < 40 && callState() == 0; i++) SystemClock.sleep(500);
+        SystemClock.sleep(3000);
+        Log.i("MarkTest", "call state " + callState() + " " + inFront() + " spoken: " + MarkService.current.timesSpoken + " " + MarkService.current.state);
+        picture("5");
+        assertEquals(android.telephony.TelephonyManager.CALL_STATE_OFFHOOK, callState());
+        shell("input keyevent KEYCODE_ENDCALL");
+        SystemClock.sleep(4000);
 
         say("YouTube la poita paly songs");
         waitFor("com.google.android.youtube");
@@ -77,8 +123,6 @@ public class OnDeviceTest {
         Log.i("MarkTest", "after play songs: " + inFront() + " reply: " + MarkService.current.reply + " sound: " + sound);
         picture("3");
         assertEquals("Playing " + Commands.ANY_SONGS, MarkService.current.reply);
-        SystemClock.sleep(10000);
-        Log.i("MarkTest", "later: " + MarkService.current.state + " sound: " + audio.isMusicActive());
-        picture("4");
+        assertTrue("he did not speak", MarkService.current.timesSpoken > 0);
     }
 }

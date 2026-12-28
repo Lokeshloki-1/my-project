@@ -25,8 +25,8 @@ public final class MainActivity extends Activity {
     private static final int TEXT = 0xFFECEFF6, DIM = 0xFF9AA3B8, ICE = 0xFF7FD4FF;
     private SharedPreferences saved;
     private TextView state, heard, reply;
-    private Button microphone, language, everywhere;
-    private boolean askedForMic;
+    private Button microphone, language, everywhere, brain;
+    private boolean asked;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
 
         everywhere = button("Let Mark open apps from everywhere", v -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
         page.addView(everywhere);
+        page.addView(brain = button("Add Gemini key, so Mark can answer questions", v -> settings()));
         controls.setGravity(Gravity.CENTER);
         controls.addView(language = button("", v -> {
             boolean tamil = "ta-IN".equals(saved.getString("language", "en-IN"));
@@ -69,7 +70,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (MarkService.current != null) here(true); else if (!askedForMic || allowed()) start();
+        if (MarkService.current != null) here(true); else if (!asked || allowed()) start();
+        if (allowed() && !asked) ask(); // new in this version: phone and contacts
         draw();
     }
 
@@ -84,19 +86,22 @@ public final class MainActivity extends Activity {
 
     private boolean allowed() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
 
+    private void ask() {
+        asked = true;
+        java.util.List<String> need = new java.util.ArrayList<>();
+        for (String p : new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS, "android.permission.POST_NOTIFICATIONS"})
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED && (Build.VERSION.SDK_INT >= 33 || !p.endsWith("POST_NOTIFICATIONS"))) need.add(p);
+        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
+    }
+
     private void start() {
-        if (!allowed()) {
-            askedForMic = true;
-            requestPermissions(Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
-                : new String[]{Manifest.permission.RECORD_AUDIO}, 1);
-            return;
-        }
+        if (!allowed()) { ask(); return; }
         startForegroundService(new Intent(this, MarkService.class));
         getWindow().getDecorView().postDelayed(() -> { here(hasWindowFocus() || !isFinishing() && getWindow().getDecorView().isShown()); draw(); }, 200);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
-        if (allowed()) start(); else { state.setText("Microphone not allowed"); reply.setText("Mark needs the microphone to hear you. Touch \"Turn microphone on\" to allow it."); }
+        if (allowed()) { if (MarkService.current == null) start(); } else { state.setText("Microphone not allowed"); reply.setText("Mark needs the microphone to hear you. Touch \"Turn microphone on\" to allow it."); }
     }
 
     private void draw() {
@@ -108,6 +113,7 @@ public final class MainActivity extends Activity {
         reply.setText(mark == null ? "" : mark.reply);
         microphone.setText(mark == null ? "Turn microphone on" : "Turn microphone off");
         language.setText("ta-IN".equals(saved.getString("language", "en-IN")) ? "I speak: தமிழ்" : "I speak: English");
+        brain.setVisibility(saved.getString("key", "").isEmpty() ? View.VISIBLE : View.GONE);
         everywhere.setVisibility(Settings.canDrawOverlays(this) ? View.GONE : View.VISIBLE);
     }
 
@@ -121,9 +127,9 @@ public final class MainActivity extends Activity {
         box.setPadding(dp(24), dp(8), dp(24), 0);
         box.addView(key, new LinearLayout.LayoutParams(-1, -2));
         new AlertDialog.Builder(this).setTitle("Settings")
-            .setMessage("Opening apps and playing songs works without a key. For questions, paste your Gemini key. It stays on this device and is sent only to Google Gemini.")
+            .setMessage("Opening apps, calls and songs work without a key. For questions, paste your Gemini key. It stays on this device and is sent only to Google Gemini.")
             .setView(box).setNegativeButton("Cancel", null)
-            .setPositiveButton("Save", (d, w) -> saved.edit().putString("key", key.getText().toString().trim()).apply()).show();
+            .setPositiveButton("Save", (d, w) -> saved.edit().putString("key", key.getText().toString().trim()).apply()).setOnDismissListener(d -> draw()).show();
     }
 
     private LinearLayout column() {

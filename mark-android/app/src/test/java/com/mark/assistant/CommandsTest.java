@@ -32,6 +32,22 @@ public class CommandsTest {
         is("search market graph", "search_google:market graph"); is("YouTube la cooking videos search pannu", "search_youtube:cooking videos");
     }
 
+    @Test public void calls() {
+        for (String s : new String[]{"call amma", "amma ku call pannu", "Mark, amma ku phone pannu", "make a call to amma", "amma call podu"}) is(s, "call:amma");
+        is("அம்மாவுக்கு கால் பண்ணு", "call:அம்மாவுக்கு"); is("ammavukku call pannu", "call:ammavukku");
+        is("call 98765 43210", "call:9876543210"); is("Ravi Kumar ku WhatsApp la call pannu", "whatsapp_call:ravi kumar"); is("Priya ku video call pannu", "video_call:priya");
+        is("phone open pannu", "open:phone"); is("open Call of Duty", "open:call of duty");
+        assertEquals(100, Commands.fitsPerson("ammavukku", "Amma")); assertEquals(100, Commands.fitsPerson("Ravikku", "Ravi")); assertEquals(100, Commands.fitsPerson("kumaruku", "Kumar"));
+        assertEquals(90, Commands.fitsPerson("ravi", "Ravi Kumar")); assertEquals(100, Commands.fitsPerson("amma", "Ammaa"));
+        assertTrue(Commands.fitsPerson("amma", "Appa") == 0 && Commands.fitsPerson("ravi", "Rani") == 0 && Commands.fitsPerson("suresh", "Ramesh") == 0);
+        assertTrue(Commands.isYes("aama") && Commands.isYes("ஆமா") && Commands.isNo("venam") && !Commands.isYes("open youtube"));
+    }
+
+    @Test public void smallTalk() {
+        is("hello", "chat:hello"); is("Hi Mark how are you", "chat:hello"); is("who are you", "chat:name"); is("thank you", "chat:thanks");
+        is("battery evlo iruku", "battery:"); is("what is the date today", "date:"); is("wifi open pannu", "open:wifi"); is("கேலரி ஓபன் பண்ணு", "open:gallery");
+    }
+
     @Test public void talkIsNotACommand() {
         for (String s : new String[]{"what is open source software and why do people use it", "how are you doing today my friend", "", "Mark"}) assertNull(s, Commands.parse(s));
         assertTrue(Commands.isCalled("Hey Mark open it") && !Commands.isCalled("market graph"));

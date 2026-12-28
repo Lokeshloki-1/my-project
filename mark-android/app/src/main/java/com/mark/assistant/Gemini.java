@@ -15,7 +15,7 @@ import java.util.Scanner;
 final class Gemini {
     private static final String[] MODELS = {"gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"};
     private static final String SCHEMA = "{\"type\":\"OBJECT\",\"required\":[\"action\",\"target\",\"reply\"],\"properties\":{"
-        + "\"action\":{\"type\":\"STRING\",\"enum\":[\"none\",\"open\",\"play\",\"search_google\",\"search_youtube\",\"website\",\"volume\",\"media\",\"alarm\",\"timer\",\"home\"]},"
+        + "\"action\":{\"type\":\"STRING\",\"enum\":[\"none\",\"open\",\"play\",\"search_google\",\"search_youtube\",\"website\",\"volume\",\"media\",\"alarm\",\"timer\",\"home\",\"call\",\"whatsapp_call\",\"video_call\"]},"
         + "\"target\":{\"type\":\"STRING\"},\"reply\":{\"type\":\"STRING\"}}}";
 
     static final class Answer { String action = "none", target = "", reply = ""; }
@@ -29,8 +29,8 @@ final class Gemini {
             + "The text is what speech recognition heard, so correct small mistakes. The user speaks English, Tamil or both mixed. Answer in the language they used, Tamil in Tamil script.\n"
             + "action is what they ask you to do on the tablet now, else none. target: open: the app's usual English name. play: words to find the song or video on YouTube. "
             + "search_google, search_youtube: the search words. website: the address. volume: 0 to 100, up or down. media: play, pause, next or previous. "
-            + "alarm: HH:MM in 24 hours. timer: minutes. home and none: empty.\n"
-            + "reply is read aloud: one or two plain sentences, no markdown. With an action, only a few words. "
+            + "call, whatsapp_call, video_call: only when they clearly ask to call now; the person's name in English letters as they said it, or the number. alarm: HH:MM in 24 hours. timer: minutes. home and none: empty.\n"
+            + "reply is read aloud: one to three plain, friendly sentences, no markdown. With an action, only a few words saying that you are doing it. "
             + "If they want something else done on the tablet, say that you can not do it. Never claim that you did it, and never invent facts. "
             + "If the words are clearly not meant for you, leave reply empty with action none.";
         JSONObject body = new JSONObject().put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", rules))))

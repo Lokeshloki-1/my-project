@@ -32,7 +32,9 @@ final class Commands {
             "சவுண்ட்", "volume", "வால்யூம்", "volume", "தேடு", "search", "சர்ச்", "search", "மூடு", "close", "மணி", "time", "நேரம்", "time", "என்ன", "what",
             "paly", "play", "played", "play", "playing", "play", "thira", "open", "thiranthu", "open", "opened", "open", "podunga", "podu", "poda", "podu", "podu", "podu",
             "paattu", "songs", "pattu", "songs", "paatu", "songs", "song", "song", "niruthu", "stop", "nirutu", "stop", "adutha", "next", "thedu", "search",
-            "moodu", "close", "sound", "volume", "enna", "what", "mani", "time", "insta", "instagram", "watsapp", "whatsapp"};
+            "moodu", "close", "sound", "volume", "enna", "what", "mani", "time", "insta", "instagram", "watsapp", "whatsapp",
+            "கால்", "call", "அழை", "call", "அழைக்கவும்", "call", "calling", "call", "போன்", "phone", "ஃபோன்", "phone", "வீடியோ", "video", "வைஃபை", "wifi", "ப்ளூடூத்", "bluetooth",
+            "கேலரி", "gallery", "கால்குலேட்டர்", "calculator", "காலண்டர்", "calendar", "ஃபோட்டோஸ்", "photos", "ஓப்பன்", "open", "ஒபன்", "open"};
         for (int i = 0; i < pairs.length; i += 2) ENGLISH.put(pairs[i], pairs[i + 1]);
     }
     /** Words that carry no meaning in a command. */
@@ -64,6 +66,22 @@ final class Commands {
         String text = String.join(" ", words);
         if (words.isEmpty() || words.size() > 14) return null;
 
+        if (!words.contains("open") && !words.contains("play")) {
+            int call = Math.max(all.lastIndexOf("call"), all.contains("phone") && all.size() > 2 && !text.equals("phone") ? all.lastIndexOf("phone") : -1);
+            if (call >= 0 && (all.indexOf("call") == 0 || all.indexOf("phone") == 0 || call >= all.size() - 3 || text.startsWith("make "))) {
+                boolean video = words.contains("video"), whatsapp = words.contains("whatsapp");
+                words.removeAll(set("call", "phone", "video", "whatsapp", "to", "make", "a", "podu", "ku", "kku", "kum", "in", "on", "number", "voice"));
+                String who = String.join(" ", words);
+                if (who.matches("[+\\d .]+")) who = who.replaceAll("[ .]", "");
+                if (!who.isEmpty() && words.size() <= 4) return new Act(video ? "video_call" : whatsapp ? "whatsapp_call" : "call", who);
+                return null;
+            }
+        }
+        if (text.matches("(hello|hi|hey|vanakkam|வணக்கம்|ஹலோ)( mark)?|how are|how are (doing|today)|(epdi|eppadi) (iruka|irukka|iruke|irukinga)|எப்படி (இருக்க|இருக்கே|இருக்கீங்க)")) return new Act("chat", "hello");
+        if (text.matches("(who are|what is your name|your name( what)?|un (name|peru|per) (what|enna)|nee? (yaru|yaaru)|நீ யாரு?|உன் பேரு? (what|என்ன))")) return new Act("chat", "name");
+        if (text.matches("(thanks?|thank|nandri|நன்றி|super|good job)( mark)?")) return new Act("chat", "thanks");
+        if (text.matches(".*\\b(battery|charge)\\b.*") && words.size() <= 5 && !words.contains("open")) return new Act("battery", "");
+        if (text.matches("(what )?(is )?(today )?(date|day)( (what|is|today))*|today (what )?(date|day)( what)?")) return new Act("date", "");
         if (words.contains("volume") && words.size() <= 5 || text.matches("(un)?mute")) return volume(text);
         if (text.matches("(stop|pause)( (it|song|songs|music|video))?|(song|songs|music|video) (stop|pause)")) return new Act("media", "pause");
         if (text.matches("(play|resume|continue)|(song|music) (resume|continue)")) return new Act("media", "play");
@@ -115,6 +133,28 @@ final class Commands {
         if (t1.length() >= 5 && n1.startsWith(t1)) return 65;
         return t1.length() >= 5 && distance(t1, n1) <= t1.length() / 5 ? 60 : 0;
     }
+
+    /** A name as it sounds, so that "Amma", "ammaa" and a transliterated அம்மா are the same. */
+    static String sound(String latin) {
+        return latin.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]", "").replace("zh", "l").replace("ph", "f").replace("ee", "i").replace("oo", "u").replace("w", "v")
+            .replaceAll("([tdskgbc])h", "$1").replace("c", "s").replace("d", "t").replace("b", "p").replace("g", "k").replaceAll("(.)\\1+", "$1").trim();
+    }
+
+    /** How well a spoken name fits a contact: 0 to 100. The Tamil ending "to" is taken off: ammavukku, Ravikku. */
+    static int fitsPerson(String said, String contact) {
+        String all = sound(contact);
+        int best = 0;
+        for (String t : new String[]{sound(said), sound(said.replaceFirst("(?i)(vu|u|i)?k?ku(m|t)?$", "")), sound(said.replaceFirst("(?i)k?ku(m|t)?$", ""))}) {
+            if (t.length() < 2) continue;
+            int fit = all.equals(t) || all.replace(" ", "").equals(t.replace(" ", "")) ? 100 : all.startsWith(t + " ") ? 90 : (" " + all + " ").contains(" " + t + " ") ? 85
+                : t.length() >= 5 && distance(t, all) <= 1 || t.length() >= 4 && all.startsWith(t) ? 60 : 0;
+            best = Math.max(best, fit);
+        }
+        return best;
+    }
+
+    static boolean isYes(String said) { return withoutName(said).matches("(yes|yeah|yep|ok|okay|aama|ama|amam|aamaa|sari|seri|correct|ஆமா|ஆமாம்|சரி|ஓகே|எஸ்)( .{0,12})?"); }
+    static boolean isNo(String said) { return withoutName(said).matches("(no|nope|cancel|stop|illa|illai|venam|venda|vendam|vena|வேண்டாம்|வேணாம்|இல்ல|இல்லை|நோ)( .{0,12})?"); }
 
     private static int distance(String a, String b) {
         int[] row = new int[b.length() + 1];
