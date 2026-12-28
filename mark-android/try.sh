@@ -1,6 +1,9 @@
 # Installs Mark on the connected Android device, runs the on-device test, and prints the log and small pictures
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+# The emulator's YouTube hands videos to Chrome, so skip Chrome's welcome screen there
+adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome'
+adb shell dumpsys package com.google.android.youtube | grep versionName
 adb logcat -c
 adb shell am instrument -w com.mark.assistant.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
 adb logcat -d -s Mark MarkTest AndroidRuntime ActivityTaskManager:W | tail -60
