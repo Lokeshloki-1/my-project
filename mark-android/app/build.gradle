@@ -10,6 +10,9 @@ android {
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
+    // GitHub's machines keep Android's own debug key elsewhere, so name the file that is saved between builds
+    def key = file(System.getProperty("user.home") + "/.android/debug.keystore")
+    if (key.exists()) signingConfigs.debug.storeFile = key
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {

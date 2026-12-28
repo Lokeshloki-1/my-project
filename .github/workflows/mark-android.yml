@@ -26,6 +26,9 @@ jobs:
       - run: |
           cp app/build/outputs/apk/debug/app-debug.apk Mark.apk
           ls -l Mark.apk; sha256sum Mark.apk
+          saved=$(keytool -exportcert -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)"/apksigner verify --print-certs Mark.apk | tee certs.txt
+          grep -q "$saved" certs.txt || { echo "Mark.apk is not signed with the saved key: it could not update an installed Mark"; exit 1; }
           echo "APK-BEGIN"; base64 -w 1000 Mark.apk; echo "APK-END"
       - uses: actions/upload-artifact@v4
         with: { name: Mark, path: mark-android/Mark.apk }
