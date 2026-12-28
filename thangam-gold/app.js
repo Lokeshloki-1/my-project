@@ -10,6 +10,8 @@ const PRODUCTS = [
 // Category -> product whose picture stands for it. Pictures are images/<product id>.webp
 const CATS = { coin:"p1", ring:"p3", chain:"p4", bangle:"p5", earring:"p6", pendant:"p7" };
 const SCHEMES = [{ id:"s1", from:1000, m:11 }, { id:"s2", from:2500, m:24 }, { id:"s3", from:500, m:60 }];
+// Drag to rotate: number of views in images/turn/<id>.webp (5 per row) and how many make a full turn.
+const VIEWS = { p3:15 }, FULL = 30;
 const PER_MONTH = { daily: 365/12, weekly: 52/12, monthly: 1 };
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -29,6 +31,7 @@ const day = d => new Date(d).toLocaleDateString(S.lang === "ta" ? "ta-IN" : "en-
 const price = p => Math.round(p.g * RATE.perGram * p.k / 24 * (1 + p.making) * (1 + GST));
 const rows = o => o.map(([k, v, c = ""]) => `<div class="${c}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
 const img = id => `<img src="images/${id}.webp" width="840" height="840" alt="" loading="lazy">`;
+const badge = `<svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12c0 2.2-4 4-9 4s-9-1.8-9-4 4-4 9-4c2.5 0 4.7.4 6.3 1.1M18.8 5.5l.3 3.9-3.9.6"/></svg>`;
 const cartLines = () => PRODUCTS.filter(p => S.cart[p.id]).map(p => ({ p, n:S.cart[p.id] }));
 const cartTotal = () => cartLines().reduce((a, { p, n }) => a + price(p) * n, 0);
 
@@ -65,7 +68,7 @@ function drawSip() {
 }
 function drawShop() {
   $("#cats").innerHTML = Object.entries(CATS).map(([c, id]) => `<button data-cat="${c}" aria-pressed="${cat === c}">${img(id)}${t(c)}</button>`).join("");
-  $("#prods").innerHTML = PRODUCTS.filter(p => cat === "all" || p.cat === cat).map(p => `<article><button class="pic" data-view="${p.id}" aria-label="${t("view", { x:t(p.id) })}">${img(p.id)}</button><h3>${t(p.id)}</h3><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn line sm" data-add="${p.id}" aria-label="${t("add")}: ${t(p.id)}">${t("add")}</button></div></article>`).join("");
+  $("#prods").innerHTML = PRODUCTS.filter(p => cat === "all" || p.cat === cat).map(p => `<article><button class="pic" data-view="${p.id}" data-turn="${p.id}" aria-label="${t("view", { x:t(p.id) })}">${img(p.id)}${VIEWS[p.id] ? badge : ""}</button><h3>${t(p.id)}</h3><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn line sm" data-add="${p.id}" aria-label="${t("add")}: ${t(p.id)}">${t("add")}</button></div></article>`).join("");
 }
 function drawCart() {
   const L = cartLines(), n = L.reduce((a, l) => a + l.n, 0);
@@ -131,7 +134,7 @@ document.addEventListener("click", e => {
   else if (d.freq) { freq = d.freq; drawSip(); }
   else if (d.cat) { cat = cat === d.cat ? "all" : d.cat; drawShop(); $(`[data-cat="${d.cat}"]`).focus({ preventScroll:true }); }
   else if (d.view) { const p = PRODUCTS.find(p => p.id === d.view);
-    $("#viewBody").innerHTML = `${img(p.id)}<div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold" data-add="${p.id}">${t("add")}</button></div></div>`; $("#viewDlg").showModal(); }
+    $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold" data-add="${p.id}">${t("add")}</button></div></div>`; $("#viewDlg").showModal(); showOff($("#viewBody .stage3d")); }
   else if (d.add) { if ($("#viewDlg").open) $("#viewDlg").close(); S.cart[d.add] = (S.cart[d.add] || 0) + 1; save(); drawCart(); toast(t("added", { x:t(d.add) })); }
   else if (d.q) { const n = S.cart[d.id] + +d.q; if (n > 0) S.cart[d.id] = n; else delete S.cart[d.id]; save(); drawCart(); ($(`[data-q="${d.q}"][data-id="${d.id}"]`) || $("#cartDlg [data-close]")).focus(); }
   else if (b.id === "checkout") { $("#cartDlg").close(); if (needSignIn()) return; const items = cartLines().map(({ p, n }) => ({ id:p.id, n })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }
@@ -152,6 +155,48 @@ $("#buyForm").addEventListener("submit", e => { e.preventDefault(); const q = qu
   pay({ kind:"gold", ...q }, [[t("item"), `${t("tGold")}, ${grams(q.g)}`], [t("gst"), inr(q.gst, 2)], [t("total"), inr(q.total, 2), "sum"]]); });
 $("#sipForm").addEventListener("submit", e => { e.preventDefault(); if (needSignIn()) return; const s = sipNow(); S.plans.push({ freq, a:s.a, m:s.m }); commit(); go("#mygold"); toast(t("sipOn")); });
 
+// ---------- Drag to rotate ----------
+const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+const sheetUrl = id => `images/turn/${id}.webp`, sheets = {};
+const loadSheet = id => sheets[id] ??= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = sheetUrl(id); });
+async function turner(el) {   // puts the views over the still picture, once
+  if (el.turner) return el.turner;
+  const id = el.dataset.turn, n = VIEWS[id]; if (!n) return null;
+  let pic; try { pic = await loadSheet(id); } catch { delete sheets[id]; return null; }
+  if (el.turner) return el.turner;
+  const cv = document.createElement("canvas"), side = pic.width / 5; cv.width = cv.height = side; el.append(cv);
+  const c = cv.getContext("2d"); let shown = -1;
+  const T = { pos:0, speed:0, raf:0, set(v) { T.pos = ((v % FULL) + FULL) % FULL; const f = Math.floor(T.pos) % n;
+    if (f !== shown) { shown = f; c.drawImage(pic, f % 5 * side, Math.floor(f / 5) * side, side, side, 0, 0, side, side); }
+    if (el.getAttribute("role") === "slider") el.setAttribute("aria-valuenow", Math.round(T.pos / FULL * 360) % 360); },
+    stop() { cancelAnimationFrame(T.raf); },
+    glide() { T.stop(); if (reduce.matches) return; const step = () => { T.speed *= .94; T.set(T.pos + T.speed); if (Math.abs(T.speed) > .02 && el.isConnected) T.raf = requestAnimationFrame(step); }; step(); } };
+  T.set(0); return el.turner = T;
+}
+async function showOff(el) {   // one slow turn when the large view opens
+  const T = await turner(el); if (!T || reduce.matches || el.dataset.held) return;
+  const t0 = performance.now(), step = now => { const k = Math.min((now - t0) / 4500, 1); T.set(FULL * (1 - (1 - k) ** 2)); if (k < 1 && el.isConnected) T.raf = requestAnimationFrame(step); };
+  T.raf = requestAnimationFrame(step);
+}
+let held = null, dragged = false;
+document.addEventListener("pointerover", e => { const el = e.target.closest("[data-turn]"); if (el && VIEWS[el.dataset.turn]) loadSheet(el.dataset.turn).catch(() => delete sheets[el.dataset.turn]); });
+document.addEventListener("pointerdown", e => {
+  dragged = false; const el = e.target.closest("[data-turn]"); if (!el || e.button || !VIEWS[el.dataset.turn]) return;
+  el.dataset.held = 1; held = { el, id:e.pointerId, x0:e.clientX, x:e.clientX }; el.turner?.stop(); turner(el);
+});
+document.addEventListener("pointermove", e => {
+  if (!held || e.pointerId !== held.id) return;
+  if (!dragged && Math.abs(e.clientX - held.x0) < 6) return;
+  if (!dragged) { dragged = true; held.el.setPointerCapture(e.pointerId); held.el.classList.add("turning"); }
+  const T = held.el.turner, dx = e.clientX - held.x; held.x = e.clientX; if (!T) return;
+  T.speed = dx / held.el.clientWidth * FULL * .9; held.at = performance.now(); T.set(T.pos + T.speed);
+});
+const letGo = e => { if (!held || e.pointerId !== held.id) return; held.el.classList.remove("turning"); const T = held.el.turner; if (T && dragged && performance.now() - held.at < 80) T.glide(); held = null; };
+document.addEventListener("pointerup", letGo); document.addEventListener("pointercancel", letGo);
+document.addEventListener("click", e => { if (dragged) { dragged = false; if (e.target.closest("[data-turn]")) { e.stopPropagation(); e.preventDefault(); } } }, true);
+document.addEventListener("dragstart", e => { if (e.target.closest("[data-turn]")) e.preventDefault(); });
+document.addEventListener("keydown", e => { const d = { ArrowLeft:-1, ArrowRight:1 }[e.key], el = e.target.closest?.(".stage3d[data-turn]"); if (!d || !el) return; e.preventDefault(); el.dataset.held = 1; turner(el).then(T => { if (T) { T.stop(); T.set(T.pos + d); } }); });
+
 // Highlight the nav link of the section in view.
 const links = $$("#nav a");
 function spy() {
@@ -166,12 +211,12 @@ draw(); spy();
   const cv = $("#rain"), c = cv.getContext("2d"), sheet = new Image(), FRAMES = 16;
   const still = matchMedia("(prefers-reduced-motion: reduce)"), rnd = (a, b) => a + Math.random() * (b - a);
   let W, H, coins = [], glints = [], last = 0, raf = 0;
-  const coin = top => { const z = Math.random(); return { x:rnd(0, W), y:top ? -80 : rnd(-80, H), s:26 + z * 44, v:22 + z * 46, f:rnd(0, FRAMES), spin:rnd(7, 15), a:rnd(0, 6.28), sway:rnd(6, 20) }; };
+  const coin = top => { const z = Math.random(); return { x:rnd(0, W), y:top ? rnd(-H, -60) : rnd(-80, H), s:28 + z * 52, v:42 + z * 80, f:rnd(0, FRAMES), spin:rnd(7, 15), a:rnd(0, 6.28), sway:rnd(6, 20) }; };
   const glint = () => ({ x:rnd(0, W), y:rnd(0, H), s:rnd(5, 15), t:rnd(-2, 0), d:rnd(.8, 1.8) });
   function size() {
     const r = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
     cv.width = W * r; cv.height = H * r; c.setTransform(r, 0, 0, r, 0, 0);
-    const n = W < 700 ? 9 : 18; coins = Array.from({ length:n }, () => coin()).sort((a, b) => a.s - b.s); glints = Array.from({ length:n * 2 }, glint);
+    const n = W < 700 ? 14 : 30; coins = Array.from({ length:n }, () => coin(!still.matches)).sort((a, b) => a.s - b.s); glints = Array.from({ length:n * 2 }, glint);
     if (still.matches) frame(0);
   }
   function frame(now) {
@@ -179,7 +224,7 @@ draw(); spy();
     for (const p of coins) {
       p.y += p.v * dt; p.f = (p.f + p.spin * dt) % FRAMES; p.a += dt;
       if (p.y > H + 80) Object.assign(p, { y:-80, x:rnd(0, W) });
-      c.globalAlpha = .45 + p.s / 130; c.drawImage(sheet, Math.floor(p.f) * 192, 0, 192, 192, p.x + Math.sin(p.a) * p.sway, p.y, p.s, p.s);
+      c.globalAlpha = .6 + p.s / 200; c.drawImage(sheet, Math.floor(p.f) * 192, 0, 192, 192, p.x + Math.sin(p.a) * p.sway, p.y, p.s, p.s);
     }
     c.fillStyle = "#fffbe8";
     glints.forEach((g, i) => { g.t += dt; if (g.t > g.d) { glints[i] = glint(); return; } if (g.t < 0) return;

@@ -1,6 +1,7 @@
 """Models and renders the Thangam Gold product pictures with Blender.
 Setup: pip install bpy==5.2.6 fonttools brotli skia-pathops   (Python 3.13)
 Usage: python render_products.py OUT_DIR SIZE SAMPLES [name ...]   e.g. out 840 96 p3
+Add "turn=30" before the names to render that many views of one full turn, for drag to rotate.
 Writes PNG files; convert them to WebP for images/."""
 import bpy, bmesh, sys, os, math, random, tempfile
 from math import sin, cos, pi, radians as rad
@@ -12,7 +13,8 @@ for name, weight in (("fraunces", 700), ("inter-ext", 520), ("inter", 700)):
     font = TTFont(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../fonts", name + ".woff2"))
     font = instantiateVariableFont(font, {"wght": weight}, overlap=OverlapMode.REMOVE); font.flavor = None; font.save(os.path.join(HERE, name + ".ttf"))
 OUT, SIZE, SPP = os.path.abspath(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
-WANT = sys.argv[4:]
+WANT = [a for a in sys.argv[4:] if "=" not in a]
+TURN = next((int(a[5:]) for a in sys.argv[4:] if a.startswith("turn=")), 0)
 M = {}
 
 # ---------- materials ----------
@@ -117,8 +119,9 @@ def rupee(e, body=True):
     if body: coin_body(e)
     text("\u20b9", .92, "inter-ext", .03, parent=e, loc=(0, 0, .058))
     arc(e, "THANGAM GOLD", .68, .185, step=10.5); arc(e, "24K 999.9", .69, .16, 270, 9, True, "inter")
-def lotus(e):
-    coin_body(e); b = empty(parent=e, loc=(0, -.13, .05))
+def lotus(e, body=True):
+    if body: coin_body(e)
+    b = empty(parent=e, loc=(0, -.13, .05))
     for n, L, W, sp, z in ((7, .56, .13, 78, 0), (6, .52, .125, 58, .012), (5, .47, .12, 40, .024), (3, .4, .11, 17, .036)):
         for i in range(n): petal(L, W, .045, "coin", parent=b, loc=(0, 0, z), rot=(0, 0, rad(-sp + 2*sp*i/(n-1))))
     for i in range(5): petal(.2, .075, .04, "coin", parent=b, loc=(0, .02, .03), rot=(0, 0, rad(120 + 30*i)))
@@ -126,10 +129,12 @@ def lotus(e):
     arc(e, "24K 999.9", .69, .16, 270, 9, True, "inter")
 def stand(t, z=0, x=0, y=0): return empty(loc=(x, y, 1*sin(rad(t)) + .07*cos(rad(t))), rot=(rad(t), 0, rad(z)))
 def p1():
-    lotus(stand(66, 16)); e = empty(loc=(-.75, .85, .092), rot=(0, 0, .5)); rupee(e); cam((.3, -5.2, 2.35), (-.04, .05, .84), 62, key=(2.6, 250))
+    c = stand(80 if TURN else 66, 16); lotus(c); rupee(empty(parent=c, rot=(0, pi, 0)), False)
+    if not TURN: rupee(empty(loc=(-.75, .85, .092), rot=(0, 0, .5)))
+    cam((.3, -5.2, 2.35), (-.04, .05, .84), 62, key=(2.6, 250))
 def p2():
-    rupee(stand(66, -16))
-    for i, (x, y) in enumerate(((.72, .95), (.77, .9))): rupee(empty(loc=(x, y, .092 + .184*i), rot=(0, 0, i*2)))
+    c = stand(80 if TURN else 66, -16); rupee(c); lotus(empty(parent=c, rot=(0, pi, 0)), False)
+    for i, (x, y) in enumerate(() if TURN else ((.72, .95), (.77, .9))): rupee(empty(loc=(x, y, .092 + .184*i), rot=(0, 0, i*2)))
     cam((-.3, -5.2, 2.35), (.06, .05, .84), 62, key=(-2.6, 250))
 def band(R, w, th, n=300, taper=None, **k):
     def f(u, v):
@@ -170,7 +175,7 @@ def p5():
     one(empty(loc=(-.1, -.1, .21))); one(empty(loc=(.1, .16, .63), rot=(0, 0, .13)))
     cam((.3, -6.6, 3.7), (0, 0, .36), 60)
 def p6():
-    tube([(-3, 0, 3.32), (0, 0, 3.32), (3, 0, 3.32)], .045, "satin")
+    tube([(-3, 0, 3.32), (0, 0, 3.32), (3, 0, 3.32)], .045, "satin")["fixed"] = 1
     for x, ry in ((-.72, .25), (.72, -.2)):
         e = empty(loc=(x, 0, 0), rot=(0, 0, ry))
         tube([(0, .09, 3.0), (0, .1, 3.25), (0, 0, 3.39), (0, -.1, 3.25), (0, -.1, 2.78)], .02, parent=e)
@@ -189,7 +194,7 @@ def p6():
             a = i/18*2*pi; X, Y = .62*cos(a), .62*sin(a) - .05
             torus(.03, .009, parent=e, loc=(X, Y, 1.4), rot=(rad(90), 0, a), nu=24, nv=8); ball(.068, (X, Y, 1.305), "pearl", e, (1, 1, 1.12)); ball(.02, (X, Y, 1.22), parent=e)
     cam((.1, -7.6, 2.35), (0, 0, 2.27), 72, wall=1.6, f=9)
-def links(pts, r, step, m="gold"):
+def links(pts, r, step, m="gold", parent=None):
     """Cable chain: links laid along a polyline, turned 90 degrees one after another."""
     P = [Vector(p) for p in pts]; d = 0; out = []; nxt = 0
     for a, b in zip(P, P[1:]):
@@ -198,10 +203,10 @@ def links(pts, r, step, m="gold"):
         d += L
     for i, (c, t) in enumerate(out):
         q = t.to_track_quat("X", "Z").to_matrix() @ Matrix.Rotation(rad(40 if i % 2 else -45), 3, "X")
-        torus(r, r*.27, sx=1.45, loc=c, rot=q.to_euler(), nu=28, nv=10, m=m)
+        torus(r, r*.27, sx=1.45, loc=c, rot=q.to_euler(), nu=28, nv=10, m=m, parent=parent)
 def p7():
     pear = lambda a: (sin(a)*abs(sin(a/2))**.75*.98, -cos(a)*1.12 + .0)
-    e = empty(loc=(0, -.62, .42), rot=(rad(9), 0, 0))
+    root = empty(loc=(0, 0, 2.2), rot=(rad(90), 0, 0)); e = empty(parent=root, loc=(0, -.62, 0))
     gem("ruby", pear, .85, parent=e, scale=.62)
     def rim(s, z, r, m="gold"):
         n = 220; vs = [Vector((*pear(i/n*2*pi), 0))*s for i in range(n)]
@@ -216,8 +221,8 @@ def p7():
         gem(parent=e, loc=(v.x, v.y, .025), scale=.06, rot=(0, 0, i)); 
         w = dense[min(2000, next(j for j, c in enumerate(cum) if c >= min(cum[-1], (i + 1)/N*cum[-1])))]; ball(.02, (w.x*1.06, w.y*1.06, .035), parent=e); ball(.02, (w.x*.94, w.y*.94, .035), parent=e)
     torus(.09, .026, parent=e, loc=(0, 1.02, 0), rot=(0, rad(35), 0), nu=50); band(.13, .075, .025, 80, parent=e, loc=(0, 1.2, .03), rot=(0, rad(90), 0))
-    for s in (-1, 1): links([(s*x, y, .1 if i else .42) for i, (x, y) in enumerate(((.0, .6), (.13, .82), (.3, 1.1), (.52, 1.5), (.78, 2.0), (1.0, 2.6), (1.15, 3.4), (1.2, 4.4)))], .05, .104)
-    cam((.35, -3.7, 5.6), (0, -.22, .2), 62, f=9)
+    for s in (-1, 1): links([(s*x, y, 0) for i, (x, y) in enumerate(((.0, .6), (.13, .82), (.3, 1.1), (.52, 1.5), (.78, 2.0), (1.0, 2.6), (1.15, 3.4), (1.2, 4.4)))], .05, .104, parent=root)
+    cam((.9, -7, 2.3), (0, 0, 1.82), 84, wall=1.6, f=9)
 def p4():
     n = 6000; path = []
     for i in range(n + 1):
@@ -250,7 +255,7 @@ def silk(x, y):
     return .2*sin(w*1.5) + .1*sin(w*3.1 + .8*sin(y*.8)) + .05*sin(x*2.3 - y*1.7) + .03*sin(w*7 + x)
 def cover():
     """Wide page background: jewellery and coins around the edges of golden silk."""
-    mat("silk", (.86, .66, .36), .25, .36); M["silk"].node_tree.nodes["Principled BSDF"].inputs["Sheen Weight"].default_value = .5
+    mat("silk", (.93, .87, .76), .04, .4); M["silk"].node_tree.nodes["Principled BSDF"].inputs["Sheen Weight"].default_value = .5
     add(*grid(lambda u, v: ((u*2 - 1)*9, (v*2 - 1)*6, silk((u*2 - 1)*9, (v*2 - 1)*6)), 700, 460, False, False), "silk")
     random.seed(11)
     for x, y, s in ((5.2, 2.6, .62), (4.1, 3.1, .5), (6, 1.5, .5), (5.6, -2.7, .66), (4.4, -3.1, .5), (6.2, -1.6, .48), (-5.7, -3, .6), (-4.6, -3.3, .46), (-6, 2.9, .55), (-4.9, 3.35, .42), (.3, -3.4, .46), (1.1, 3.4, .44)):
@@ -260,12 +265,12 @@ def cover():
     for i in range(150):   # a string of gold beads down the right side
         t = i/149; x = 3.5 + 1.1*sin(t*5.2) + .5*t; y = 4.2 - 8.4*t; ball(.062, (x, y, silk(x, y) + .06))
     cam((0, 0, 18), (0, 0, 0), 50, floor=False, key=(-3, 0)); r = bpy.context.scene.render; r.film_transparent = False; r.resolution_y = int(SIZE*.5625)
-    light((-9, 3, 5), (0, 0, 0), 3, 700, (1, .93, .8), 8); light((3, 0, 20), (3, 0, 0), 15, 1900, (1, .92, .78), 13)
+    light((-9, 3, 5), (0, 0, 0), 3, 700, (1, .93, .8), 8); light((3, 0, 20), (3, 0, 0), 15, 1300, (1, .93, .82), 13)
 def spin():
     """Sixteen frames of half a turn; both faces match, so it loops as a full spin."""
     e = empty(); rupee(e); rupee(empty(parent=e, rot=(0, pi, 0)), False); e.rotation_euler = (rad(90), 0, 0)
     turn = empty(rot=(rad(-9), rad(8), 0)); e.parent = turn
-    cam((0, -6, .3), (0, 0, 0), 84, floor=False); light((6, -6, 2), (0, 0, 0), 5, 260, (1, .93, .8)); light((-7, -3, 1), (0, 0, 0), 4, 200, (1, .9, .75))
+    cam((0, -6, .3), (0, 0, 0), 84, floor=False); light((6, -6, 2), (0, 0, 0), 5, 260, (1, .93, .8)); light((-7, -3, 1), (0, 0, 0), 4, 200, (1, .9, .75)); bpy.context.scene.world.node_tree.nodes["Background"].inputs[1].default_value = 2.2
     r = bpy.context.scene.render; r.image_settings.file_format = "PNG"; r.image_settings.color_mode = "RGBA"
     for i in range(16):
         e.rotation_euler = (rad(90), 0, i/16*pi); r.filepath = os.path.join(OUT, f"spin{i:02}.png"); bpy.ops.render.render(write_still=True)
@@ -280,7 +285,7 @@ def cam(loc, at, lens, floor=True, wall=5, f=11, key=(-2.2, 420)):
     c.dof.use_dof = floor; c.dof.focus_distance = (Vector(at) - Vector(loc)).length - .4; c.dof.aperture_fstop = f/16
     if floor:   # seamless paper sweep
         prof = [(-14, 0), (wall, 0)] + [(wall + 2*sin(t/12*pi/2), 2 - 2*cos(t/12*pi/2)) for t in range(1, 13)] + [(wall + 2, 14)]
-        add([(x, y, z) for x in (-16, 16) for y, z in prof], [(i, i + 1, i + 1 + len(prof), i + len(prof)) for i in range(len(prof) - 1)], "floor")
+        add([(x, y, z) for x in (-16, 16) for y, z in prof], [(i, i + 1, i + 1 + len(prof), i + len(prof)) for i in range(len(prof) - 1)], "floor")["fixed"] = 1
     sc.render.film_transparent = not floor
     light((key[0], -9, 5), at, 6, key[1], (1, .95, .86), 5)
     light((-4, -2.5, 6), at, 3, 420, (1, .95, .87)); light((5, -1, 3.5), at, .9, 170, (1, .98, .95), 5); light((-1, 5, 6), at, 4, 230, (1, .9, .75), 1.2)
@@ -292,5 +297,13 @@ def render(name):
     c = sc.cycles; c.device = "CPU"; c.samples = SPP; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.max_bounces = 16; c.transmission_bounces = 14; c.glossy_bounces = 8; c.sample_clamp_indirect = 6; c.adaptive_threshold = .015
     sc.view_settings.view_transform = "Khronos PBR Neutral"
     globals()[name](); r.image_settings.file_format = "PNG"; r.image_settings.color_mode = "RGBA"; r.filepath = os.path.join(OUT, name + ".png")
-    bpy.ops.render.render(write_still=True)
+    if not TURN: bpy.ops.render.render(write_still=True); return
+    r.use_persistent_data = True; parts = [o for o in sc.objects if not o.parent and o.type not in ("CAMERA", "LIGHT") and "fixed" not in o]
+    pivots = []
+    for o in parts:
+        p = empty(loc=(o.location.x, o.location.y, 0) if name == "p6" else (0, 0, 0)); o.location -= p.location; o.parent = p; pivots.append(p)
+    # The solitaire ring looks the same after half a turn, so half the views are enough.
+    for i in range(TURN // 2 if name == "p3" else TURN):
+        for p in pivots: p.rotation_euler.z = i/TURN*2*pi
+        r.filepath = os.path.join(OUT, f"{name}_{i:02}.png"); bpy.ops.render.render(write_still=True)
 for n in WANT or ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "coin", "stacks"]: render(n)
