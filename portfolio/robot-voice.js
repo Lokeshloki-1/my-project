@@ -244,12 +244,6 @@ window.ROBOT_TALK = (() => {
     r.onend = () => { if (rec !== r || bad) return; clearTimeout(watch); rec = null; partly = ""; heard(final.trim()); };
     try { r.start(); } catch (_) { none("The mic doesn't work here"); }
   }
-  // until that tap, a small sign says so; it goes when the listener is open
-  const sign = document.createElement("p"); sign.className = "boot__mic"; sign.setAttribute("role", "status"); sign.hidden = true; boot.append(sign); let heardOn = false;
-  asked.then(() => { if (!caps.dict) return; const tick = setInterval(() => {
-    if (!caps.dict || boot.classList.contains("gone") || !boot.isConnected) { sign.hidden = true; return; } const on = live && !tap; if (on && !heardOn) { heardOn = true; sign.textContent = "Voice on"; sign.classList.add("ok"); setTimeout(() => { sign.hidden = true; }, 2200); return; }
-    if (!on && (!up || (talkingOn && tap)) && !dictNo.has(hears)) { heardOn = false; sign.classList.remove("ok"); sign.textContent = "Tap once to turn the voice on"; sign.hidden = false; } else if (!on) sign.hidden = true;
-  }, 250); });
   // the voice is on by itself: the first tap on the page, while he still hangs, already opens Claude's listener (it needs a tap), so that it is there when he stands. What it hears before that is dropped
   let opening = false; const early = () => { if (up || live || opening || talkingOn || !caps.dict || who !== "robot" || dictNo.has(hears)) return; opening = true; liveIn = hears; Promise.resolve(caps.dict.start({ language: hears })).catch(() => {}).then(() => { opening = false; }); };
   let from = null; addEventListener("pointerdown", (e) => { from = [e.clientX, e.clientY]; }, true); for (const k of ["click", "keydown"]) addEventListener(k, early, true);
