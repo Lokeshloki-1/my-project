@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ivory: #fffaf0;
+  --color-beige: #ead9bf;
+  --color-gold: #d9b36a;
+  --color-gold-deep: #8a6424;
+  --color-maroon: #6d1229;
+  --color-maroon-deep: #35070f;
+  --font-display: 'Rozha One', serif;
+  --font-sans: 'Hind Madurai', sans-serif;
+  --animate-count: count 1s ease-out;
+  --animate-silk: silk 2.8s ease-in-out infinite;
+}
+
+@layer base {
+  /* big upright showroom screens are read from further away */
+  @media (min-width: 1000px) and (orientation: portrait) { html { font-size: 26px } }
+  html, body, #root { height: 100%; }
+  body { @apply bg-maroon-deep text-ivory font-sans antialiased; }
+  button { @apply cursor-pointer; touch-action: manipulation; }
+  :focus-visible { outline: 3px solid var(--color-gold); outline-offset: 3px; }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-14 items-center justify-center rounded-xl px-6 text-lg font-semibold transition-transform active:scale-[.97] disabled:opacity-50 disabled:active:scale-100; }
+  .btn-gold { @apply bg-gold text-maroon-deep; }
+  .btn-glass { @apply border border-ivory/35 bg-maroon-deep/55 text-ivory backdrop-blur-md; }
+  .glass { @apply border border-ivory/25 bg-maroon-deep/65 backdrop-blur-xl; }
+  /* temple points, as woven along a Kanchipuram border */
+  .temple {
+    height: 14px;
+    background: conic-gradient(from 135deg at 50% 0, var(--color-gold) 90deg, transparent 0) 0 0 / 28px 14px repeat-x;
+  }
+}
+
+@keyframes count { from { transform: scale(1.5); opacity: 0 } 35% { opacity: 1 } to { transform: scale(1) } }
+@keyframes silk { 0% { transform: translateX(-100%) } 60%, 100% { transform: translateX(100%) } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}
