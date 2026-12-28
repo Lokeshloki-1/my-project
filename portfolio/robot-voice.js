@@ -28,7 +28,20 @@ window.ROBOT_TALK = (() => {
   /* ---------- speaking ---------- */
   let loud = false; const sound = { get on() { return loud; }, set on(v) { loud = v; if (v && answering) status("Speaking"); }, pulse: 0, level: -1 };      // "Speaking" is shown only when his voice is really heard
   let turn = 0, ac = null, src = null;
-  function hush() { turn++; sound.on = false; sound.level = -1; try { caps.tts && caps.tts.stop(); } catch (_) {} try { src && src.stop(); } catch (_) {} if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+  // robot-lines.js: what is always said in the same words is recorded. Playing it does not close Claude's listener, as Claude's voice would
+  const clips = {}, line1 = (text) => (!caps.gem && window.LINES && window.LINES[who === "lusy" ? "lusy" : "robot"][text.trim()]) || "", clip = (f) => { const a = clips[f] = clips[f] || new Audio("voice/" + f); a.preload = "auto"; return a; };
+  if (window.LINES) for (const f of ["robot1.mp3", "robot4.mp3", "lusy1.mp3"]) clip(f);
+  let playing = null;
+  function recorded(file, my) {
+    return new Promise((res) => {
+      const a = playing = clip(file); let done = false, late = setTimeout(() => end(false), 4000);
+      const end = (ok) => { if (done) return; done = true; clearTimeout(late); a.onplaying = a.onended = a.onerror = a.onpause = null; if (!a.paused) a.pause(); if (my === turn) sound.on = false; res(ok); };
+      a.onplaying = () => { if (my !== turn) return end(true); clearTimeout(late); late = setTimeout(() => end(true), (a.duration || 20) * 1000 + 3000); sound.on = true; };
+      a.onended = () => end(true); a.onerror = () => end(false); a.onpause = () => { if (my !== turn) end(true); };
+      try { a.currentTime = 0; } catch (_) {} Promise.resolve(a.play()).catch(() => end(false));
+    });
+  }
+  function hush() { turn++; sound.on = false; sound.level = -1; if (playing) playing.pause(); try { caps.tts && caps.tts.stop(); } catch (_) {} try { src && src.stop(); } catch (_) {} if ("speechSynthesis" in window) speechSynthesis.cancel(); }
   function man() {
     const all = speechSynthesis.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang));
     for (const re of [/(guy|andrew|brian|christopher|eric|roger|davis).*(natural|online)/i, /google uk english male/i, /microsoft (guy|david|mark|ryan|james)/i, /\bdaniel\b/i, /en-(us-x-(iol|iom|tpd)|gb-x-(rjs|gbb|gbd)|in-x-(end|ene))/i, /\b(alex|aaron|arthur|fred|tom|rishi)\b/i, /\bmale\b/i]) { const v = all.find((x) => re.test(x.name)); if (v) return v; }
@@ -76,8 +89,9 @@ window.ROBOT_TALK = (() => {
   let deaf = false, failed = 0, spoken = "";                                               // the device has no voice: no need to wait for it each time
   async function speak(text, lively) {
     hush(); const my = turn; spoken = text;
+    { const file = line1(text); if (file && await recorded(file, my)) return true; if (my !== turn) return true; }
     if (caps.gem && await gemini(text, my).catch(() => false)) return true; if (my !== turn) return true;
-    if (!deaf) { let ok = await device(text, my, lively); if (ok === false && live && !lively && my === turn && canSpeak(text)) ok = await device(text, my, lively);      // once more: the other voice would close the mic
+    if (!deaf) { const t0 = performance.now(); let ok = await device(text, my, lively); if (ok === false && performance.now() - t0 < 1500 && live && !lively && my === turn && canSpeak(text)) ok = await device(text, my, lively);      // once more: the other voice would close the mic
       if (ok) failed = 0; if (ok || my !== turn) return true; if (ok === false && ++failed > 1) deaf = true; }
     if (lively && live) return false; await shut(); if (my !== turn) return true;      // Claude's voice cannot speak while Claude's listener is open
     await Promise.race([asked, wait(6000)]); if (my !== turn) return true;
@@ -249,12 +263,13 @@ window.ROBOT_TALK = (() => {
     try { r.start(); } catch (_) { none("The mic doesn't work here"); }
   }
   // the voice is on by itself: the first tap on the page, while he still hangs, already opens Claude's listener (it needs a tap), so that it is there when he stands. What it hears before that is dropped
-  // The browser's own listener needs no touch, so it can go on when Claude's was closed; but this page must have the mic for it. That is asked at the very first touch, on three visits at most (allowing it loads the page again, so never later)
-  let askedNow = false; function askMic() {
-    try { const n = +localStorage.getItem("micAsked") || 0; if (!SR || browser() || askedNow || n > 2) return false; askedNow = true; localStorage.setItem("micAsked", n + 1); } catch (_) { return false; }
-    let r; const done = () => { clearTimeout(late); opening = false; }, late = setTimeout(done, 30000); opening = true;
-    try { r = new SR(); r.onstart = () => { srOk = true; try { localStorage.setItem("micAsked", 0); } catch (_) {} try { r.abort(); } catch (_) {} done(); }; r.onerror = r.onend = done; r.start(); } catch (_) { done(); } return true;
+  // The browser's own listener needs no touch, so it can go on when Claude's was closed; but this page must have the mic for it. That is asked when the page opens (allowing it loads the page again); if a touch is needed for the question, at the first one
+  let askedNow = false; function askMic(load) {
+    try { const n = +localStorage.getItem("micAsk2") || 0; if (!SR || browser() || askedNow || n > 5) return false; askedNow = true; localStorage.setItem("micAsk2", n + 1); } catch (_) { return false; }
+    let r; const t0 = performance.now(), done = () => { clearTimeout(late); opening = false; }, late = setTimeout(done, 30000); opening = !load;
+    try { r = new SR(); r.onstart = () => { srOk = true; try { localStorage.setItem("micAsk2", 0); } catch (_) {} try { r.abort(); } catch (_) {} done(); }; r.onend = done; r.onerror = () => { if (load && performance.now() - t0 < 500) askedNow = false; done(); }; r.start(); } catch (_) { if (load) askedNow = false; done(); } return true;
   }
+  asked.then(() => { if (caps.dict && window.ROBOT_ONLY) askMic(true); });
   let opening = false, halted = false; const early = () => { if (up || live || opening || talkingOn || !caps.dict || who !== "robot" || dictNo.has(hears) || askMic()) return; opening = true; liveIn = hears; Promise.resolve(caps.dict.start({ language: hears })).catch(() => {}).then(() => { opening = false; }); };
   let from = null; addEventListener("pointerdown", (e) => { from = [e.clientX, e.clientY]; }, true); for (const k of ["click", "keydown"]) addEventListener(k, early, true);
   addEventListener("pointerup", (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 14) early(); }, true);      // a swipe over a wire is not followed by a click
@@ -273,7 +288,7 @@ window.ROBOT_TALK = (() => {
     // a few words of his own while he flies; never over an answer or while you speak
     react(text) {
       if (who !== "robot") return;
-      if (up && talkingOn && (!caps.dict || (live && !words && !deaf && canSpeak(text))) && /^Listening/.test(stateEl.textContent) && !partly && !input.value && !(tape && tape.busy)) { const my = ++run; ear(false); answering = false; speak(text, true).catch(() => {}).then(() => { if (my === run && talkingOn) listen(); }); return; }      // the mic is open but you are silent: it closes for these words, so that he does not hear himself
+      if (up && talkingOn && (!caps.dict || (live && !words && (line1(text) || canSpeak(text)))) && /^Listening/.test(stateEl.textContent) && !partly && !input.value && !(tape && tape.busy)) { const my = ++run; ear(false); answering = false; speak(text, true).catch(() => {}).then(() => { if (my === run && talkingOn) listen(); }); return; }      // the mic is open but you are silent: it closes for these words, so that he does not hear himself
       if (up && !taken()) { answering = false; speak(text, true).catch(() => {}); } },
     // he has got up: the round mic comes, he says "Open gesture control" and then opens it himself
     stand() { if (up) return; up = true; setTimeout(() => window.ROBOT_LUSY.load(), 5000); boot.classList.add("talks"); talk(true); if (!window.ROBOT_ONLY || !window.ROBOT_CAMERA) return void say("Hi! What would you like to talk about?");
