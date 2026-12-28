@@ -4,9 +4,13 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 # The emulator's YouTube hands videos to Chrome, so skip Chrome's welcome screen there
 adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome'
 adb shell dumpsys package com.google.android.youtube | grep versionName
+adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS
 adb logcat -c
+adb shell screenrecord --size 1280x800 --bit-rate 1500000 --time-limit 120 /sdcard/film.mp4 &
 adb shell am instrument -w com.mark.assistant.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
 adb logcat -d -s Mark MarkTest AndroidRuntime ActivityTaskManager:W | tail -60
+adb shell pkill -INT screenrecord; wait
+adb pull -q /sdcard/film.mp4 film.mp4 && { echo "FILM-BEGIN"; base64 -w 1000 film.mp4; echo "FILM-END"; }
 for n in 1 2 3 4; do
   adb pull -q /sdcard/Pictures/$n.png $n.png || continue
   python3 -c "from PIL import Image" 2>/dev/null || pip install -q pillow
