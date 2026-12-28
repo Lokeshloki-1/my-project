@@ -1,7 +1,7 @@
 /* Gesture control: the camera sees your hands and your body, and he follows them. It runs on this device: no picture is kept or sent.
    The hand reader in hands/ is MediaPipe Tasks Vision 0.10.21 with its gesture model and its small pose model, by Google (Apache License 2.0, see hands/LICENSE).
 
-   It comes when he stands and has said "Open gesture control", or when you say it, and goes by itself after 40 seconds (LASTS), or when you say "gesture control off", press its button or call Lucy; "gesture control on" brings it back. Anyone can come before the camera: with several people he follows the one who is nearest. He copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
+   It comes when he stands and has said "Open gesture control", or when you say it, and goes by itself after 30 seconds (LASTS), or when you say "gesture control off", press its button or call Lucy; "gesture control on" brings it back. Anyone can come before the camera: with several people he follows the one who is nearest. He copies you as in a mirror: arms, hands, fingers, head, how you lean and turn, and your legs when the camera sees them;
                                      close either hand and open it: his hand on that side shoots; close both and open them together: light streams from both his palms, and goes where you move your hands, until you close or lower one; thumb and first finger together: you pick him up, carry him and put him down anywhere; the same with both hands, apart or together: his size; a finger heart: the burned chat box comes back; two fingers (V): the mask; your hand held on your chest: his colour; both arms hanging straight down with both palms to the floor, held for a second: he lifts off.
                                      If only your hands are seen: an open palm lifts his hand on that side, and both palms zoom */
 (() => {
@@ -49,7 +49,7 @@
   }
   const over = () => { if (window.ROBOT_TALK && window.ROBOT_TALK.end) window.ROBOT_TALK.end(); };      // he says that it is off (robot-voice.js)
   // he has said "Open gesture control", or you did: the camera opens. asked: settled when the question about the camera is answered
-  const LASTS = 40; let used = 0;                                    // seconds with the camera really at work
+  const LASTS = 30; let used = 0;                                    // seconds with the camera really at work
   let opened = false, settle; let answered = Promise.resolve(); settle = () => {};
   window.ROBOT_CAMERA = { asked: () => answered, get on() { return on || btn.disabled || !!back; }, off() { opened = true; back = false; settle(); if (on || btn.disabled) stop(); }, again() { opened = false; back = false; used = 0; if (on || btn.disabled) stop(); }, open() { if (opened) return; opened = true; answered = new Promise((r) => { settle = r; }); if (on) settle(); else if (!btn.disabled) start(); else settle(); } };
   btn.addEventListener("click", () => { back = false; if (on) { stop(); over(); } else { used = 0; start(); } });
