@@ -427,6 +427,8 @@
     if (s.t < 0 && m.t >= 0) say("Phew. That was close.");
     m.t = s.t;
   }
+  // out of sight nothing moves, so nothing may go on sounding either
+  document.addEventListener("visibilitychange", () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
   let burn = null, touched = 0, scuffs = 0, cuts = 0, pops = 0;
   function burnStep() {
     moodStep();
@@ -434,8 +436,9 @@
     if ((s.scuffs || 0) !== scuffs) { scuffs = s.scuffs || 0; if (on) { const n = ac.currentTime; hiss(n, "bandpass", 1900, 0.2, 0.42); hiss(n + 0.05, "bandpass", 3100, 0.1, 0.3); tone(n + 0.45, 150, 70, 0.25, 0.14); } }      // his feet scrape over the floor
     if (s.cuts !== cuts) { cuts = s.cuts; spit(s); if (on) { const n = ac.currentTime; tone(n, 300, 60, 0.22, 0.13); hiss(n, "bandpass", 700, 0.35, 0.07); tone(n + 0.03, 900, 180, 0.05, 0.35); } }      // one side dies
     if (s.pops !== pops) { pops = s.pops; if (on) { const n = ac.currentTime; tone(n, 90, 170, 0.35, 0.12); hiss(n, "lowpass", 900, 0.55, 0.14); hiss(n + 0.09, "bandpass", 1700, 0.18, 0.08); } }      // and catches again
-    if (!on) return; if (s.power > 0.03 && !burn) { const src = ac.createBufferSource(), low = ac.createBiquadFilter(), high = ac.createBiquadFilter(), a = ac.createGain(), b = ac.createGain(); src.buffer = noise; src.loop = true; low.type = "lowpass"; low.frequency.value = 520; high.type = "bandpass"; high.frequency.value = 2300; a.gain.value = b.gain.value = 0; src.connect(low); low.connect(a); src.connect(high); high.connect(b); a.connect(ac.destination); b.connect(ac.destination); src.start(); burn = { src, a, b, low }; }
-    if (burn) { const n = ac.currentTime, w = s.power * (s.t >= 0 ? s.j.reduce((a, b) => a + b) / 4 : 1); burn.a.gain.setTargetAtTime(0.55 * w, n, 0.02); burn.b.gain.setTargetAtTime(0.1 * w * w, n, 0.02); burn.low.frequency.setTargetAtTime(380 + 420 * w, n, 0.03); if (s.power < 0.01) { burn.src.stop(n + 0.2); burn = null; } }
+    const gone = boot.classList.contains("gone");                     // Lucy is here: his jets are not heard any more
+    if (!on) return; if (s.power > 0.03 && !burn && !gone) { const src = ac.createBufferSource(), low = ac.createBiquadFilter(), high = ac.createBiquadFilter(), a = ac.createGain(), b = ac.createGain(); src.buffer = noise; src.loop = true; low.type = "lowpass"; low.frequency.value = 520; high.type = "bandpass"; high.frequency.value = 2300; a.gain.value = b.gain.value = 0; src.connect(low); low.connect(a); src.connect(high); high.connect(b); a.connect(ac.destination); b.connect(ac.destination); src.start(); burn = { src, a, b, low }; }
+    if (burn) { const n = ac.currentTime, w = gone ? 0 : (s.leave ? clamp(1 - (s.h - s.seen) / 24) : 1) * s.power * (s.t >= 0 ? s.j.reduce((a, b) => a + b) / 4 : 1); burn.a.gain.setTargetAtTime(0.55 * w, n, 0.02); burn.b.gain.setTargetAtTime(0.1 * w * w, n, 0.02); burn.low.frequency.setTargetAtTime(380 + 420 * w, n, 0.03); if (s.power < 0.01 || gone) { burn.src.stop(n + 0.2); burn = null; } }
   }
   function mask() { const to = R3.change(); if (to === "mask") maskOn(); else if (to) maskOff(); if (talker && to) talker.change(to); }
   addEventListener("click", (e) => {

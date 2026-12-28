@@ -637,6 +637,19 @@ html, body { height: 100%; }
 #boot.cut .lusy, #boot.open .lusy { opacity: 0; visibility: hidden; animation: none; transform: scaleY(0.04); transform-origin: 50% 92%; filter: brightness(3); transition: opacity 0.4s, transform 0.4s, filter 0.2s, visibility 0s 0.4s; }
 /* gesture control is not there until he stands, and its button is gone once it was off */
 #boot.leaves .hands, #boot.leaves .boot__hint, #boot.leaves .talk { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+/* how to cut the wires: on the right until he falls */
+.boot__tip { position: absolute; z-index: 3; right: 20px; top: 50%; width: 176px; translate: 0 -50%; display: grid; gap: 6px; padding: 14px 16px 16px; border-radius: 16px; border: 1px solid rgba(143, 240, 234, 0.45); background: rgba(3, 22, 24, 0.82); color: #dffcfa; font: 400 14px/1.4 Inter, system-ui, sans-serif; pointer-events: none; animation: tipIn 0.6s 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; transition: opacity 0.4s, visibility 0.4s; }
+.boot__tip b { font-weight: 600; font-size: 17px; color: #fff; } .boot__tip svg { width: 100%; height: 62px; overflow: visible; fill: none; stroke: #8ff0ea; stroke-width: 3; stroke-linecap: round; }
+.tip__w path:first-child { animation: tipUp 2.4s infinite; } .tip__w path:last-child { animation: tipDown 2.4s infinite; } .tip__s { stroke: #ff8a4c; stroke-width: 2; stroke-dasharray: 76; animation: tipCut 2.4s infinite; }
+.tip__h { stroke: #fff; stroke-width: 2; animation: tipHand 2.4s infinite; } .tip__h circle:last-child { fill: #fff; }
+@keyframes tipIn { from { opacity: 0; transform: translateX(24px); } }
+@keyframes tipHand { 0%, 15% { transform: translate(22px, 32px); } 50%, 100% { transform: translate(98px, 32px); } }
+@keyframes tipCut { 0%, 15% { stroke-dashoffset: 76; opacity: 1; } 50% { stroke-dashoffset: 0; opacity: 1; } 70%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes tipUp { 0%, 32% { transform: none; } 50%, 100% { transform: translateY(-11px); } } @keyframes tipDown { 0%, 32% { transform: none; } 50%, 100% { transform: translateY(11px); } }
+#boot.cut .boot__tip, #boot.open .boot__tip { opacity: 0; visibility: hidden; }
+@media (max-aspect-ratio: 1/1) { .boot__tip { top: 16px; right: 16px; translate: none; width: 168px; } .boot__tip svg { height: 48px; } }
+@media (max-height: 420px) { .boot__tip svg { display: none; } }
+@media (prefers-reduced-motion: reduce) { .boot__tip, .boot__tip * { animation: none; } .tip__h { transform: translate(98px, 32px); } }
 #boot:not(.gest) .hands, #boot:not(.talks) .hands, #boot.ended .hands, #boot.gone .hands { display: none; }
 /* Lucy was called: he, the light and the floor go out, and the screen is black for her. The credit goes with the armour it belongs to */
 #boot.gone .talk, #boot.gone .boot__hint, #boot.gone .boot__foot { display: none; } #boot canvas { transition: opacity 0.4s; } #boot.gone #boot3d, #boot.gone #bootCv, #boot.gone .boot__credit { opacity: 0; visibility: hidden; transition: opacity 0.5s ease-in, visibility 0s 0.5s; }
