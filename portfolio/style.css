@@ -638,7 +638,7 @@ html, body { height: 100%; }
 /* gesture control is not there until he stands, and its button is gone once it was off */
 #boot.leaves .hands, #boot.leaves .boot__hint, #boot.leaves .talk { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 /* when the last two wires are left, on the right: plain words */
-.boot__tip { position: absolute; z-index: 3; right: 28px; top: 50%; translate: 0 -50%; margin: 0; color: #fff; font: 700 28px/1.2 Inter, system-ui, sans-serif; text-shadow: 0 0 18px rgba(80, 170, 255, 0.5), 0 1px 8px #000; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
+.boot__tip { position: absolute; z-index: 3; right: 28px; top: 50%; translate: 0 -50%; margin: 0; color: #fff; font: 700 26px/1.25 Inter, system-ui, sans-serif; text-shadow: 0 0 18px rgba(80, 170, 255, 0.5), 0 1px 8px #000; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
 #boot.few .boot__tip { opacity: 1; visibility: visible; } @media (max-aspect-ratio: 1/1) { .boot__tip { top: 28px; right: 20px; translate: none; font-size: 24px; } }
 #boot:not(.gest) .hands, #boot:not(.talks) .hands, #boot.ended .hands, #boot.gone .hands { display: none; }
 /* Lucy was called: he, the light and the floor go out, and the screen is black for her. The credit goes with the armour it belongs to */
