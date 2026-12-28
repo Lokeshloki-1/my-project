@@ -147,8 +147,8 @@ window.ROBOT_TALK = (() => {
     if (!caps.dict) { const own = tongue(text); if (own !== hears && !T.names(q) && text.length > 12) lang(own); }      // you changed the language: the ear follows. Claude's listener would need a tap for that, so there only when you ask
     history.push([q, text]); if (history.length > 6) history.shift(); if (box) box.remove(); if (early && text.startsWith(begun)) { const ok = await early; if (my !== run) return; if (ok) return say(text, my, text.slice(begun.length).trim()); } await say(text, my);
   }
-  async function say(text, my = ++run, rest = text) {
-    answering = true; line("ai", text); if (rest === text) status(""); const ok = !rest || await speak(rest); since = 0; if (my !== run) return;
+  async function say(text, my = ++run, rest = text, then = null) {
+    answering = true; line("ai", text); if (rest === text) status(""); const ok = !rest || await speak(rest); since = 0; if (then) then(); if (my !== run) return;
     owed = !ok && caps.tts ? text : ""; status(ok ? "" : owed ? "Click once to hear me" : "No voice on this browser"); if (!talkingOn) return;
     if (window.ROBOT_CAMERA) await Promise.race([window.ROBOT_CAMERA.asked(), wait(15000)]); if (my === run && talkingOn) listen();      // one question at a time: first the camera, then the mic
   }
@@ -173,7 +173,7 @@ window.ROBOT_TALK = (() => {
     setTimeout(() => { if (my !== run) return; if (asks) ask(rest); else say(T.hello(mine), my); }, asks ? Math.max(500, there - 1500) : there);      // she speaks when her ball has closed; a question is sent a little before
   }
   // gesture control is over (its button, or your word): he says so and how to open Lucy, and goes on talking with you
-  let ending = false;
+  let ending = false, stood = 0;
   async function end() {
     if (who !== "robot" || ending || !up) return; ending = true; boot.classList.add("ended"); boot.classList.remove("gest"); if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off();
     for (let i = 0; i < 80 && (/^(Thinking|Speaking)/.test(stateEl.textContent) || sound.on); i++) await wait(250);      // he finishes what he is saying
@@ -268,14 +268,16 @@ window.ROBOT_TALK = (() => {
       if (who !== "robot") return;
       if (up && talkingOn && (!caps.dict || (live && !words && !deaf && canSpeak(text))) && /^Listening/.test(stateEl.textContent) && !partly && !input.value && !(tape && tape.busy)) { const my = ++run; ear(false); answering = false; speak(text, true).catch(() => {}).then(() => { if (my === run && talkingOn) listen(); }); return; }      // the mic is open but you are silent: it closes for these words, so that he does not hear himself
       if (up && !taken()) { answering = false; speak(text, true).catch(() => {}); } },
-    // he has got up: he says hello, the round mic comes, and the mic opens by itself
-    stand() { if (up) return; up = true; setTimeout(() => window.ROBOT_LUSY.load(), 5000); boot.classList.add("talks"); talk(true); say(window.ROBOT_ONLY && window.ROBOT_CAMERA ? "Hi! Say, open gesture control, and I will follow your hands." : "Hi! What would you like to talk about?"); },
+    // he has got up: the round mic comes, he says "Open gesture control" and then opens it himself
+    stand() { if (up) return; up = true; setTimeout(() => window.ROBOT_LUSY.load(), 5000); boot.classList.add("talks"); talk(true); if (!window.ROBOT_ONLY || !window.ROBOT_CAMERA) return void say("Hi! What would you like to talk about?");
+      const mine = ++stood, go = () => { if (mine !== stood || !up || who !== "robot" || /\b(gest|ended)\b/.test(boot.className)) return; boot.classList.add("gest"); window.ROBOT_CAMERA.again(); window.ROBOT_CAMERA.open(); };
+      say("Open gesture control.", ++run, undefined, go); setTimeout(go, 9000); },
     // gesture control is over; who is here; what they are doing now, and why they cannot
     end, sleep,
     // a tab was touched: she explains it
     present(a) { if (who !== "lusy") return; const my = ++run, text = SOFT.speech(a, own); ear(false); hush(); history.push([`(touched the tab ${SOFT.all[a.n].name})`, text]); if (history.length > 6) history.shift(); say(text, my); },
     get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
-    rest() { up = ending = told = bySR = false; who = "robot"; boot.classList.remove("ended", "gest"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
+    rest() { stood++; up = ending = told = bySR = false; who = "robot"; boot.classList.remove("ended", "gest"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
     change(to) { if (who === "lusy") return; look = to; if (up && who === "robot" && !ending) { ear(false); say(LOOKS[look].hello); } },
   };
 })();
