@@ -189,7 +189,7 @@ window.ROBOT_TALK = (() => {
     d.onFinal(({ text }) => { if (!hearing) return; if (own(text)) return; settled = (settled + " " + text).trim(); got(settled, 350); });
     openEar = () => { ended = performance.now(); hearing = true; words = settled = ""; status("Listening"); };
     d.onState(({ state, reason }) => {
-      if (state === "listening") { live = true; tap = false; if (talkingOn && !sound.on && !/^Thinking/.test(stateEl.textContent)) openEar(); else if (!talkingOn) shut(); return; }
+      if (state === "listening") { live = true; tap = false; if (talkingOn && !sound.on && !/^Thinking/.test(stateEl.textContent)) openEar(); else if (!talkingOn && up) shut(); return; }
       if (state !== "idle") return; const was = hearing, q = words; live = hearing = false; clearTimeout(quiet); if (reason === "stopped" || !talkingOn) return;
       if (reason === "viewer_stopped") talk(false); else if (reason === "unavailable" && hears !== "en") unheard(); else if (was && q) { words = settled = ""; heard(q); } else if (was && !document.hidden) setTimeout(() => talkingOn && !live && !sound.on && !answersNow() && listen(), 400);
     });
@@ -239,6 +239,10 @@ window.ROBOT_TALK = (() => {
     r.onend = () => { if (rec !== r || bad) return; clearTimeout(watch); rec = null; partly = ""; heard(final.trim()); };
     try { r.start(); } catch (_) { none("The mic doesn't work here"); }
   }
+  // the voice is on by itself: the first tap on the page, while he still hangs, already opens Claude's listener (it needs a tap), so that it is there when he stands. What it hears before that is dropped
+  let opening = false; const early = () => { if (up || live || opening || talkingOn || !caps.dict || who !== "robot" || dictNo.has(hears)) return; opening = true; liveIn = hears; Promise.resolve(caps.dict.start({ language: hears })).catch(() => {}).then(() => { opening = false; }); };
+  let from = null; addEventListener("pointerdown", (e) => { from = [e.clientX, e.clientY]; }, true); for (const k of ["click", "keydown"]) addEventListener(k, early, true);
+  addEventListener("pointerup", (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 14) early(); }, true);      // a swipe over a wire is not followed by a click
   // Claude's listener opens only on a click: the next one, wherever it is
   document.addEventListener("visibilitychange", () => { if (!talkingOn || !up || answersNow()) return; if (document.hidden) ear(false); else setTimeout(() => talkingOn && !document.hidden && !answersNow() && listen(), 500); });
   addEventListener("click", (e) => { if (who !== "robot" && !talkingOn && !(e.target.closest && e.target.closest(".talk"))) { tap = false; talk(true); return listen(); } if (!tap) return; tap = false; if (talkingOn && !(e.target.closest && e.target.closest(".talk"))) listen(); }, true);
