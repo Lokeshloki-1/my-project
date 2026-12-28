@@ -9,4 +9,7 @@ Plain HTML, CSS and JavaScript. No build step: open `index.html`, or run `python
 This is a demo. The gold rate is a fixed number (`RATE` in `app.js`), sign-in and UPI payment are simulated,
 and purchases are kept only in the browser's `localStorage`.
 
+The pictures in `images/` are 3D renders made by `tools/render_products.py`, not photos of real stock. To use
+your own photos, save them as `images/<product id>.webp` (square), for example `images/p3.webp`.
+
 Fonts (Fraunces, Inter, Noto Sans Tamil) are under the SIL Open Font License.

@@ -7,7 +7,8 @@ const PRODUCTS = [
   { id:"p2", cat:"coin", g:5, k:24, making:.02 }, { id:"p4", cat:"chain", g:8, k:22, making:.1 },
   { id:"p7", cat:"pendant", g:2.8, k:22, making:.15 }, { id:"p8", cat:"ring", g:2, k:22, making:.1 },
 ];
-const CATS = ["coin","ring","chain","bangle","earring","pendant"];
+// Category -> product whose picture stands for it. Pictures are images/<product id>.webp
+const CATS = { coin:"p1", ring:"p3", chain:"p4", bangle:"p5", earring:"p6", pendant:"p7" };
 const SCHEMES = [{ id:"s1", from:1000, m:11 }, { id:"s2", from:2500, m:24 }, { id:"s3", from:500, m:60 }];
 const PER_MONTH = { daily: 365/12, weekly: 52/12, monthly: 1 };
 
@@ -27,6 +28,7 @@ const grams = g => floor4(g).toFixed(4) + " g";
 const day = d => new Date(d).toLocaleDateString(S.lang === "ta" ? "ta-IN" : "en-GB", { day:"numeric", month:"short", year:"numeric" });
 const price = p => Math.round(p.g * RATE.perGram * p.k / 24 * (1 + p.making) * (1 + GST));
 const rows = o => o.map(([k, v, c = ""]) => `<div class="${c}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+const img = id => `<img src="images/${id}.webp" width="840" height="840" alt="" loading="lazy">`;
 const cartLines = () => PRODUCTS.filter(p => S.cart[p.id]).map(p => ({ p, n:S.cart[p.id] }));
 const cartTotal = () => cartLines().reduce((a, { p, n }) => a + price(p) * n, 0);
 
@@ -62,15 +64,15 @@ function drawSip() {
   $$("#sipForm input").forEach(i => i.style.setProperty("--p", (i.value - i.min) / (i.max - i.min) * 100 + "%"));
 }
 function drawShop() {
-  $("#cats").innerHTML = CATS.map(c => `<button data-cat="${c}" aria-pressed="${cat === c}"><svg aria-hidden="true"><use href="#${c}"/></svg>${t(c)}</button>`).join("");
-  $("#prods").innerHTML = PRODUCTS.filter(p => cat === "all" || p.cat === cat).map(p => `<article><div class="pic"><svg aria-hidden="true"><use href="#${p.cat}"/></svg></div><h3>${t(p.id)}</h3><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn line sm" data-add="${p.id}" aria-label="${t("add")}: ${t(p.id)}">${t("add")}</button></div></article>`).join("");
+  $("#cats").innerHTML = Object.entries(CATS).map(([c, id]) => `<button data-cat="${c}" aria-pressed="${cat === c}">${img(id)}${t(c)}</button>`).join("");
+  $("#prods").innerHTML = PRODUCTS.filter(p => cat === "all" || p.cat === cat).map(p => `<article><button class="pic" data-view="${p.id}" aria-label="${t("view", { x:t(p.id) })}">${img(p.id)}</button><h3>${t(p.id)}</h3><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn line sm" data-add="${p.id}" aria-label="${t("add")}: ${t(p.id)}">${t("add")}</button></div></article>`).join("");
 }
 function drawCart() {
   const L = cartLines(), n = L.reduce((a, l) => a + l.n, 0);
   $("#cartN").hidden = !n; $("#cartN").textContent = n;
   $("#cartBtn").setAttribute("aria-label", `${t("cart")} (${n})`);
   $("#cartBody").innerHTML = !n ? `<p>${t("cartEmpty")}</p><button class="btn line" data-goshop>${t("shop")}</button>` :
-    L.map(({ p, n }) => `<div class="line-item"><svg aria-hidden="true"><use href="#${p.cat}"/></svg><div><b>${t(p.id)}</b><span>${inr(price(p) * n)}</span></div><div class="qty"><button data-q="-1" data-id="${p.id}" aria-label="−1 ${t(p.id)}">−</button><span>${n}</span><button data-q="1" data-id="${p.id}" aria-label="+1 ${t(p.id)}">+</button></div></div>`).join("") +
+    L.map(({ p, n }) => `<div class="line-item">${img(p.id)}<div><b>${t(p.id)}</b><span>${inr(price(p) * n)}</span></div><div class="qty"><button data-q="-1" data-id="${p.id}" aria-label="−1 ${t(p.id)}">−</button><span>${n}</span><button data-q="1" data-id="${p.id}" aria-label="+1 ${t(p.id)}">+</button></div></div>`).join("") +
     `<dl>${rows([[t("total"), inr(cartTotal()), "sum"]])}</dl><button class="btn gold lg full" id="checkout">${t("checkout")}</button>`;
 }
 function drawSchemes() {
@@ -128,7 +130,9 @@ document.addEventListener("click", e => {
   else if (d.amt) { $("#amt").value = d.amt; drawBuy(); }
   else if (d.freq) { freq = d.freq; drawSip(); }
   else if (d.cat) { cat = cat === d.cat ? "all" : d.cat; drawShop(); $(`[data-cat="${d.cat}"]`).focus({ preventScroll:true }); }
-  else if (d.add) { S.cart[d.add] = (S.cart[d.add] || 0) + 1; save(); drawCart(); toast(t("added", { x:t(d.add) })); }
+  else if (d.view) { const p = PRODUCTS.find(p => p.id === d.view);
+    $("#viewBody").innerHTML = `${img(p.id)}<div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold" data-add="${p.id}">${t("add")}</button></div></div>`; $("#viewDlg").showModal(); }
+  else if (d.add) { if ($("#viewDlg").open) $("#viewDlg").close(); S.cart[d.add] = (S.cart[d.add] || 0) + 1; save(); drawCart(); toast(t("added", { x:t(d.add) })); }
   else if (d.q) { const n = S.cart[d.id] + +d.q; if (n > 0) S.cart[d.id] = n; else delete S.cart[d.id]; save(); drawCart(); ($(`[data-q="${d.q}"][data-id="${d.id}"]`) || $("#cartDlg [data-close]")).focus(); }
   else if (b.id === "checkout") { $("#cartDlg").close(); if (needSignIn()) return; const items = cartLines().map(({ p, n }) => ({ id:p.id, n })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }
   else if (d.join) { if (needSignIn()) return; const s = SCHEMES.find(s => s.id === d.join); S.plans.push({ id:s.id, a:s.from, m:s.m }); commit(); toast(t("schOn", { x:t(s.id) })); }

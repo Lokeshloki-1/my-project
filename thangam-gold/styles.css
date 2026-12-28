@@ -58,13 +58,13 @@ nav a:hover{color:var(--deep)}nav a[aria-current]{background:var(--soft);color:v
 .pitch .lead{margin:18px 0}
 .ticks{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:18px;font-size:.88rem}.ticks li{display:flex;align-items:center;gap:5px}.ticks svg{width:18px;height:18px}
 .stage{position:relative}
-.art svg{position:absolute;overflow:visible}
+.art>*{position:absolute;overflow:visible}
 .c{animation:bob 7s ease-in-out infinite alternate}
 .c1{width:98px;height:98px;right:-44px;top:-16px;rotate:14deg}
 .c2{width:54px;height:54px;right:163px;top:-30px;rotate:-18deg;animation-delay:-3s}
 .c3{width:62px;height:62px;left:-19px;top:160px;opacity:.45;animation-delay:-5s}
 .c4{width:44px;height:44px;left:-104px;top:2px;opacity:.3;animation-delay:-1s}
-.stacks{width:380px;height:100px;right:70px;bottom:-50px}
+.stacks{filter:brightness(1.2);width:440px;right:40px;bottom:-46px}
 .s1{width:38px;height:38px;left:216px;top:-40px}.s2{width:22px;height:22px;right:-60px;bottom:82px}
 @keyframes bob{to{translate:0 -9px}}
 .ratecard{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 14px 34px #7a540626}
@@ -77,9 +77,9 @@ nav a:hover{color:var(--deep)}nav a[aria-current]{background:var(--soft);color:v
 .sec{padding-block:clamp(48px,7vw,84px)}.tint{background:var(--tint)}#shop{padding-top:34px}
 .cats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:20px 0 32px}
 .cats button{display:grid;justify-items:center;gap:8px;background:none;border:0;border-bottom:3px solid transparent;padding:12px 4px;font-weight:600;color:var(--ink)}
-.cats svg{width:72px;height:72px}.cats button:hover{border-color:var(--line)}.cats [aria-pressed=true]{border-color:var(--gold);color:var(--deep)}
+.cats img{border:1px solid #e0c78c;width:104px;height:104px;border-radius:50%;object-fit:cover}.cats button:hover{border-color:var(--line)}.cats [aria-pressed=true]{border-color:var(--gold);color:var(--deep)}
 .prods{display:grid;grid-template-columns:repeat(4,1fr);gap:28px 20px;margin-bottom:26px}
-.pic{display:grid;place-items:center;background:var(--card);border-radius:14px;height:180px;margin-bottom:12px}.pic svg{width:104px;height:104px}
+.pic{display:block;width:100%;padding:0;border:1px solid #e0c78c;background:#f0dfbf;border-radius:14px;overflow:hidden;aspect-ratio:1;margin-bottom:12px}.pic img{display:block;width:100%;height:100%;object-fit:cover;transition:scale .3s}.pic:hover img{scale:1.04}
 .prods p{font-size:.88rem;color:var(--mute)}.buyline{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}.buyline strong{color:var(--ink)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,6vw,80px);align-items:center}.two .lead{margin:12px 0 20px}.two .note{margin-top:12px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;min-width:0}
@@ -108,7 +108,8 @@ footer{border-top:1px solid var(--line);padding-block:28px}.foot{display:flex;fl
 dialog{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--text);padding:24px;width:min(420px,100% - 32px)}dialog::backdrop{background:#17120a99}
 dialog .row{margin-top:18px}.dlg-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 .drawer{margin:0 0 0 auto;height:100dvh;max-height:none;border-radius:18px 0 0 18px;width:min(400px,100%)}#cartBody>p{margin-bottom:14px}
-.line-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.line-item svg{width:46px;height:46px;flex:none}.line-item b,.line-item span{display:block}.line-item b{color:var(--ink)}
+.line-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.line-item img{width:60px;height:60px;border-radius:10px;flex:none}
+#viewDlg{padding:0;width:min(560px,100% - 32px);overflow:auto}#viewDlg img{display:block;width:100%;height:auto;max-height:calc(100dvh - 210px);object-fit:cover}#viewDlg>.ico{position:absolute;right:10px;top:10px;background:var(--card)}.vtext{padding:18px 24px 24px}.vtext strong{font-size:1.3rem}.line-item b,.line-item span{display:block}.line-item b{color:var(--ink)}
 .qty{margin-left:auto;display:flex;align-items:center;gap:8px}.qty button{width:32px;height:32px;border:1px solid var(--line);background:var(--cell);border-radius:8px}
 #toast{position:fixed;left:50%;bottom:24px;translate:-50% 20px;z-index:30;background:#211a10;color:#fff6df;padding:12px 20px;border-radius:12px;max-width:calc(100% - 32px);opacity:0;visibility:hidden;transition:.2s}#toast.on{opacity:1;visibility:visible;translate:-50% 0}
 #receipt{display:none}
@@ -122,14 +123,14 @@ dialog .row{margin-top:18px}.dlg-h{display:flex;justify-content:space-between;al
   :lang(ta) .head nav a,nav a{padding:12px;font-size:1rem}
 }
 @media(max-width:900px){
-  .hero-in,.two{grid-template-columns:minmax(0,1fr)}.hero-in{padding-block:36px 72px;gap:64px}.c4{display:none}.c1{right:-26px;top:-44px}.s2{display:none}.stacks{right:20px;max-width:90%}
+  .hero-in,.two{grid-template-columns:minmax(0,1fr)}.hero-in{padding-block:36px 72px;gap:64px}.c4{display:none}.c1{right:-26px;top:-44px}.s2{display:none}.stacks{right:0;width:94%}
   .cats{grid-template-columns:repeat(3,minmax(0,1fr))}:lang(ta) .cats button{font-size:.82rem}.prods{grid-template-columns:repeat(2,minmax(0,1fr))}
   .schemes,.vgrid{grid-template-columns:minmax(0,1fr);gap:28px}.schemes article{padding:28px 0 0;border:0;border-top:1px solid var(--line)}.schemes article:first-child{border:0;padding:0}
   #sip .panel{order:2}
 }
 @media(max-width:640px){
   .upd,.user,.head .brand span:last-child,.head #sign{display:none}.head-in{gap:8px}.acts{gap:3px}
-  .prods{gap:24px 14px}.pic{height:140px}.pic svg{width:84px;height:84px}.quick button{padding:10px}
+  .prods{gap:24px 14px}.cats img{width:88px;height:88px}.quick button{padding:10px}
 }
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.c{animation:none}#toast{transition:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.c{animation:none}.pic img{transition:none}#toast{transition:none}}
 @media print{body>*{display:none!important}#receipt{display:block!important;color:#000;padding:20px}#receipt *{color:#000}#receipt h2{margin:8px 0 20px}}
