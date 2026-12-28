@@ -1,5 +1,6 @@
 """Uses Mark like a person on a Windows desktop: types commands in his window, and takes pictures.
 Run: python -m tests.windows_demo <folder>. Gemini is a stand-in here; everything else is real."""
+import base64
 import json
 import os
 import sys
@@ -14,10 +15,12 @@ import uvicorn  # noqa: E402
 from server import desktop, gemini, main  # noqa: E402
 
 COMMANDS = {
-    "Open Chrome": ("Opening Chrome.", [("open_app", "Google Chrome")], "chrome"),
-    "Open Notepad and type வணக்கம்": ("Opening Notepad and typing it.", [("open_app", "Notepad"), ("type_text", "வணக்கம், I am Mark")], "notepad"),
-    "Close Chrome": ("Closing Chrome.", [("close_app", "Google Chrome")], None),
+    "Mark, Chrome open pannu": ("Chrome திறந்துவிட்டேன்.", [("open_app", "Google Chrome")], "chrome"),
+    "Mark, Notepad la shopping list ezhuthu": ("Notepad திறக்கிறேன்.", [("open_app", "Notepad"), ("use_screen", "Write a shopping list")], "notepad"),
+    "Mark, Downloads open pannu": ("Downloads திறந்துவிட்டேன்.", [("open_folder", "downloads")], "explorer"),
 }
+# What the stand-in chooses when it is shown the screen
+STEPS = [("click", ""), ("type", "Shopping list: பால், அரிசி, tomato, onion"), ("done", "")]
 
 
 class Gemini(BaseHTTPRequestHandler):
@@ -27,10 +30,23 @@ class Gemini(BaseHTTPRequestHandler):
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers["content-length"])))
         if "tts" in self.path:
-            return self.send_error(404)
-        reply, actions, _ = COMMANDS[asked["contents"][-1]["parts"][0]["text"]]
-        text = json.dumps({"heard": "", "reply": reply, "actions": [{"name": n, "target": t} for n, t in actions]})
-        body = json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}}]}).encode()
+            sound = {"mimeType": "audio/L16;rate=24000", "data": base64.b64encode(bytes(24000)).decode()}  # half a second of silence
+            return self.send({"inlineData": sound})
+        parts = asked["contents"][-1]["parts"]
+        if len(parts) == 2:  # a step on the screen: aim at the middle of the window in front
+            do, words = STEPS.pop(0)
+            box = desktop.wintypes.RECT()
+            desktop.user32.GetWindowRect(desktop.user32.GetForegroundWindow(), desktop.ctypes.byref(box))
+            size = desktop._gui().size()
+            text = json.dumps({"seen": "Notepad is open", "do": do, "text": words, "effect": "none", "say": "பட்டியலை எழுதிவிட்டேன்.",
+                               "x": (box.left + box.right) * 500 // size[0], "y": (box.top + box.bottom) * 500 // size[1]})
+        else:
+            reply, actions, _ = COMMANDS[parts[0]["text"]]
+            text = json.dumps({"heard": "", "reply": reply, "actions": [{"name": n, "target": t, "allow": "none"} for n, t in actions]})
+        self.send({"text": text})
+
+    def send(self, part):
+        body = json.dumps({"candidates": [{"content": {"parts": [part]}}]}).encode()
         self.send_response(200)
         self.send_header("content-length", str(len(body)))
         self.end_headers()
@@ -65,13 +81,18 @@ for number, (command, (_, _, program)) in enumerate(COMMANDS.items(), 1):
     desktop._type(command)
     time.sleep(0.5)
     gui.press("enter")
-    if program:
-        opened = desktop._until(lambda: window(program), 30)
-        assert opened, f"{command}: nothing opened"
-        time.sleep(4)
-        move(opened, split, 60 if program == "chrome" else high // 2, wide - split, high // 2 - 60, True)
-    else:
-        assert desktop._until(lambda: not window("chrome"), 15), "Chrome is still open"
-    time.sleep(2)
+    opened = desktop._until(lambda: window(program), 30)
+    assert opened, f"{command}: nothing opened"
+    time.sleep(9)
+    desktop._bring_forward(mark)
+    move(opened, split, 60, wide - split, high - 200, True)
+    desktop._bring_forward(opened)
+    time.sleep(1)
     gui.screenshot(str(out / f"{number}.png"))
     print(command, "->", [w[1:] for w in desktop.windows()])
+    if program != "notepad":
+        desktop.user32.PostMessageW(opened, 0x0010, 0, 0)  # close it
+    else:
+        desktop.user32.ShowWindow(opened, 6)
+    time.sleep(1)
+assert not STEPS, "the work on the screen was not finished"
