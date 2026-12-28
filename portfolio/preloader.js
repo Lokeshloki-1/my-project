@@ -524,6 +524,8 @@
       cv3.style.visibility = open ? "hidden" : "";
       if (ready) open ? drawShards(t - END) : scene(t); if (ready && !open) burning();
       const parted = ready && !open ? R3.cutCount() : 0; if (parted > snapped) snapWire(); snapped = parted;
+      // only when the last two wires are left: "Cut the wire", on the right
+      const left = ready && !open && down() < 0 ? R3.wiresLeft() : 0; boot.classList.toggle("few", left > 0 && left < 3);
       nEl.textContent = String(Math.round(clamp(t / END) * 100)).padStart(2, "0");
       if (t >= TOTAL) { topSince = performance.now(); return finish(); }
     } catch (e) { console.error(e); return finish(); }
