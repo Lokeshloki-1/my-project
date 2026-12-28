@@ -1,0 +1,139 @@
+package com.mark.assistant;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Understands the common commands at once, without the internet: English, Tamil, and Tamil in English letters. */
+final class Commands {
+    static final String ANY_SONGS = "latest tamil hit songs";
+
+    /** One thing to do. */
+    static final class Act {
+        final String name, target;
+        Act(String name, String target) { this.name = name; this.target = target; }
+        @Override public String toString() { return name + ":" + target; }
+    }
+
+    private static final Map<String, String> ENGLISH = new HashMap<>();
+    static {
+        String[] pairs = {"யூடியூப்", "youtube", "யூட்யூப்", "youtube", "யூடியூப்ல", "youtube", "யூடியூபில்", "youtube", "யூடியூப்பில்", "youtube", "கூகுள்", "google",
+            "கூகுள்ல", "google", "குரோம்", "chrome", "டெலிகிராம்", "telegram", "வாட்ஸ்அப்", "whatsapp", "வாட்ஸ்ஆப்", "whatsapp", "வாட்ஸப்", "whatsapp", "ஜிமெயில்", "gmail",
+            "பேஸ்புக்", "facebook", "இன்ஸ்டாகிராம்", "instagram", "கேமரா", "camera", "செட்டிங்ஸ்", "settings", "மேப்", "maps", "மேப்ஸ்", "maps",
+            "ஓபன்", "open", "திற", "open", "திறக்கவும்", "open", "ப்ளே", "play", "பிளே", "play", "போடு", "podu", "போடுங்க", "podu", "பாட்டு", "songs", "பாடல்", "songs",
+            "பாடல்கள்", "songs", "சாங்", "song", "சாங்ஸ்", "songs", "பண்ணு", "pannu", "பண்ணுங்க", "pannu", "நிறுத்து", "stop", "பாஸ்", "pause", "அடுத்த", "next",
+            "சவுண்ட்", "volume", "வால்யூம்", "volume", "தேடு", "search", "சர்ச்", "search", "மூடு", "close", "மணி", "time", "நேரம்", "time", "என்ன", "what",
+            "paly", "play", "played", "play", "playing", "play", "thira", "open", "thiranthu", "open", "opened", "open", "podunga", "podu", "poda", "podu", "podu", "podu",
+            "paattu", "songs", "pattu", "songs", "paatu", "songs", "song", "song", "niruthu", "stop", "nirutu", "stop", "adutha", "next", "thedu", "search",
+            "moodu", "close", "sound", "volume", "enna", "what", "mani", "time", "insta", "instagram", "watsapp", "whatsapp"};
+        for (int i = 0; i < pairs.length; i += 2) ENGLISH.put(pairs[i], pairs[i + 1]);
+    }
+    /** Words that carry no meaning in a command. */
+    private static final Set<String> FILLERS = set("pannu", "panu", "pannunga", "pannuda", "panra", "punnu", "please", "poi", "poita", "poitu", "konjam", "ah", "da", "bro",
+        "enaku", "enakku", "anuku", "எனக்கு", "போய்", "ஒரு", "oru", "app", "the", "now", "ல", "la", "le", "and", "then", "can", "you", "me", "for");
+    private static final Set<String> NO_SONG_NAMED = set("", "song", "songs", "music", "a song", "some song", "some songs", "some music", "any song", "a music", "video", "videos");
+
+    private static Set<String> set(String... words) { return new HashSet<>(Arrays.asList(words)); }
+
+    static String plain(String said) {
+        return said.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}+.]+", " ").replaceAll("\\.(?=\\s|$)", "").trim();
+    }
+
+    private static final Pattern NAME = Pattern.compile("^(?:(?:hey|hi|ok|okay|ஹே|ஹாய்) )?(?:mark|marc|மார்க்|மார்க)(?: |$)");
+
+    static boolean isCalled(String said) { return NAME.matcher(plain(said)).find(); }
+
+    static String withoutName(String said) { return NAME.matcher(plain(said)).replaceFirst("").trim(); }
+
+    /** Returns null when the words are no command it knows. "maybe" is a bare name: do it only if an app is called exactly that. */
+    static Act parse(String said) {
+        List<String> all = new ArrayList<>(), words = new ArrayList<>();
+        for (String w : withoutName(said).replace("you tube", "youtube").replace("whats app", "whatsapp").split(" ")) {
+            w = ENGLISH.getOrDefault(w, w);
+            if (w.isEmpty()) continue;
+            all.add(w);
+            if (!FILLERS.contains(w)) words.add(w);
+        }
+        String text = String.join(" ", words);
+        if (words.isEmpty() || words.size() > 14) return null;
+
+        if (words.contains("volume") && words.size() <= 5 || text.matches("(un)?mute")) return volume(text);
+        if (text.matches("(stop|pause)( (it|song|songs|music|video))?|(song|songs|music|video) (stop|pause)")) return new Act("media", "pause");
+        if (text.matches("(play|resume|continue)|(song|music) (resume|continue)")) return new Act("media", "play");
+        if (text.matches("next( (song|songs|video|one))?( (play|podu))?")) return new Act("media", "next");
+        if (text.matches("(previous|last|back)( (song|songs|video))( (play|podu))?|previous")) return new Act("media", "previous");
+        if (text.matches("stop listening|listening stop")) return new Act("stop_listening", "");
+        if (text.matches("(go )?(to )?home( screen)?( po)?")) return new Act("home", "");
+        if (text.matches("(what )?time( (is it|what))?|what (is )?time( is it)?")) return new Act("time", "");
+
+        boolean store = text.contains("play store") || text.contains("playstore");
+        boolean open = words.contains("open"), play = (words.contains("play") || words.contains("podu")) && !store;
+        if (play && !words.contains("alarm") && !words.contains("timer")) {
+            words.removeAll(set("play", "podu", "open", "youtube", "in", "on", "from"));
+            String song = String.join(" ", words);
+            return new Act("play", NO_SONG_NAMED.contains(song) ? ANY_SONGS : song);
+        }
+        if (words.contains("search") && (words.get(0).equals("search") || words.lastIndexOf("search") >= words.size() - 2)) {
+            boolean tube = words.contains("youtube");
+            words.removeAll(set("search", "google", "youtube", "in", "on"));
+            return words.isEmpty() ? null : new Act(tube ? "search_youtube" : "search_google", String.join(" ", words));
+        }
+        int at = all.indexOf("open"); // "open X", or "X open pannu", where the last words are often misheard
+        if (open && (at == 0 || at >= all.size() - 3)) {
+            words = at == 0 ? words.subList(1, words.size()) : words.subList(0, words.indexOf("open"));
+            return words.isEmpty() || words.size() > 4 ? null : new Act("open", String.join(" ", words));
+        }
+        if (words.contains("close") && words.size() <= 4) return new Act("home", "close");
+        return words.size() <= 3 ? new Act("maybe", text) : null;
+    }
+
+    private static Act volume(String text) {
+        if (text.equals("mute")) return new Act("volume", "0");
+        Matcher number = Pattern.compile("\\d+").matcher(text);
+        if (number.find()) return new Act("volume", String.valueOf(Math.min(100, Integer.parseInt(number.group().substring(0, Math.min(3, number.group().length()))))));
+        if (text.matches(".*\\b(mute|off|zero)\\b.*") && !text.contains("unmute")) return new Act("volume", "0");
+        if (text.matches(".*\\b(full|max|maximum)\\b.*")) return new Act("volume", "100");
+        if (text.matches(".*\\b(down|low|lower|less|reduce|decrease|kammi|korai|kurai)\\b.*") || text.matches(".*(குறை|கம்மி).*")) return new Act("volume", "down");
+        return new Act("volume", "up");
+    }
+
+    /** How well a spoken name fits an app's name: 0 not at all, 100 the same. */
+    static int fits(String target, String label) {
+        String t = plain(target), n = plain(label), t1 = t.replace(" ", ""), n1 = n.replace(" ", "");
+        if (t1.isEmpty() || n1.isEmpty()) return 0;
+        if (t1.equals(n1)) return 100;
+        if (n.startsWith(t + " ")) return 90;
+        if (n.endsWith(" " + t)) return 85; // "chrome" is Google Chrome
+        if (t.startsWith(n + " ")) return 70;
+        if (t1.length() >= 5 && n1.startsWith(t1)) return 65;
+        return t1.length() >= 5 && distance(t1, n1) <= t1.length() / 5 ? 60 : 0;
+    }
+
+    private static int distance(String a, String b) {
+        int[] row = new int[b.length() + 1];
+        for (int j = 0; j < row.length; j++) row[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            int corner = row[0];
+            row[0] = i;
+            for (int j = 1; j < row.length; j++) {
+                int next = Math.min(Math.min(row[j], row[j - 1]) + 1, corner + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+                corner = row[j];
+                row[j] = next;
+            }
+        }
+        return row[b.length()];
+    }
+
+    /** The first real video in a YouTube results page, or null. */
+    static String firstVideo(String page) {
+        Matcher m = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([\\w-]{11})\"").matcher(page);
+        return m.find() ? m.group(1) : null;
+    }
+}

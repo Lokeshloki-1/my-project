@@ -1,0 +1,13 @@
+# Installs Mark on the connected Android device, runs the on-device test, and prints the log and small pictures
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb logcat -c
+adb shell am instrument -w com.mark.assistant.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
+adb logcat -d -s Mark MarkTest AndroidRuntime ActivityTaskManager:W | tail -60
+for n in 1 2 3; do
+  adb pull -q /sdcard/Pictures/$n.png $n.png || continue
+  python3 -c "from PIL import Image" 2>/dev/null || pip install -q pillow
+  python3 -c "from PIL import Image; i=Image.open('$n.png').convert('RGB'); i.thumbnail((1280,1280)); i.save('$n.jpg',quality=80)"
+  echo "PIC-$n-BEGIN"; base64 -w 1000 $n.jpg; echo "PIC-END"
+done
+grep -q "^OK (" result.txt

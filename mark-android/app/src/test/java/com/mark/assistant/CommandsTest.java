@@ -1,0 +1,51 @@
+package com.mark.assistant;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class CommandsTest {
+    private static void is(String said, String act) { assertEquals(said, act, String.valueOf(Commands.parse(said))); }
+
+    @Test public void opensApps() {
+        for (String s : new String[]{"YouTube open pannu", "Mark, YouTube open pannu.", "hey mark open YouTube", "you tube open Punnu", "open the YouTube app",
+            "மார்க் யூடியூப் ஓபன் பண்ணு", "யூடியூப் திற", "YouTube ah open panunga"}) is(s, "open:youtube");
+        is("open play store", "open:play store");
+        is("Google Maps open", "open:google maps");
+        is("Instagram", "maybe:instagram");
+    }
+
+    @Test public void playsSongs() {
+        for (String s : new String[]{"play songs", "YouTube la poita play songs", "youtube la poi paly songs", "Mark songs podu", "பாட்டு போடு", "open YouTube and play songs", "play some music"})
+            is(s, "play:" + Commands.ANY_SONGS);
+        is("play Ilaiyaraaja songs", "play:ilaiyaraaja songs");
+        is("YouTube open pannu Anirudh songs play pannu", "play:anirudh songs");
+        is("Mark, Hukum song podu", "play:hukum song");
+    }
+
+    @Test public void controls() {
+        is("stop the song", "media:pause"); is("pause", "media:pause"); is("next song", "media:next"); is("play", "media:play");
+        is("volume 40", "volume:40"); is("volume 40 podu", "volume:40"); is("volume kammi pannu", "volume:down"); is("sound increase", "volume:up"); is("mute", "volume:0");
+        is("what is the time", "time:"); is("go home", "home:"); is("YouTube close pannu", "home:close"); is("stop listening", "stop_listening:");
+        is("search market graph", "search_google:market graph"); is("YouTube la cooking videos search pannu", "search_youtube:cooking videos");
+    }
+
+    @Test public void talkIsNotACommand() {
+        for (String s : new String[]{"what is open source software and why do people use it", "how are you doing today my friend", "", "Mark"}) assertNull(s, Commands.parse(s));
+        assertTrue(Commands.isCalled("Hey Mark open it") && !Commands.isCalled("market graph"));
+    }
+
+    @Test public void appNames() {
+        assertEquals(100, Commands.fits("youtube", "YouTube"));
+        assertTrue(Commands.fits("youtube", "YouTube") > Commands.fits("youtube", "YouTube Music"));
+        assertTrue(Commands.fits("chrome", "Google Chrome") > 0 && Commands.fits("teligram", "Telegram") > 0);
+        assertEquals(0, Commands.fits("youtube", "Instagram"));
+    }
+
+    @Test public void findsTheFirstVideo() {
+        assertEquals("abcDEF12_-3", Commands.firstVideo("x{\"adSlot\":1},{\"videoRenderer\":{\"videoId\":\"abcDEF12_-3\",\"thumb"));
+        assertNull(Commands.firstVideo("<html>no</html>"));
+    }
+}
