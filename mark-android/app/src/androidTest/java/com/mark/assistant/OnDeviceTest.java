@@ -59,7 +59,7 @@ public class OnDeviceTest {
 
         say("Settings open pannu");
         waitFor("com.android.settings");
-        SystemClock.sleep(2500);
+        SystemClock.sleep(6000);
         picture("2");
 
         say("mark chrome open pannu"); // while another app is in front
@@ -69,10 +69,16 @@ public class OnDeviceTest {
         assertEquals("Volume 40 percent", MarkService.current.reply);
 
         say("YouTube la poita paly songs");
-        SystemClock.sleep(9000);
-        Log.i("MarkTest", "after play songs: " + inFront() + " reply: " + MarkService.current.reply);
+        waitFor("com.google.android.youtube");
+        android.media.AudioManager audio = c.getSystemService(android.media.AudioManager.class);
+        boolean sound = false;
+        for (int i = 0; i < 60 && !(sound = audio.isMusicActive()); i++) SystemClock.sleep(500);
+        SystemClock.sleep(4000);
+        Log.i("MarkTest", "after play songs: " + inFront() + " reply: " + MarkService.current.reply + " sound: " + sound);
         picture("3");
-        assertTrue(MarkService.current.reply, MarkService.current.reply.contains(Commands.ANY_SONGS));
-        assertNotNull(MarkService.current);
+        assertEquals("Playing " + Commands.ANY_SONGS, MarkService.current.reply);
+        SystemClock.sleep(10000);
+        Log.i("MarkTest", "later: " + MarkService.current.state + " sound: " + audio.isMusicActive());
+        picture("4");
     }
 }

@@ -324,7 +324,15 @@ public final class MarkService extends Service implements RecognitionListener {
                 c.setConnectTimeout(8000); c.setReadTimeout(10000);
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36");
                 c.setRequestProperty("Accept-Language", "en-IN,en;q=0.9,ta;q=0.8");
-                video = Commands.firstVideo(Gemini.read(c.getInputStream()));
+                try (java.io.Reader in = new java.io.InputStreamReader(c.getInputStream(), "UTF-8")) { // stop at the first video: the page is large
+                    StringBuilder page = new StringBuilder();
+                    char[] some = new char[32768];
+                    for (int n; video == null && (n = in.read(some)) > 0; ) {
+                        int from = Math.max(0, page.length() - 100);
+                        page.append(some, 0, n);
+                        video = Commands.firstVideo(page.substring(from));
+                    }
+                }
             } catch (Exception e) { Log.w(TAG, "YouTube search: " + e); } finally { if (c != null) c.disconnect(); }
             String id = video;
             Log.i(TAG, "video " + id);
