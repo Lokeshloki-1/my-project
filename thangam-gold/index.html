@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thangam Gold: save in 24K gold from ₹100</title>
+<meta name="description" content="Start a gold SIP from ₹100, buy 24K gold with UPI, join a savings scheme and redeem as coins or jewellery.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23b8860b'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23fff3cf' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip"></a>
+
+<!-- Shared drawings -->
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3d676"/><stop offset=".45" stop-color="#d4a21c"/><stop offset="1" stop-color="#96690a"/></linearGradient>
+    <linearGradient id="edge"><stop offset="0" stop-color="#8f6509"/><stop offset=".3" stop-color="#e9c65c"/><stop offset=".65" stop-color="#b8860b"/><stop offset="1" stop-color="#7a5406"/></linearGradient>
+    <symbol id="coin" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="url(#g)" stroke="#8f6509" stroke-width="2"/><circle cx="50" cy="50" r="39" fill="none" stroke="#fff3cf" stroke-width="1.8" stroke-dasharray="4 4"/><path d="M37 32h27M37 42h27M37 32h9c16 0 16 20 0 20h-9l20 20" fill="none" stroke="#7a5406" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="disc" viewBox="0 0 120 42"><path d="M2 17v8c0 20 116 20 116 0v-8z" fill="url(#edge)"/><ellipse cx="60" cy="17" rx="58" ry="15" fill="url(#g)" stroke="#8f6509"/><ellipse cx="60" cy="17" rx="46" ry="10.5" fill="none" stroke="#fff3cf" stroke-width="1.5"/></symbol>
+    <symbol id="spark" viewBox="0 0 40 40"><path d="M20 0q2 18 20 20-18 2-20 20-2-18-20-20 18-2 20-20z" fill="#fff"/></symbol>
+    <symbol id="ring" viewBox="0 0 100 100"><circle cx="50" cy="62" r="29" fill="none" stroke="url(#g)" stroke-width="8"/><path d="M35 17h30l9 11-24 22-24-22z" fill="#fffaf0" stroke="#b8860b" stroke-width="2.5" stroke-linejoin="round"/><path d="M26 28h48M42 28l8 22 8-22-8-11z" fill="none" stroke="#b8860b" stroke-width="1.5"/></symbol>
+    <symbol id="chain" viewBox="0 0 100 100"><path d="M17 13c-6 98 72 98 66 0" fill="none" stroke="#96690a" stroke-width="9" stroke-linecap="round" stroke-dasharray=".1 10"/><path d="M17 13c-6 98 72 98 66 0" fill="none" stroke="#e9c65c" stroke-width="5" stroke-linecap="round" stroke-dasharray=".1 10"/></symbol>
+    <symbol id="bangle" viewBox="0 0 100 100"><g fill="none" stroke="url(#g)" stroke-width="9"><ellipse cx="50" cy="40" rx="38" ry="24"/><ellipse cx="50" cy="60" rx="38" ry="24"/></g><path d="M14 68c12 22 60 22 72 0" fill="none" stroke="#fff3cf" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round"/></symbol>
+    <symbol id="earring" viewBox="0 0 100 100"><g id="er"><path d="M20 28c0-16 18-16 16 0" fill="none" stroke="#b8860b" stroke-width="3"/><circle cx="28" cy="34" r="7" fill="url(#g)"/><path d="M12 64c0-28 32-28 32 0z" fill="url(#g)" stroke="#96690a"/><path d="M14 71h29" stroke="#d4a21c" stroke-width="7" stroke-linecap="round" stroke-dasharray=".1 9"/></g><use href="#er" x="44"/></symbol>
+    <symbol id="pendant" viewBox="0 0 100 100"><path d="M15 8l35 40 35-40" fill="none" stroke="#c99a1a" stroke-width="3.5" stroke-dasharray="5 2"/><path d="M50 45c30 26 20 47 0 47s-30-21 0-47z" fill="url(#g)" stroke="#96690a" stroke-width="1.5"/><circle cx="50" cy="74" r="8" fill="#b3263a" stroke="#fff3cf" stroke-width="2"/></symbol>
+    <symbol id="check" viewBox="0 0 20 20"><path d="M4 11l4 4 8-10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="ratebar"><span class="dot"></span><span><span data-i18n="rateBar"></span> <b data-rate></b><b>/g</b></span><span class="upd"><span data-i18n="updated"></span> <span data-date></span></span></div>
+
+<header class="head">
+  <div class="wrap head-in">
+    <a class="brand" href="#home"><span class="mark" lang="ta">த</span><span data-i18n="brand"></span></a>
+    <nav id="nav" aria-label="Main">
+      <a href="#home" data-i18n="home"></a><a href="#shop" data-i18n="shop"></a><a href="#buy" data-i18n="buy"></a><a href="#sip" data-i18n="sip"></a><a href="#schemes" data-i18n="schemes"></a><a href="#mygold" data-i18n="mygold"></a>
+    </nav>
+    <div class="acts">
+      <button class="ico" id="theme" data-label="themeL"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></button>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="ta" lang="ta">தமிழ்</button></div>
+      <button class="ico" id="cartBtn" data-label="cart"><svg viewBox="0 0 24 24"><path d="M2 4h3l3 11h10l3-8H6"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></svg><span class="badge" id="cartN" hidden></span></button>
+      <div class="pop-wrap"><button class="ico" id="bell" data-label="alerts" aria-expanded="false" aria-controls="alerts"><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0112 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20.5h4"/></svg></button><div class="pop" id="alerts" hidden></div></div>
+      <a class="user" id="user" href="#mygold"><span class="ava">T</span><span class="uname" data-i18n="member"></span></a>
+      <button class="btn line sm" id="sign"></button>
+      <button class="ico" id="menu" data-label="menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="home">
+  <div class="wrap hero-in">
+    <div class="pitch">
+      <p class="pill" data-i18n="pill"></p>
+      <h1><span data-i18n="h1a"></span><br><span data-i18n="h1b"></span> <em data-i18n="h1c"></em> <span data-i18n="h1d"></span></h1>
+      <p class="lead" data-i18n="lead"></p>
+      <div class="row"><a class="btn gold lg" href="#buy" data-i18n="buyNow"></a><a class="btn line lg" href="#sip" data-i18n="startSip"></a></div>
+      <ul class="ticks"><li><svg><use href="#check"/></svg><span data-i18n="tick1"></span></li><li><svg><use href="#check"/></svg><span data-i18n="tick2"></span></li></ul>
+    </div>
+    <div class="stage">
+      <div class="art" aria-hidden="true">
+        <svg class="c c1"><use href="#coin"/></svg><svg class="c c2"><use href="#coin"/></svg><svg class="c c3"><use href="#coin"/></svg><svg class="c c4"><use href="#coin"/></svg>
+        <svg class="stacks" viewBox="0 0 380 100"><g opacity=".6"><use href="#disc" x="0" y="24" width="112" height="40"/><use href="#disc" x="0" y="10" width="112" height="40"/></g><g opacity=".85"><use href="#disc" x="132" y="34" width="112" height="40"/><use href="#disc" x="132" y="20" width="112" height="40"/><use href="#disc" x="132" y="6" width="112" height="40"/></g><use href="#disc" x="264" y="43" width="112" height="40"/><use href="#disc" x="264" y="29" width="112" height="40"/><use href="#disc" x="264" y="15" width="112" height="40"/><use href="#disc" x="264" y="1" width="112" height="40"/></svg>
+        <svg class="s s1"><use href="#spark"/></svg><svg class="s s2"><use href="#spark"/></svg>
+      </div>
+      <div class="ratecard">
+        <div class="rc-top"><span data-i18n="today"></span><span class="live"><span class="dot"></span><span data-i18n="live"></span></span></div>
+        <p class="price"><span data-rate></span><small data-i18n="perGram"></small></p>
+        <div class="quick" id="quick"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec tint" id="shop"><div class="wrap">
+  <h2 data-i18n="shopH"></h2>
+  <div class="cats" id="cats"></div>
+  <div class="prods" id="prods"></div>
+  <p class="note" data-i18n="shopNote"></p>
+</div></section>
+
+<section class="sec" id="buy"><div class="wrap two">
+  <div><h2 data-i18n="buyH"></h2><p class="lead" data-i18n="buyP"></p></div>
+  <form class="panel" id="buyForm" novalidate>
+    <div class="seg" role="group" data-label="buyMode"><button type="button" data-mode="inr" data-i18n="inRupees"></button><button type="button" data-mode="g" data-i18n="inGrams"></button></div>
+    <label for="amt" id="amtL"></label>
+    <div class="field"><span id="unit"></span><input id="amt" inputmode="decimal" autocomplete="off" value="1000" aria-describedby="buyErr"></div>
+    <p class="err" id="buyErr" role="alert"></p>
+    <div class="row chips" id="chips"></div>
+    <dl id="quote"></dl>
+    <button class="btn gold lg full" data-i18n="payUpi"></button>
+  </form>
+</div></section>
+
+<section class="sec tint" id="sip"><div class="wrap two">
+  <form class="panel" id="sipForm">
+    <div class="seg" role="group" data-label="sipFreq"><button type="button" data-freq="daily" data-i18n="daily"></button><button type="button" data-freq="weekly" data-i18n="weekly"></button><button type="button" data-freq="monthly" data-i18n="monthly"></button></div>
+    <label for="sipA"><span data-i18n="sipAmt"></span><output id="sipAO"></output></label><input type="range" id="sipA" min="100" max="10000" step="100" value="500">
+    <label for="sipM"><span data-i18n="sipDur"></span><output id="sipMO"></output></label><input type="range" id="sipM" min="3" max="60" step="1" value="12">
+    <button class="btn gold lg full" data-i18n="startSip"></button>
+  </form>
+  <div><h2 data-i18n="sipH"></h2><p class="lead" data-i18n="sipP"></p><p class="big" id="sipG"></p><p id="sipT"></p><p class="note" data-i18n="sipNote"></p></div>
+</div></section>
+
+<section class="sec" id="schemes"><div class="wrap">
+  <h2 data-i18n="schH"></h2><div class="schemes" id="schemeList"></div>
+</div></section>
+
+<section class="sec vault" id="mygold"><div class="wrap" id="vault"></div></section>
+</main>
+
+<footer><div class="wrap foot"><a class="brand" href="#home"><span class="mark" lang="ta">த</span><span data-i18n="brand"></span></a><p data-i18n="foot"></p></div></footer>
+
+<dialog id="cartDlg" class="drawer" aria-labelledby="cartH"><div class="dlg-h"><h2 id="cartH" data-i18n="cart"></h2><button class="ico" data-close data-label="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cartBody"></div></dialog>
+<dialog id="payDlg" aria-labelledby="payH"><h2 id="payH" data-i18n="confirmH"></h2><dl id="payBody"></dl><p class="note" data-i18n="demoPay"></p><div class="row"><button class="btn gold" id="payOk" data-i18n="confirm"></button><button class="btn line" data-close data-i18n="cancel"></button></div></dialog>
+<div id="receipt"></div>
+<div id="toast" role="status"></div>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
