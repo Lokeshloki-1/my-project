@@ -343,6 +343,11 @@ window.ROBOT3D = (() => {
   const STAND = 2.5;                                               // how long he slips and gets his balance back
   const TOP = 9;                                                   // how high he gets
   const sky = { t: -1, h: 0, v: 0, dip: 0, dv: 0, power: 0, sway: 0, roll: 0, x: 0, down: -1, asked: -9, falls: 0, on: 0, rv: 0, xv: 0, late: 0, j: [1, 1, 1, 1], dead: [false, false, false, false], jolt: [0, 0], pops: 0, cuts: 0, bad: 0, stand: -1, slip: 0, wide: 0 };
+  // Lucy was called: he bends his knees, shoots straight up and is gone. Gives the time that takes, in ms, or 0 if he does not stand
+  function leave() {
+    if (!heart() || sky.leave) return 0; if (beam.on) stream(false); carried.held = false; lift("left", false); lift("right", false); const air = sky.t >= 0 && sky.h > 0.3;
+    Object.assign(sky, { leave: true, seen: sky.h, t: air ? 0.75 : 0.15, v: air ? Math.max(0, sky.v) : 0, down: -1, stand: -1, slip: 0 }); return air ? 1500 : 2100;
+  }
   function hover(ask) {                                             // ask: how long he should stay up if nobody holds him there
     if (sky.t >= 0) { if (!ask && sky.down < 0) sky.held = sky.t; return true; }
     if (!heart() || sky.dip || carried.held || carried.h || arms.some((a) => a.loaded || (a.shot >= 0 && a.shot < LOWER))) return false;
@@ -384,16 +389,17 @@ window.ROBOT3D = (() => {
   }
   const aimOf = (i) => (beam.on || beam.k > 0 ? [clamp((beam.aim[i][0] - carried.x) / carried.k, -0.6, 0.6), clamp((beam.aim[i][1] - carried.y) / carried.k, -0.62, 0.55)] : beam.aim[i]);      // where the light goes, seen from where he stands
   function skyStep(dt) {
-    if (fallT < STANDS) { Object.assign(sky, { t: -1, h: 0, v: 0, dip: 0, dv: 0, power: 0, roll: 0, rv: 0, x: 0, xv: 0, late: 0, on: 0, bad: 0, stand: -1, slip: 0, wide: 0, j: [1, 1, 1, 1], dead: [false, false, false, false] }); return; }
+    if (fallT < STANDS) { Object.assign(sky, { leave: false, t: -1, h: 0, v: 0, dip: 0, dv: 0, power: 0, roll: 0, rv: 0, x: 0, xv: 0, late: 0, on: 0, bad: 0, stand: -1, slip: 0, wide: 0, j: [1, 1, 1, 1], dead: [false, false, false, false] }); return; }
     const flying = sky.t >= 0; let want = 0, push = 0;
     if (flying) {
       const t = (sky.t += dt), up = t - 0.75; if (sky.stand >= 0) { sky.stand += dt; if (sky.stand > STAND) { sky.t = -1; sky.stand = -1; } }
-      else if (sky.down < 0 && ((up > 5.4 && t - sky.held > 0.7) || up > 9.4)) sky.down = t;
+      else if (!sky.leave && sky.down < 0 && ((up > 5.4 && t - sky.held > 0.7) || up > 9.4)) sky.down = t;
       const land = sky.down < 0 ? -1 : t - sky.down, cut = land < 0 || sky.stand >= 0 || sky.t < 0 ? null : FAULTS.find((c) => land >= c[0] && land < c[1]), out = cut ? cut[2] : -1, foot = out > 1, miss = land > 0.8 && sky.stand < 0 && sky.t >= 0 && sky.h < 1.3, ends = sky.stand >= 0 || sky.t < 0;
       if (ends) push = 0;
       else if (up < 0) push = 0.25 + 0.25 * ramp(t, 0.1, 0.7) + 0.2 * Math.sin(t * 47) * (t < 0.5 ? 1 : 0);      // the jets cough and catch
       else {
-        if (land < 0) {
+        if (sky.leave) { sky.v += (6 + 34 * ramp(up, 0, 0.6)) * dt; push = 1.15; }
+        else if (land < 0) {
           want = 2.4 * ramp(up, 0, 0.6) - 0.7 * Math.exp(-(((up - 1.35) / 0.42) ** 2)) + (TOP - 2.4) * ramp(up, 1.6, 4.1) + 0.35 * Math.sin(up * 1.9); sky.v += ((want - sky.h) * 16 - sky.v * 5) * dt; push = clamp(0.72 + sky.v * 0.12 + 0.08 * Math.sin(t * 31) * Math.sin(t * 7));
         } else { const to = -2.3 + 0.5 * ramp(3.4 - sky.h, 0, 2); sky.v += (miss ? -5 : cut ? (foot ? -6 : -3) : clamp((to - sky.v) * 3.5, -5, 7)) * dt; sky.v = Math.max(sky.v, -4.8); push = 0.85; }
         sky.h += sky.v * dt; if (sky.h <= 0) { sky.h = 0; if (up > 0.5) { sky.dv = 4 + 1.3 * Math.abs(sky.v); sky.v = 0; sky.stand = 0; sky.falls++; } }      // down: his knees take it
@@ -935,7 +941,7 @@ window.ROBOT3D = (() => {
       const far = VIEW.tall ? 1.55 : 1, e = fall.last || 0, low = -fall.drop, o = fall.round || 0, z0 = fall.ahead || 0, floorAt = FLOOR + 9.3, y0 = Math.max(y, floorAt);      // all of him, from one distance: only your own zoom brings you nearer
       V1.set(px * 0.6, y0 - 1.5 - py * 0.3, (42 - 4 * hit) * far + 32 * ramp(fallT, 0.2, 1.05) * (1 - ramp(fallT, 2.5, HIT - 0.04)) / (far * far * far)); V2.set(0, y0 - 2.05, 0);
       // your own zoom: toward his chest and head
-      zoomed += ((u > 0 ? zoomTo : 1) - zoomed) * Math.min(1, dt * 7); const near = clamp((1 - zoomed) / 0.7), lift = mix(4.4, 8.3, r); const upBy = sky.h * mix(0.6, 0.95, near); V2.y += near * lift + upBy; V1.y += upBy; V1.z += sky.h * 1.5; V1.y += near * (lift - 0.4); V1.sub(V2).multiplyScalar(zoomed).add(V2);
+      zoomed += ((u > 0 ? zoomTo : 1) - zoomed) * Math.min(1, dt * 7); const near = clamp((1 - zoomed) / 0.7), lift = mix(4.4, 8.3, r); const seen = sky.leave ? sky.seen + 0.12 * Math.min(12, sky.h - sky.seen) : sky.h, upBy = seen * mix(0.6, 0.95, near); V2.y += near * lift + upBy; V1.y += upBy; V1.z += seen * 1.5; V1.y += near * (lift - 0.4); V1.sub(V2).multiplyScalar(zoomed).add(V2);
       camera.position.lerp(V1, f); camera.position.x += Math.sin(now * 67) * hit * 0.42; camera.position.y += Math.cos(now * 79) * hit * 0.7 - 0.14 * (fall.tread || 0); camera.position.x += Math.sin(now * 71) * kick * 0.12 * zoomed; camera.position.y += Math.cos(now * 83) * kick * 0.12 * zoomed;
       camera.lookAt(mix(v[4], V2.x, f), mix(v[5], V2.y, f), V2.z * f); back.position.set(0, mix(6.6 + y, 6.6 + low, Math.max(o, e)), -9 + z0 * Math.max(o, e) - (u > HIDE ? 12 * (1 - ramp(u, ARRIVES - 1.6, ARRIVES + 1.4)) : 0));
     }
@@ -1230,5 +1236,5 @@ window.ROBOT3D = (() => {
     M = await unpack(); await picture(); build(); if (R.compileAsync) await R.compileAsync(scene, camera).catch(() => {}); maskBuild().catch((e) => console.warn(e)); return true;
   }
   const feet = () => (heart() && legs ? [legs.L, legs.R].map((g) => { const p = g.foot.position, a = at(p.x, p.y, p.z); return { x: a[0], y: a[1], at: [p.x, p.y, p.z] }; }) : []);
-  return { SMALL, start, draw, at, heart, face, feet, hover, grab, carry, placed: () => ({ x: carried.tx, y: carried.ty, k: carried.tk, h: carried.h, held: carried.held }), sky: () => sky, paint, change, copy, fire, lift, shooting, stream, streaming, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 7.4 + HOLDS, jets, turning: () => (fallT < HIT ? fall.fire || 0 : 0), landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, suitsAt: HIT + HIDE, lampAt: HIT + HIDE + 0.25, eyesAt: HIT + WALK + 0.2, floorY: FLOOR, steps: () => (fallT >= 0 && fall.steps) || 0, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
+  return { SMALL, start, draw, at, heart, face, feet, hover, leave, grab, carry, placed: () => ({ x: carried.tx, y: carried.ty, k: carried.tk, h: carried.h, held: carried.held }), sky: () => sky, paint, change, copy, fire, lift, shooting, stream, streaming, palms, fist, slash, mend, fallen: () => fallT, landsAt: HIT, risesAt: RISE, upAt: HIT + 7.4 + HOLDS, jets, turning: () => (fallT < HIT ? fall.fire || 0 : 0), landing: () => [-fall.side * UP[0][16], FLOOR, UP[0][17]], zoom: (d) => { zoomTo = clamp(zoomTo * Math.exp(d), 0.24, 1.4); }, suitsAt: HIT + HIDE, lampAt: HIT + HIDE + 0.25, eyesAt: HIT + WALK + 0.2, floorY: FLOOR, steps: () => (fallT >= 0 && fall.steps) || 0, held, view: VIEW, frame, cuts: () => TORN.filter((c) => c.k > 0 && c.k < 0.9).map((c) => ({ i: c.order, age: c.k, at: at(...c.pts.slice(c.cut * 3, c.cut * 3 + 3)) })).concat(HOLD.filter((h) => h.k > 0 && h.k < 0.9).map((h) => ({ i: h.side < 0 ? 4 : 5, age: h.k, at: at(...h.from.slice(-3)) }))), cutCount: () => cutCount + HOLD.filter((h) => h.k >= 0).length, info: () => ({ quality, shadow: R.shadowMap.enabled, ...R.info.render }) };
 })();
