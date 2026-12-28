@@ -77,7 +77,8 @@ window.ROBOT_TALK = (() => {
   async function speak(text, lively) {
     hush(); const my = turn; spoken = text;
     if (caps.gem && await gemini(text, my).catch(() => false)) return true; if (my !== turn) return true;
-    if (!deaf) { const ok = await device(text, my, lively); if (ok) failed = 0; if (ok || my !== turn) return true; if (ok === false && ++failed > 1) deaf = true; }
+    if (!deaf) { let ok = await device(text, my, lively); if (ok === false && live && !lively && my === turn && canSpeak(text)) ok = await device(text, my, lively);      // once more: the other voice would close the mic
+      if (ok) failed = 0; if (ok || my !== turn) return true; if (ok === false && ++failed > 1) deaf = true; }
     if (lively && live) return false; await shut(); if (my !== turn) return true;      // Claude's voice cannot speak while Claude's listener is open
     await Promise.race([asked, wait(6000)]); if (my !== turn) return true;
     for (let go = 0; caps.tts && go < 2; go++) {
@@ -234,13 +235,15 @@ window.ROBOT_TALK = (() => {
   // Claude's listener may not know a language: then the browser's own is tried
   const dictNo = new Set();
   function unheard() { if (dictNo.has(hears)) return; dictNo.add(hears); if (SR && talkingOn) return listen(); lang("en"); talk(false); status("I can't hear that language here. Please speak English"); }
+  // Claude's listener was closed and opens again only with a touch: until then the browser's own listens, where this page already has the mic
+  let bySR = false, srOut = false; const browser = () => { const p = document.permissionsPolicy || document.featurePolicy; try { return !!SR && !srOut && !!p && p.allowsFeature("microphone"); } catch (_) { return false; } };
   function listen() {
     hush(); run++; ear(false); if (records()) return record();
-    if (caps.dict && !dictNo.has(hears)) { if (live) return openEar(); const my = run; liveIn = hears; caps.dict.start({ language: hears }).catch((e) => { if (hears !== "en" && e && e.code === "unavailable") return unheard(); if (my !== run && e && e.code === "stopped") return; if (e && e.code === "not_granted") { caps.dict = null; none("The mic is not allowed"); } else if (e && e.code === "unavailable") { caps.dict = null; listen(); } else if (talkingOn) { tap = true; status("Tap anywhere, then speak"); } }); return; }
+    if (caps.dict && !dictNo.has(hears) && !(bySR && !live)) { if (live) return openEar(); const my = run; liveIn = hears; caps.dict.start({ language: hears }).catch((e) => { if (hears !== "en" && e && e.code === "unavailable") return unheard(); if (my !== run && e && e.code === "stopped") return; if (e && e.code === "not_granted") { caps.dict = null; none("The mic is not allowed"); } else if (e && e.code === "unavailable") { caps.dict = null; listen(); } else if (talkingOn && my === run && browser()) { bySR = true; listen(); } else if (talkingOn) { tap = true; status("Tap anywhere, then speak"); } }); return; }
     if (!SR) return none("The mic doesn't work here. Open me in Chrome");
     const r = rec = new SR(); let final = "", bad = false; const alive = () => { clearTimeout(watch); watch = setTimeout(() => { if (rec !== r) return; rec = null; try { r.abort(); } catch (_) {} heard(""); }, 15000); }; alive(); r.lang = T.tag(hears); r.interimResults = true;
     r.onstart = () => { alive(); status("Listening"); }; r.onresult = (e) => { alive(); let now = ""; for (let i = e.resultIndex; i < e.results.length; i++) e.results[i].isFinal ? final += e.results[i][0].transcript + " " : now += e.results[i][0].transcript; partly = (final + now).trim(); if (who !== "none" && partly) { const said = partly; clearTimeout(quiet); quiet = setTimeout(() => { if (rec === r && partly === said) { ear(false); heard(said); } }, now ? 1000 : 350); } if ((who === "none" || told) && called(partly) === "") { const said = partly; clearTimeout(quiet); quiet = setTimeout(() => { if (rec === r && partly === said) { ear(false); heard(said); } }, 450); } };
-    r.onerror = (e) => { if (e.error === "network" && caps.gem) srNo = true; if (/not-allowed|service-not-allowed|audio-capture/.test(e.error) && rec === r) { bad = true; rec = null; none("The mic doesn't work here. Open me in Chrome"); } };
+    r.onerror = (e) => { if (e.error === "network" && caps.gem) srNo = true; if (/not-allowed|service-not-allowed|audio-capture/.test(e.error) && rec === r) { bad = true; rec = null; if (bySR && caps.dict) { bySR = false; srOut = true; tap = true; return status("Tap anywhere, then speak"); } none("The mic doesn't work here. Open me in Chrome"); } };
     r.onend = () => { if (rec !== r || bad) return; clearTimeout(watch); rec = null; partly = ""; heard(final.trim()); };
     try { r.start(); } catch (_) { none("The mic doesn't work here"); }
   }
@@ -248,6 +251,8 @@ window.ROBOT_TALK = (() => {
   let opening = false; const early = () => { if (up || live || opening || talkingOn || !caps.dict || who !== "robot" || dictNo.has(hears)) return; opening = true; liveIn = hears; Promise.resolve(caps.dict.start({ language: hears })).catch(() => {}).then(() => { opening = false; }); };
   let from = null; addEventListener("pointerdown", (e) => { from = [e.clientX, e.clientY]; }, true); for (const k of ["click", "keydown"]) addEventListener(k, early, true);
   addEventListener("pointerup", (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 14) early(); }, true);      // a swipe over a wire is not followed by a click
+  // any touch or swipe gives the mic back to Claude's listener
+  addEventListener("pointerup", (e) => { if (!talkingOn || !up || live || !(tap || bySR) || answersNow() || partly || (e.target.closest && e.target.closest(".talk"))) return; tap = bySR = false; listen(); }, true);
   // Claude's listener opens only on a click: the next one, wherever it is
   document.addEventListener("visibilitychange", () => { if (!talkingOn || !up || answersNow()) return; if (document.hidden) ear(false); else setTimeout(() => talkingOn && !document.hidden && !answersNow() && listen(), 500); });
   addEventListener("click", (e) => { if (who !== "robot" && !talkingOn && !(e.target.closest && e.target.closest(".talk"))) { tap = false; talk(true); return listen(); } if (!tap) return; tap = false; if (talkingOn && !(e.target.closest && e.target.closest(".talk"))) listen(); }, true);
@@ -270,7 +275,7 @@ window.ROBOT_TALK = (() => {
     // a tab was touched: she explains it
     present(a) { if (who !== "lusy") return; const my = ++run, text = SOFT.speech(a, own); ear(false); hush(); history.push([`(touched the tab ${SOFT.all[a.n].name})`, text]); if (history.length > 6) history.shift(); say(text, my); },
     get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
-    rest() { up = ending = told = false; who = "robot"; boot.classList.remove("ended"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
+    rest() { up = ending = told = bySR = false; who = "robot"; boot.classList.remove("ended"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
     change(to) { if (who === "lusy") return; look = to; if (up && who === "robot" && !ending) { ear(false); say(LOOKS[look].hello); } },
   };
 })();
