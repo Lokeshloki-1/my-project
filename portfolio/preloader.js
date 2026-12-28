@@ -498,7 +498,8 @@
       { const s = R3.steps(); if (s > trod) stomp(s); trod = s; }
       if (fellFor < R3.risesAt && fell >= R3.risesAt) servo();
       if (boot.classList.contains("gone")) goneFor += dt;           // Lucy was called
-      else if (fell > R3.upAt) { const C = alone && window.ROBOT_CAMERA; if (C) C.open(); if (talker) talker.stand();
+      else if (fell > R3.upAt) { if (talker) talker.stand();      // gesture control waits for your word: "open gesture control" (robot-voice.js)
+       
         boot.classList.add("down"); hint.textContent = alone ? "Click his chest: colour · His face: mask · A hand: it shoots" : "He is up · Scroll to enter the site"; }
     }
     fellFor = fell;
