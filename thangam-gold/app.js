@@ -11,7 +11,7 @@ const PRODUCTS = [
 const CATS = { coin:"p1", ring:"p3", chain:"p4", bangle:"p5", earring:"p6", pendant:"p7" };
 const SCHEMES = [{ id:"s1", from:1000, m:11 }, { id:"s2", from:2500, m:24 }, { id:"s3", from:500, m:60 }];
 // Drag to rotate: number of views in images/turn/<id>.webp (5 per row) and how many make a full turn.
-const VIEWS = { p3:15 }, FULL = 30;
+const VIEWS = { p1:30, p2:30, p3:15, p4:30, p5:30, p6:30, p7:30, p8:30 }, FULL = 30;
 const PER_MONTH = { daily: 365/12, weekly: 52/12, monthly: 1 };
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
