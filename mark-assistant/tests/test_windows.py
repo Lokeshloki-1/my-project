@@ -1,4 +1,5 @@
 """Really opens, uses and closes Notepad. Skipped on anything but Windows."""
+import asyncio
 import subprocess
 import sys
 import webbrowser
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from server import desktop
+from server import desktop, gemini, screen
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
 
@@ -71,3 +72,70 @@ def test_websites(monkeypatch):
         assert do(name, target)["ok"]
     assert opened == ["https://www.youtube.com", "https://web.telegram.org", "https://example.com",
                       "https://www.google.com/search?q=file%3A%2F%2F%2FC%3A%2Fx", "https://www.youtube.com/results?search_query=ilaiyaraaja+songs"]
+
+
+def text_in_notepad():
+    from ctypes import create_unicode_buffer
+    edit = desktop.user32.FindWindowExW(desktop.user32.GetForegroundWindow(), None, "Edit", None)
+    text = create_unicode_buffer(200)
+    desktop.user32.SendMessageW(edit, 0x000D, 200, text)
+    return text.value
+
+
+def test_work_on_the_real_screen(monkeypatch):
+    """Gemini is a stand-in; the pictures, clicks and keys are real."""
+    assert do("open_app", "Notepad")["ok"]
+    steps, pictures = [("click", ""), ("type", "abc வணக்கம்"), ("key", "ctrl+a"), ("type", "done"), ("key", "win+r"), ("done", "")], []
+
+    async def gemini_says(client, instructions, schema, contents):
+        pictures.append(contents[0]["parts"][1]["inlineData"]["data"])
+        what, text = steps[len(pictures) - 1]
+        box = desktop.wintypes.RECT()
+        desktop.user32.GetWindowRect(desktop.user32.GetForegroundWindow(), desktop.ctypes.byref(box))
+        wide, high = desktop._gui().size()
+        return {"seen": "", "do": what, "x": (box.left + box.right) * 500 // wide, "y": (box.top + box.bottom) * 500 // high,
+                "text": text, "effect": "none", "say": ""}
+
+    monkeypatch.setattr(gemini, "ask_json", gemini_says)
+    out = asyncio.run(screen.work(None, "write done", "none", "Mark", screen.new_job()))
+    print(out, [len(p) for p in pictures])
+    assert out["ok"] and len(pictures) == 6 and min(map(len, pictures)) > 5000
+    assert desktop._until(lambda: text_in_notepad() == "done", 3), text_in_notepad()
+    subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
+
+
+def test_command_windows_are_off_limits():
+    console = subprocess.Popen(["cmd.exe", "/k", "title Danger"], creationflags=subprocess.CREATE_NEW_CONSOLE)
+    try:
+        handle = desktop._until(lambda: next((h for h, t, _ in desktop.windows() if "Danger" in t), None), 10)
+        desktop._bring_forward(handle)
+        print("in front:", desktop.program_in_front())
+        for what in ("type", "key"):
+            with pytest.raises(desktop.DesktopError):
+                screen.step({"do": what, "text": "enter", "x": 500, "y": 500})
+    finally:
+        console.kill()
+
+
+def test_windows_folders_and_files():
+    assert do("open_app", "Notepad")["ok"]
+    front = desktop.user32.GetForegroundWindow()
+    assert do("maximize_window", "Notepad")["ok"] and desktop.user32.IsZoomed(front)
+    assert do("minimize_window", "Notepad")["ok"] and desktop.user32.IsIconic(front)
+    subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
+    assert do("open_folder", "my downloads")["ok"]
+    assert desktop._until(lambda: any(t == "Downloads" for _, t, _ in desktop.windows()), 10)
+    assert do("close_app", "File Explorer")["ok"]
+    file = Path.home() / "Documents" / "shopping list.txt"
+    file.write_text("milk")
+    assert do("open_file", "shopping list") == {"ok": True, "message": "Opened shopping list.txt"}
+    assert desktop._until(lambda: any("shopping list" in t for _, t, _ in desktop.windows()), 10)
+    subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
+    file.unlink()
+    assert do("set_volume", "40")["ok"] and do("show_desktop")["ok"]
+
+
+def test_shut_down_can_be_cancelled(monkeypatch):
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("must not run"))
+    assert not do("cancel_shut_down")["ok"]
+    assert do("shut_down")["ok"] and do("cancel_shut_down")["ok"] and not do("cancel_shut_down")["ok"]

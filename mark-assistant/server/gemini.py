@@ -8,7 +8,7 @@ from datetime import datetime
 
 import httpx
 
-from .desktop import ACTIONS, KEYS
+from .desktop import ACTIONS, FOLDERS, KEYS
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/"
 CHAT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
@@ -24,10 +24,11 @@ ANSWER_SCHEMA = {
             "items": {
                 "type": "OBJECT",
                 "properties": {
-                    "name": {"type": "STRING", "enum": list(ACTIONS)},
+                    "name": {"type": "STRING", "enum": [*ACTIONS, "use_screen"]},
                     "target": {"type": "STRING"},
+                    "allow": {"type": "STRING", "enum": ["none", "send", "delete"]},
                 },
-                "required": ["name", "target"],
+                "required": ["name", "target", "allow"],
             },
         },
         "reply": {"type": "STRING"},
@@ -89,9 +90,13 @@ def _parts(data: dict) -> list[dict]:
     return (candidates[0].get("content") or {}).get("parts") or []
 
 
-def _instructions(name: str) -> str:
+def _instructions(name: str, by_name: bool) -> str:
+    called = f"""
+The user has you listen all the time, so answer audio only if they call you by name ("{name}", in any spelling or script) or
+clearly go on talking to you after your last reply. For any other speech leave heard, actions and reply empty.""" if by_name else ""
     return f"""You are {name}, a personal voice assistant on the user's Windows 10 computer.
 The local date and time is {datetime.now():%A, %d %B %Y, %H:%M}.
+They may begin with your name, as in "{name}, open Chrome". It only calls you; it is not part of the command.{called}
 
 Language: the user speaks English, Tamil, or both mixed. Answer in the language they used.
 Write Tamil in Tamil script, even if they typed it in English letters.
@@ -104,44 +109,65 @@ Fill in:
 - heard: for audio, exactly what the user said, in the language they said it. If the audio has no clear
   speech meant for you (noise, music, or your own last reply played by the speakers), leave heard and
   reply empty. For typed text, leave heard empty.
-- actions: what the user asked you to do on the computer now, in order. Usually one. Empty for questions and
+- actions: what the user asked you to do on the computer now, in order, however they put it. Usually one. Empty for questions and
   talk, and when they only mention an app. Write targets in English letters, with the app's usual name,
   correcting small hearing mistakes ("teligram" is Telegram).
-  open_app, close_app: an app, such as Google Chrome, Telegram, WhatsApp, Notepad, File Explorer.
+  open_app, close_app, minimize_window, maximize_window: an app, such as Google Chrome, Telegram, WhatsApp, Notepad, File Explorer. For the window in front,
+  minimize_window and maximize_window take an empty target. show_desktop: hides all windows.
+  open_folder: one of {", ".join(FOLDERS)}. open_file: words from the name of a document, picture, song or video.
   open_website: a site, such as YouTube, LinkedIn or example.com. search_google, search_youtube: the search words.
   type_text: exactly the words to type, in the language they want. press_key: one of {", ".join(KEYS)};
   use enter only if they ask to press enter or send.
+  set_volume: a number from 0 to 100. lock_computer. shut_down and restart: they happen after 30 seconds. cancel_shut_down.
   switch_tab: "next" or "previous". scroll_up, scroll_down, screenshot: empty target.
+  use_screen: everything else that a person could do with the mouse and keyboard. You will see the screen and click and type step
+  by step. The target is the whole remaining task in English, with every name and the exact words to write in their own language,
+  such as "In WhatsApp, open the chat with Amma and send: நான் வரேன்" or "Play the first video in the results". It is slower, so
+  use the commands above for all they can do, for example open_app or search_youtube first, then use_screen as the last action.
+  If you stopped before a step and they now say yes, use it again for that step.
+- allow: only for use_screen, else none. send: their own words ask you to send, post, submit, call or book. delete: their own words
+  ask you to delete or overwrite. When in doubt, none.
   If the app or the words are unclear, use no action and ask.
 - reply: what you say. With actions, only a few words about what you are doing now, such as "Opening Telegram."
-  If they want something on the computer that these actions can not do, say so. Never claim you did it."""
+  Never claim that something is already done. Say no to passwords, payments, and running commands or scripts."""
 
 
-async def answer(client, *, text: str, audio: str, history: list[tuple[str, str]], name: str) -> dict:
+async def ask_json(client, instructions: str, schema: dict, contents: list[dict]) -> dict:
+    """One question to Gemini, answered in the given form."""
+    preferred = os.getenv("GEMINI_MODEL", "").strip()
+    models = [preferred, *CHAT_MODELS] if preferred else CHAT_MODELS
+    data = await _generate(client, models, {
+        "systemInstruction": {"parts": [{"text": instructions}]},
+        "contents": contents,
+        "generationConfig": {"maxOutputTokens": 4096, "thinkingConfig": {"thinkingLevel": "low"},  # quick answers
+                             "responseMimeType": "application/json", "responseSchema": schema},
+    })
+    try:
+        out = json.loads("".join(p.get("text", "") for p in _parts(data) if not p.get("thought")))
+        if all(key in out for key in schema["required"]):
+            return out
+    except (ValueError, TypeError):
+        pass
+    raise GeminiError("failed", "Gemini gave no usable answer. Please try again.")
+
+
+async def answer(client, *, text: str, audio: str, history: list[tuple[str, str]], name: str, by_name: bool = False) -> dict:
     contents = []
     for said, replied in history:
         contents += [{"role": "user", "parts": [{"text": said}]}, {"role": "model", "parts": [{"text": replied}]}]
     part = {"inlineData": {"mimeType": "audio/wav", "data": audio}} if audio else {"text": text}
     contents.append({"role": "user", "parts": [part]})
 
-    preferred = os.getenv("GEMINI_MODEL", "").strip()
-    models = [preferred, *CHAT_MODELS] if preferred else CHAT_MODELS
-    data = await _generate(client, models, {
-        "systemInstruction": {"parts": [{"text": _instructions(name)}]},
-        "contents": contents,
-        "generationConfig": {"maxOutputTokens": 4096, "thinkingConfig": {"thinkingLevel": "low"},  # quick answers
-                             "responseMimeType": "application/json", "responseSchema": ANSWER_SCHEMA},
-    })
-    raw = "".join(p.get("text", "") for p in _parts(data) if not p.get("thought"))
+    out = await ask_json(client, _instructions(name, by_name), ANSWER_SCHEMA, contents)
     try:
-        out = json.loads(raw)
         result = {
             "heard": str(out["heard"]).strip() if audio else text,
             "reply": str(out["reply"]).strip(),
-            "actions": [{"name": a["name"], "target": str(a.get("target", "")).strip()[:500]}
-                        for a in out["actions"] if a["name"] in ACTIONS][:5],
+            "actions": [{"name": a["name"], "target": str(a.get("target", "")).strip()[:1000],
+                         "allow": a.get("allow", "none")}
+                        for a in out["actions"] if a["name"] in ACTIONS or a["name"] == "use_screen"][:6],
         }
-    except (ValueError, KeyError, TypeError):
+    except (KeyError, TypeError):
         raise GeminiError("failed", "Gemini gave no usable answer. Please try again.") from None
     if result["heard"] and not result["reply"]:
         raise GeminiError("failed", "Gemini gave an empty answer. Please try again.")

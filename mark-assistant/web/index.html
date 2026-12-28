@@ -21,7 +21,7 @@
       <p id="hint">Press the microphone and speak in English or Tamil.</p>
       <div class="controls">
         <button id="mic" class="primary" type="button" aria-pressed="false">Start listening</button>
-        <button id="stop" type="button" hidden>Stop speaking <kbd>Esc</kbd></button>
+        <button id="stop" type="button" hidden>Stop <kbd>Esc</kbd></button>
       </div>
     </section>
 
@@ -67,6 +67,12 @@
       </label>
       <label class="check"><input id="set-barge" type="checkbox">
         Stop speaking when I start talking. Turn this off if the assistant interrupts itself through your speakers.
+      </label>
+      <label class="check"><input id="set-by_name" type="checkbox">
+        Answer my voice only when I say his name, as in "Mark, open Chrome".
+      </label>
+      <label class="check"><input id="set-see_screen" type="checkbox">
+        Let him see my screen for work that needs clicking. Pictures of the whole screen go to Google Gemini while he works.
       </label>
       <div class="controls">
         <button id="test-en" type="button">Test English</button>

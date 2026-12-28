@@ -5,14 +5,18 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from server import desktop, gemini
+from server import desktop, gemini, screen
 from server.main import app
 
 WAV = base64.b64encode(b"RIFF" + bytes(60)).decode()
 
 
 def reply(heard="", text="Hello", *actions):
-    body = {"heard": heard, "reply": text, "actions": [{"name": n, "target": t} for n, t in actions]}
+    body = {"heard": heard, "reply": text, "actions": [{"name": n, "target": t, "allow": (a or ["none"])[0]} for n, t, *a in actions]}
+    return google_says(body)
+
+
+def google_says(body):
     return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(body)}]}}]})
 
 
@@ -72,6 +76,63 @@ def test_failed_command_is_told_and_stops_the_rest(mark, did):
     out = mark.post("/api/ask", json={"text": "close it"}).json()
     assert out["reply"] == "Nothing is not open." and did == []
     assert out["steps"] == [{"ok": False, "message": "Nothing is not open."}]
+
+
+def look(do, text="", effect="none", say=""):
+    return google_says({"seen": "a page", "do": do, "x": 500, "y": 250, "text": text, "effect": effect, "say": say})
+
+
+@pytest.fixture
+def seen(monkeypatch, did):
+    """A pretend screen: writes down each step on it."""
+    monkeypatch.setattr(desktop, "step_aside", lambda name: None)
+    monkeypatch.setattr(screen, "picture", lambda: "anBn")
+    monkeypatch.setattr(screen, "step", lambda todo: did.append((todo["do"], todo["text"])) or todo["do"])
+    monkeypatch.setattr(screen.asyncio, "sleep", lambda s: screen.asyncio.to_thread(int))
+    return did
+
+
+def test_work_on_the_screen_goes_on_until_it_is_done(mark, seen):
+    mark.answers = [reply("", "Opening it.", ("open_app", "WhatsApp"), ("use_screen", "Send hi to Amma", "send")),
+                    look("click"), look("type", "hi"), look("key", "enter", "send"), look("done", say="Sent.")]
+    out = mark.post("/api/ask", json={"text": "Mark, Amma ku hi anuppu"}).json()
+    assert seen == [("open_app", "WhatsApp"), ("click", ""), ("type", "hi"), ("key", "enter")]
+    assert out["reply"] == "Sent." and [s["ok"] for s in out["steps"]] == [True, True]
+    last = json.loads(mark.sent[-1].content)["contents"][0]["parts"]
+    assert "Send hi to Amma" in last[0]["text"] and "3. key" in last[0]["text"] and last[1]["inlineData"]["data"] == "anBn"
+
+
+@pytest.mark.parametrize("allow, effect", [("none", "send"), ("none", "delete"), ("send", "delete"), ("send", "pay_or_password")])
+def test_nothing_is_sent_deleted_or_paid_unless_asked(mark, seen, allow, effect):
+    mark.answers = [reply("", "Ok.", ("use_screen", "Write to Amma", allow)), look("click", effect=effect)]
+    out = mark.post("/api/ask", json={"text": "go"}).json()
+    assert seen == [] and out["steps"][0]["ok"] is False and out["reply"].startswith("I stopped")
+
+
+def test_stop_ends_the_work(mark, seen, monkeypatch):
+    monkeypatch.setattr(screen, "step", lambda todo: seen.append(todo["do"]) or screen.new_job() and "x")
+    mark.answers = [reply("", "Ok.", ("use_screen", "Play it")), look("click"), look("click")]
+    assert mark.post("/api/ask", json={"text": "go"}).json()["reply"] == "Stopped." and seen == ["click"]
+    assert mark.post("/api/stop", json={}).status_code == 200
+
+
+def test_the_screen_is_not_seen_when_switched_off(mark, seen):
+    mark.answers = [reply("", "Ok.", ("use_screen", "Play it"))]
+    out = mark.post("/api/ask", json={"text": "go", "see_screen": False}).json()
+    assert "Settings" in out["reply"] and len(mark.sent) == 1
+
+
+def test_endless_work_stops(mark, seen):
+    mark.answers = [reply("", "Ok.", ("use_screen", "Play it")), *[look("wait") for _ in range(screen.MOST_STEPS)]]
+    assert "too long" in mark.post("/api/ask", json={"text": "go"}).json()["reply"]
+
+
+def test_called_by_name(mark):
+    mark.answers = [reply(text="Hi"), reply(text="Hi")]
+    for by_name in (True, False):
+        mark.post("/api/ask", json={"text": "hi", "by_name": by_name})
+    told = [json.loads(s.content)["systemInstruction"]["parts"][0]["text"] for s in mark.sent]
+    assert "listen all the time" in told[0] and "listen all the time" not in told[1]
 
 
 def test_noise_and_unknown_commands_do_nothing(mark, did):

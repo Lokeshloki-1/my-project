@@ -22,12 +22,14 @@ Mark uses Microsoft Edge, which is part of Windows 10, or Google Chrome.
 - Press the microphone in the chat box (or **Start listening**), speak, then pause. Your words are sent as soon as you stop for a moment.
 - Talk again, press **Esc**, or type to interrupt Mark.
 - Press **Play** under an answer to hear it again.
+- Mark starts listening by himself if he was listening when you last used him.
+- If other people talk near you, turn on **Answer my voice only when I say his name** in Settings. The sound still goes to Gemini, which decides.
 - **Settings**: name, voices, speed, volume, microphone sensitivity.
 - **Tamil voice**: Edge usually includes natural Tamil voices. In Chrome, if there is none, Gemini speaks the Tamil, which uses more of your quota.
 
 ## Commands
 
-Say them in English, Tamil or a mix. You can give up to five in one sentence.
+Say them in English, Tamil or a mix, with or without his name: "Mark, Chrome open pannu". You can give several in one sentence.
 
 | Say | What happens |
 |---|---|
@@ -39,9 +41,21 @@ Say them in English, Tamil or a mix. You can give up to five in one sentence.
 | Type ... | Types in that window, in Tamil too. It never presses Enter unless you ask |
 | Press enter, volume up, mute, play or pause | Presses that key |
 | Take a screenshot | Saves it in **Pictures > Mark** |
+| Open Downloads, open my resume | Opens the folder, or the document, picture, song or video that fits best |
+| Minimise, maximise, show the desktop | Moves windows out of the way or makes them big |
+| Volume 40 | Sets the volume |
+| Lock the computer | Locks it at once |
+| Shut down, restart | Happens after 30 seconds. Say **cancel** to stop it |
+| **Anything else**, such as "play the first video" or "send hi to Amma on WhatsApp" | Mark looks at the screen, then clicks and types step by step |
 
-Under each answer you see **Done** or **Not done** with the reason. Mark can run only these commands.
-Anyone the microphone hears can give them, so press **Stop listening** when you do not need him.
+### Work on the screen
+
+- While he works, Mark sends pictures of your **whole main screen** to Google Gemini. Close private things first, or turn this off in **Settings**.
+- It takes some seconds for each step, uses more of your quota, and can make mistakes. Watch it the first times.
+- **To stop him**: push the mouse into a corner of the screen, press **Stop** or **Esc** in his window, or give a new command.
+- He sends, posts or deletes only if you asked for that. He leaves passwords and payments to you, and does not work in command windows. Gemini judges what each step does, so check important work yourself.
+
+Under each answer you see **Done** or **Not done** with the reason. Anyone the microphone hears can give them, so press **Stop listening** when you do not need him.
 
 ## If something goes wrong
 
@@ -71,6 +85,7 @@ mark-assistant/
   server/main.py       the local Python service (FastAPI)
   server/gemini.py     everything sent to Gemini
   server/desktop.py    finds and controls apps, windows, keys. Only the commands listed above
+  server/screen.py     work on the screen, step by step, and its limits
   web/index.html       the page            web/style.css      how it looks
   web/app.js           conversation, settings, state
   web/listener.js      microphone, detects when you speak    web/mic-worklet.js   reads the sound
@@ -83,8 +98,8 @@ mark-assistant/
 | Phase | Status |
 |---|---|
 | 1. Gemini, speech to text, text to speech | Done |
-| 2. Wake word ("Hey Mark") | Next |
-| 3. Desktop automation | Done, except clicking with the mouse |
+| 2. Wake word | Say "Mark, ..." while he listens. Hearing the name on this computer, without Gemini, is next |
+| 3. Desktop automation | Done |
 | 4. Camera vision | Not started |
 | 5. Hand gestures | Not started |
 | 6. Everything together | Not started |

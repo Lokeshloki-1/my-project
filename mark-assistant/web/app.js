@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const stored = (key, otherwise) => { try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; } };
 const store = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
-const settings = { name: "Mark", engine: "auto", en: "", ta: "", rate: 1, volume: 1, sensitivity: 1, barge: true, ...stored("mark-settings", {}) };
+const settings = { name: "Mark", engine: "auto", en: "", ta: "", rate: 1, volume: 1, sensitivity: 1, barge: true, by_name: false, see_screen: true, ...stored("mark-settings", {}) };
 let turns = stored("mark-turns", []); // [{said, replied, steps}], newest last
 
 // ---------- talking to the Python service ----------
@@ -31,7 +31,7 @@ const LABELS = {
   idle: ["Ready", "Press the microphone and speak in English or Tamil."],
   listening: ["Listening", "Speak in English or Tamil. Your words are sent when you pause."],
   hearing: ["Hearing you", "Pause when you are done."],
-  thinking: ["Thinking", "Waiting for Gemini."],
+  thinking: ["Thinking", "Working on it. Press Esc or Stop to end it."],
   speaking: ["Speaking", "Give a new command to interrupt, or press Esc."],
 };
 function render() {
@@ -44,7 +44,7 @@ function render() {
   }
   $("mic").textContent = listener.on ? "Stop listening" : "Start listening";
   for (const id of ["mic", "chat-mic"]) $(id).setAttribute("aria-pressed", listener.on);
-  $("stop").hidden = !saying;
+  $("stop").hidden = !saying && !waiting;
 }
 function showError(message) { $("error").textContent = message; $("error").hidden = !message; }
 
@@ -64,7 +64,7 @@ async function ask(input) {
   render();
   try {
     const history = turns.slice(-12).map(({ said, replied }) => ({ said: said.slice(0, 4000), replied: replied.slice(0, 8000) }));
-    const out = await (await post("/api/ask", { ...input, history, name: settings.name })).json();
+    const out = await (await post("/api/ask", { ...input, history, name: settings.name, by_name: settings.by_name, see_screen: settings.see_screen })).json();
     if (!out.heard) return; // only noise
     turns = [...turns, { said: out.heard, replied: out.reply, steps: out.steps }].slice(-100);
     store("mark-turns", turns);
@@ -99,8 +99,9 @@ $("form").onsubmit = (e) => {
   ask({ text });
 };
 $("clear").onclick = () => { turns = []; store("mark-turns", turns); $("log").replaceChildren(); speaker.stop(); };
-$("stop").onclick = () => speaker.stop();
-addEventListener("keydown", (e) => { if (e.key === "Escape") speaker.stop(); });
+const stop = () => { speaker.stop(); if (waiting) post("/api/stop", {}).catch(() => {}); };
+$("stop").onclick = stop;
+addEventListener("keydown", (e) => { if (e.key === "Escape") stop(); });
 
 $("mic").onclick = $("chat-mic").onclick = async () => {
   showError("");
@@ -110,6 +111,7 @@ $("mic").onclick = $("chat-mic").onclick = async () => {
     try { await listener.start(); } catch (e) { showError(e.message); }
     $("mic").disabled = $("chat-mic").disabled = false;
   }
+  store("mark-listening", listener.on);
   render();
 };
 
@@ -129,7 +131,7 @@ function fillVoices() {
     $(`set-${lang}`).value = voices.some((v) => v.voiceURI === settings[lang]) ? settings[lang] : "";
   }
 }
-for (const key of ["name", "engine", "en", "ta", "rate", "volume", "sensitivity", "barge"]) {
+for (const key of ["name", "engine", "en", "ta", "rate", "volume", "sensitivity", "barge", "by_name", "see_screen"]) {
   const field = $(`set-${key}`);
   if (field.type === "checkbox") field.checked = settings[key]; else field.value = settings[key];
   field.addEventListener("input", () => {
@@ -153,3 +155,5 @@ drawCore($("core"), () => document.body.dataset.state, () => listener.level);
 fetch("/api/status").then((r) => r.json())
   .then((s) => { if (!s.has_key) showError("No Gemini API key yet. Put it in the .env file in the mark-assistant folder, then restart Mark."); })
   .catch(() => showError("The Mark service is not running. Start start.bat again."));
+// If he was listening last time and the microphone is still allowed, he listens again without a click
+if (stored("mark-listening", false)) navigator.permissions?.query({ name: "microphone" }).then((p) => { if (p.state === "granted" && !listener.on) $("mic").click(); }).catch(() => {});

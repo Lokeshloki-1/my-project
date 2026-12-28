@@ -1,7 +1,9 @@
 """Finding the right app. Runs anywhere; the real Windows checks are in test_windows.py."""
+import os
+
 import pytest
 
-from server.desktop import belongs_to, find_app, is_mark
+from server.desktop import belongs_to, find_app, find_file, is_mark
 
 APPS = [(n, n) for n in [
     "Google Chrome", "Chrome Remote Desktop", "Telegram Desktop", "Uninstall Telegram Desktop", "Microsoft Edge", "Notepad", "Notepad++",
@@ -37,3 +39,19 @@ def test_only_the_apps_own_windows_are_closed(said, title, program, yes):
 def test_mark_knows_his_own_window():
     assert is_mark("Mark", "Mark") and is_mark("Mark - Google Chrome", "Mark") and is_mark("Mark and 2 more pages - Personal", "Mark")
     assert not is_mark("Marketing plan - Word", "Mark") and not is_mark("Mark Antony.docx", "Mark")
+
+
+def test_the_right_file_is_found(tmp_path):
+    for age, name in enumerate(["Resume.pdf", "work/resume 2026.docx", "setup.exe", "work/Resume.docx", "photo.jpg"]):
+        file = tmp_path / name
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("x")
+        os.utime(file, (1000 + age, 1000 + age))
+
+    def found(words):
+        file = find_file(words, [tmp_path])
+        return file and file.name
+
+    assert found("resume") == "Resume.docx"  # the newest of the two that fit exactly
+    assert found("resume.pdf") == "Resume.pdf" and found("resume 2026") == "resume 2026.docx"
+    assert found("salary") is None and found("setup") is None  # programs are never opened

@@ -2,6 +2,7 @@
 import ctypes
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -16,7 +17,7 @@ WINDOWS = sys.platform == "win32"
 if WINDOWS:
     from ctypes import wintypes
     user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
-    user32.GetForegroundWindow.restype = kernel32.OpenProcess.restype = wintypes.HANDLE
+    user32.GetForegroundWindow.restype = user32.WindowFromPoint.restype = user32.GetAncestor.restype = kernel32.OpenProcess.restype = wintypes.HANDLE
     for f, args in [
         (user32.GetWindowTextW, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]),
         (user32.GetClassNameW, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]),
@@ -24,6 +25,7 @@ if WINDOWS:
         (user32.ShowWindow, [wintypes.HWND, ctypes.c_int]), (user32.SetForegroundWindow, [wintypes.HWND]),
         (user32.PostMessageW, [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]),
         (user32.GetWindowThreadProcessId, [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]),
+        (user32.WindowFromPoint, [wintypes.POINT]), (user32.GetAncestor, [wintypes.HWND, wintypes.UINT]),
         (user32.GetWindowRect, [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]),
         (kernel32.OpenProcess, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]),
         (kernel32.CloseHandle, [wintypes.HANDLE]),
@@ -198,6 +200,31 @@ def _work_window(name: str) -> int:
     raise DesktopError("Click the window you want me to use, then say it again.")
 
 
+def program_in_front() -> str:
+    return _program(user32.GetForegroundWindow())
+
+
+def program_at(x: int, y: int) -> str:
+    return _program(user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(x, y)), 2))  # 2: the whole window, not a button in it
+
+
+def step_aside(name: str):
+    """Mark minimises his own window, so that he sees the app he is to work in."""
+    for handle, title, _ in windows():
+        if is_mark(title, name) and not user32.IsIconic(handle):
+            user32.ShowWindow(handle, 6)
+            time.sleep(0.4)
+
+
+def _window_of(target: str, name: str) -> int:
+    if not target:
+        return _work_window(name)
+    for handle, title, program in windows():
+        if belongs_to(target, title, program) and not is_mark(title, name):
+            return handle
+    raise DesktopError(f"{target} is not open.")
+
+
 # ---------- the commands. Each returns what was done. ----------
 def open_app(target, name):
     app = find_app(target, installed_apps()) or find_app(target, installed_apps(refresh=True))
@@ -336,9 +363,125 @@ def screenshot(target, name):
     return f"Screenshot saved in Pictures, in the folder Mark: {file.name}"
 
 
+def minimize_window(target, name):
+    user32.ShowWindow(_window_of(target, name), 6)
+    return f"Minimised {target or 'the window'}"
+
+
+def maximize_window(target, name):
+    handle = _window_of(target, name)
+    _bring_forward(handle)
+    user32.ShowWindow(handle, 3)
+    return f"Maximised {target or 'the window'}"
+
+
+def show_desktop(target, name):
+    _gui().hotkey("win", "d")
+    return "Showed the desktop"
+
+
+FOLDERS = {"desktop": "Desktop", "documents": "Personal", "downloads": "Downloads", "pictures": "My Pictures", "music": "My Music",
+           "videos": "My Video", "this pc": "MyComputerFolder", "recycle bin": "RecycleBinFolder"}
+
+
+def open_folder(target, name):
+    want = re.sub(r"^my | folder$", "", plain(target))
+    if want not in FOLDERS:
+        raise DesktopError(f"I can open these folders: {', '.join(FOLDERS)}.")
+    subprocess.Popen(["explorer.exe", f"shell:{FOLDERS[want]}"])
+    return f"Opened the folder {want}"
+
+
+# Files that only show something. Programs and scripts are left out on purpose.
+FILE_TYPES = set(".pdf .doc .docx .odt .rtf .txt .csv .xls .xlsx .ods .ppt .pptx .odp .jpg .jpeg .png .gif .bmp .webp .heic "
+                 ".mp3 .wav .m4a .flac .ogg .wma .mp4 .mkv .avi .mov .wmv .webm".split())
+
+
+def find_file(target: str, places: list[Path]) -> Path | None:
+    """The file whose name fits best; of equals, the newest. Gives up looking after a few seconds."""
+    best, end = None, time.monotonic() + 6
+    want, kind = Path(target).stem, Path(target).suffix.lower()
+    want = plain(want if kind in FILE_TYPES else target)
+    for place in places:
+        for folder, inside, files in os.walk(place):
+            inside[:] = [d for d in inside if not d.startswith((".", "$")) and d not in ("node_modules", "AppData")]
+            for file in files:
+                path = Path(folder, file)
+                if path.suffix.lower() not in FILE_TYPES or kind in FILE_TYPES and path.suffix.lower() != kind:
+                    continue
+                if fits := closeness(want, plain(path.stem)):
+                    try:
+                        score = (fits, path.stat().st_mtime)
+                    except OSError:
+                        continue
+                    if best is None or score > best[0]:
+                        best = (score, path)
+            if time.monotonic() > end:
+                return best and best[1]
+    return best and best[1]
+
+
+def open_file(target, name):
+    homes = {Path.home(), *(Path(os.environ[k]) for k in ("OneDrive",) if os.getenv(k))}
+    file = find_file(target, [h / f for h in homes for f in ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos")])
+    if not file:
+        raise DesktopError(f"I found no file called {target} in your Desktop, Documents, Downloads, Pictures, Music or Videos.")
+    os.startfile(file)
+    return f"Opened {file.name}"
+
+
+def set_volume(target, name):
+    found = re.search(r"\d+", target)
+    if not found:
+        raise DesktopError("Tell me the volume as a number from 0 to 100.")
+    level = min(100, int(found.group()))
+    _gui().press("volumedown", presses=50)  # each press is 2 percent, so this reaches 0
+    _gui().press("volumeup", presses=round(level / 2))
+    return f"Set the volume to {level}"
+
+
+def lock_computer(target, name):
+    if not user32.LockWorkStation():
+        raise DesktopError("Windows did not lock.")
+    return "Locked the computer"
+
+
+_power: threading.Timer | None = None
+
+
+def _turn_off(option, words):
+    global _power
+    if _power:
+        _power.cancel()
+    # Without /f, so Windows still asks about unsaved work
+    _power = threading.Timer(30, subprocess.run, [["shutdown.exe", option, "/t", "0"]])
+    _power.daemon = True
+    _power.start()
+    return f"{words} in 30 seconds. Say cancel to stop it"
+
+
+def shut_down(target, name):
+    return _turn_off("/s", "Shutting down")
+
+
+def restart(target, name):
+    return _turn_off("/r", "Restarting")
+
+
+def cancel_shut_down(target, name):
+    global _power
+    if not (_power and _power.is_alive()):
+        raise DesktopError("There is nothing to cancel.")
+    _power.cancel()
+    _power = None
+    return "Cancelled. The computer stays on"
+
+
 ACTIONS = {f.__name__: f for f in (open_app, close_app, open_website, search_google, search_youtube, scroll_up, scroll_down,
-                                   type_text, switch_tab, press_key, screenshot)}
-NEEDS_TARGET = {"open_app", "close_app", "open_website", "search_google", "search_youtube", "type_text", "press_key"}
+                                   type_text, switch_tab, press_key, screenshot, minimize_window, maximize_window, show_desktop,
+                                   open_folder, open_file, set_volume, lock_computer, shut_down, restart, cancel_shut_down)}
+NEEDS_TARGET = {"open_app", "close_app", "open_website", "search_google", "search_youtube", "type_text", "press_key",
+                "open_folder", "open_file", "set_volume"}
 _one_at_a_time = threading.Lock()
 
 

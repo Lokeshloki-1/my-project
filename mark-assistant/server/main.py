@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from . import desktop, gemini
+from . import desktop, gemini, screen
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env", encoding="utf-8-sig")  # utf-8-sig: Notepad may add a hidden mark at the start
@@ -60,6 +60,8 @@ class Ask(BaseModel):
     audio: str = Field("", max_length=2_000_000, pattern=r"^(UklG[A-Za-z0-9+/]+=*)?$")  # a WAV file in base64
     history: list[Turn] = Field([], max_length=20)
     name: str = Field("Mark", pattern=r"^[\w .'-]{1,30}$")
+    by_name: bool = False  # answer speech only when called by name
+    see_screen: bool = True  # may send pictures of the screen to Gemini
 
     @model_validator(mode="after")
     def one_input(self):
@@ -81,14 +83,30 @@ async def status():
 @app.post("/api/ask")
 async def ask(body: Ask, request: Request):
     out = await gemini.answer(
-        request.app.state.http, text=body.text, audio=body.audio, name=body.name,
+        request.app.state.http, text=body.text, audio=body.audio, name=body.name, by_name=body.by_name,
         history=[(t.said, t.replied) for t in body.history],
     )
     actions = out.pop("actions") if out["heard"] else []
-    out["steps"] = await asyncio.to_thread(desktop.run, actions, body.name)
-    if out["steps"] and not out["steps"][-1]["ok"]:
-        out["reply"] = out["steps"][-1]["message"]  # say what really happened
+    out["steps"] = steps = []
+    job = screen.new_job() if out["heard"] else 0  # a new command ends work that is still going on
+    for action in actions:
+        if action["name"] != "use_screen":
+            steps += await asyncio.to_thread(desktop.run, [action], body.name)
+        elif not body.see_screen:
+            steps.append({"ok": False, "message": "For that I must see the screen. You can allow it in Settings."})
+        else:
+            steps.append(await screen.work(request.app.state.http, action["target"], action["allow"], body.name, job))
+            out["reply"] = steps[-1]["message"]
+        if not steps[-1]["ok"]:
+            out["reply"] = steps[-1]["message"]  # say what really happened
+            break
     return out
+
+
+@app.post("/api/stop")
+async def stop():
+    screen.new_job()
+    return {}
 
 
 @app.post("/api/speak")
