@@ -178,7 +178,7 @@ window.ROBOT_TALK = (() => {
     if (who !== "robot" || ending || !up) return; ending = true; boot.classList.add("ended"); boot.classList.remove("gest"); if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off();
     for (let i = 0; i < 80 && (/^(Thinking|Speaking)/.test(stateEl.textContent) || sound.on); i++) await wait(250);      // he finishes what he is saying
     if (who !== "robot" || !up) { ending = false; return; } run++; ear(false); const my = run; answering = true; const text = "Gesture control off. Iron Man has Jarvis. Your business has Lucy. If you want to try her, say Lucy."; line("ai", text); status(""); await Promise.race([speak(text), wait(16000)]);
-    ending = false; if (who !== "robot" || !up) return; window.ROBOT_LUSY.load(); told = true; if (my !== run) return; status(""); if (!talkingOn) talk(true); listen();      // from here anyone may call her, so the mic is open even if it was off
+    ending = false; if (who !== "robot" || !up) return; window.ROBOT_LUSY.load(); told = true; if (my !== run) return; status(""); if (halted) return; if (!talkingOn) talk(true); listen();      // Stop was pressed: it stays off. Otherwise from here anyone may call her, so the mic is open even if it was off
     const need = setInterval(() => { if (!told || who !== "robot" || !talkingOn) return clearInterval(need); if (tap) tell(); }, 1500);      // Claude's listener may need a tap first: then that is shown
   }
   // Lucy was sent away: black, and the mic waits for her name again
@@ -197,7 +197,7 @@ window.ROBOT_TALK = (() => {
     d.onState(({ state, reason }) => {
       if (state === "listening") { live = true; tap = false; if (talkingOn && !sound.on && !/^Thinking/.test(stateEl.textContent)) openEar(); else if (!talkingOn && up) shut(); return; }
       if (state !== "idle") return; const was = hearing, q = words; live = hearing = false; clearTimeout(quiet); if (reason === "stopped" || !talkingOn) return;
-      if (reason === "viewer_stopped") talk(false); else if (reason === "unavailable" && hears !== "en") unheard(); else if (was && q) { words = settled = ""; heard(q); } else if (was && !document.hidden) setTimeout(() => talkingOn && !live && !sound.on && !answersNow() && listen(), 400);
+      if (reason === "viewer_stopped") { halted = true; talk(false); } else if (reason === "unavailable" && hears !== "en") unheard(); else if (was && q) { words = settled = ""; heard(q); } else if (was && !document.hidden) setTimeout(() => talkingOn && !live && !sound.on && !answersNow() && listen(), 400);
     });
   }
   // the language he listens to, where the listener has to be told: any in robot-tongues.js
@@ -236,7 +236,7 @@ window.ROBOT_TALK = (() => {
   const dictNo = new Set();
   function unheard() { if (dictNo.has(hears)) return; dictNo.add(hears); if (SR && talkingOn) return listen(); lang("en"); talk(false); status("I can't hear that language here. Please speak English"); }
   // Claude's listener was closed and opens again only with a touch: until then the browser's own listens, where this page already has the mic
-  let bySR = false, srOut = false; const browser = () => { const p = document.permissionsPolicy || document.featurePolicy; try { return !!SR && !srOut && !!p && p.allowsFeature("microphone"); } catch (_) { return false; } };
+  let bySR = false, srOut = false, srOk = false; const browser = () => { const p = document.permissionsPolicy || document.featurePolicy; try { return !!SR && !srOut && (srOk || (!!p && p.allowsFeature("microphone"))); } catch (_) { return false; } };
   function listen() {
     hush(); run++; ear(false); if (records()) return record();
     if (caps.dict && !dictNo.has(hears) && !(bySR && !live)) { if (live) return openEar(); const my = run; liveIn = hears; caps.dict.start({ language: hears }).catch((e) => { if (hears !== "en" && e && e.code === "unavailable") return unheard(); if (my !== run && e && e.code === "stopped") return; if (e && e.code === "not_granted") { caps.dict = null; none("The mic is not allowed"); } else if (e && e.code === "unavailable") { caps.dict = null; listen(); } else if (talkingOn && my === run && browser()) { bySR = true; listen(); } else if (talkingOn) { tap = true; status("Tap anywhere, then speak"); } }); return; }
@@ -248,7 +248,13 @@ window.ROBOT_TALK = (() => {
     try { r.start(); } catch (_) { none("The mic doesn't work here"); }
   }
   // the voice is on by itself: the first tap on the page, while he still hangs, already opens Claude's listener (it needs a tap), so that it is there when he stands. What it hears before that is dropped
-  let opening = false; const early = () => { if (up || live || opening || talkingOn || !caps.dict || who !== "robot" || dictNo.has(hears)) return; opening = true; liveIn = hears; Promise.resolve(caps.dict.start({ language: hears })).catch(() => {}).then(() => { opening = false; }); };
+  // The browser's own listener needs no touch, so it can go on when Claude's was closed; but this page must have the mic for it. That is asked once, at the very first touch (allowing it loads the page again, so never later)
+  function askMic() {
+    try { if (!SR || browser() || localStorage.getItem("micAsked")) return false; localStorage.setItem("micAsked", "1"); } catch (_) { return false; }
+    let r; const done = () => { clearTimeout(late); opening = false; }, late = setTimeout(done, 30000); opening = true;
+    try { r = new SR(); r.onstart = () => { srOk = true; try { r.abort(); } catch (_) {} done(); }; r.onerror = r.onend = done; r.start(); } catch (_) { done(); } return true;
+  }
+  let opening = false, halted = false; const early = () => { if (up || live || opening || talkingOn || !caps.dict || who !== "robot" || dictNo.has(hears) || askMic()) return; opening = true; liveIn = hears; Promise.resolve(caps.dict.start({ language: hears })).catch(() => {}).then(() => { opening = false; }); };
   let from = null; addEventListener("pointerdown", (e) => { from = [e.clientX, e.clientY]; }, true); for (const k of ["click", "keydown"]) addEventListener(k, early, true);
   addEventListener("pointerup", (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 14) early(); }, true);      // a swipe over a wire is not followed by a click
   // any touch or swipe gives the mic back to Claude's listener
@@ -277,7 +283,7 @@ window.ROBOT_TALK = (() => {
     // a tab was touched: she explains it
     present(a) { if (who !== "lusy") return; const my = ++run, text = SOFT.speech(a, own); ear(false); hush(); history.push([`(touched the tab ${SOFT.all[a.n].name})`, text]); if (history.length > 6) history.shift(); say(text, my); },
     get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
-    rest() { stood++; up = ending = told = bySR = false; who = "robot"; boot.classList.remove("ended", "gest"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
+    rest() { stood++; halted = false; up = ending = told = bySR = false; who = "robot"; boot.classList.remove("ended", "gest"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
     change(to) { if (who === "lusy") return; look = to; if (up && who === "robot" && !ending) { ear(false); say(LOOKS[look].hello); } },
   };
 })();
