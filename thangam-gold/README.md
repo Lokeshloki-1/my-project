@@ -12,4 +12,7 @@ and purchases are kept only in the browser's `localStorage`.
 The pictures in `images/` are 3D renders made by `tools/render_products.py`, not photos of real stock. To use
 your own photos, save them as `images/<product id>.webp` (square), for example `images/p3.webp`.
 
+`images/cover.webp` is the moving background and `images/spin.webp` holds the 16 frames of the falling coins.
+The movement stops for visitors whose device asks for reduced motion.
+
 Fonts (Fraunces, Inter, Noto Sans Tamil) are under the SIL Open Font License.

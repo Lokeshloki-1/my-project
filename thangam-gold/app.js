@@ -160,3 +160,34 @@ function spy() {
 }
 addEventListener("scroll", spy, { passive:true });
 draw(); spy();
+
+// Falling, spinning coins and glints on the cover behind the page.
+(() => {
+  const cv = $("#rain"), c = cv.getContext("2d"), sheet = new Image(), FRAMES = 16;
+  const still = matchMedia("(prefers-reduced-motion: reduce)"), rnd = (a, b) => a + Math.random() * (b - a);
+  let W, H, coins = [], glints = [], last = 0, raf = 0;
+  const coin = top => { const z = Math.random(); return { x:rnd(0, W), y:top ? -80 : rnd(-80, H), s:26 + z * 44, v:22 + z * 46, f:rnd(0, FRAMES), spin:rnd(7, 15), a:rnd(0, 6.28), sway:rnd(6, 20) }; };
+  const glint = () => ({ x:rnd(0, W), y:rnd(0, H), s:rnd(5, 15), t:rnd(-2, 0), d:rnd(.8, 1.8) });
+  function size() {
+    const r = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+    cv.width = W * r; cv.height = H * r; c.setTransform(r, 0, 0, r, 0, 0);
+    const n = W < 700 ? 9 : 18; coins = Array.from({ length:n }, () => coin()).sort((a, b) => a.s - b.s); glints = Array.from({ length:n * 2 }, glint);
+    if (still.matches) frame(0);
+  }
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, .05); last = now; c.clearRect(0, 0, W, H);
+    for (const p of coins) {
+      p.y += p.v * dt; p.f = (p.f + p.spin * dt) % FRAMES; p.a += dt;
+      if (p.y > H + 80) Object.assign(p, { y:-80, x:rnd(0, W) });
+      c.globalAlpha = .45 + p.s / 130; c.drawImage(sheet, Math.floor(p.f) * 192, 0, 192, 192, p.x + Math.sin(p.a) * p.sway, p.y, p.s, p.s);
+    }
+    c.fillStyle = "#fffbe8";
+    glints.forEach((g, i) => { g.t += dt; if (g.t > g.d) { glints[i] = glint(); return; } if (g.t < 0) return;
+      const k = Math.sin(g.t / g.d * Math.PI), r = g.s * k; c.globalAlpha = k; c.beginPath();
+      for (let j = 0; j < 8; j++) { const q = j % 2 ? r * .16 : r, a = j * Math.PI / 4; c.lineTo(g.x + Math.cos(a) * q, g.y + Math.sin(a) * q); } c.fill(); });
+  }
+  const loop = now => { frame(now); raf = requestAnimationFrame(loop); };
+  const run = () => { cancelAnimationFrame(raf); if (still.matches) frame(last); else { last = performance.now(); raf = requestAnimationFrame(loop); } };
+  sheet.onload = () => { size(); let w = innerWidth, h = innerHeight; addEventListener("resize", () => { if (innerWidth !== w || Math.abs(innerHeight - h) > 120) { w = innerWidth; h = innerHeight; size(); } }); still.addEventListener("change", run); run(); };
+  sheet.src = "images/spin.webp";
+})();

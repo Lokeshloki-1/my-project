@@ -105,16 +105,17 @@ def flower(parent, loc, rot, r, n=8, center="rubycab"):
 # ---------- products ----------
 def coin_body(e, blank=False):
     R, h = 1, .055
-    prof = [(0, h), (.86, h), (.875, h+.004), (.89, h+.03), (.905, h+.036), (.97, h+.036), (.99, h+.028), (1, h+.01), (1, -h-.01), (.99, -h-.028), (.97, -h-.036), (.905, -h-.036), (.875, -h), (0, -h)]
-    lathe(prof, "coin", 720, lambda i, j, r: r - (.011 if i % 4 < 2 and j in (7, 8) else 0), parent=e)
+    prof = [(0, h), (.3, h), (.85, h), (.86, h), (.875, h+.004), (.89, h+.03), (.905, h+.036), (.97, h+.036), (.99, h+.028), (1, h+.01), (1, -h-.01), (.99, -h-.028), (.97, -h-.036), (.905, -h-.036), (.875, -h), (0, -h)]
+    lathe(prof, "coin", 720, lambda i, j, r: r - (.011 if i % 4 < 2 and j in (9, 10) else 0), parent=e)
     if not blank:
         for i in range(90): a = i/90*2*pi; ball(.0135, (.835*cos(a), .835*sin(a), h), "coin", e)
 def arc(e, s, r, size, mid=90, step=8.2, flip=False, font="fraunces"):
     for i, ch in enumerate(s):
         off = (i - (len(s) - 1)/2)*step; a = rad(mid + off if flip else mid - off)
         text(ch, size, font, parent=e, loc=(r*cos(a), r*sin(a), .058), rot=(0, 0, a + pi/2 if flip else a - pi/2))
-def rupee(e):
-    coin_body(e); text("\u20b9", .92, "inter-ext", .03, parent=e, loc=(0, 0, .058))
+def rupee(e, body=True):
+    if body: coin_body(e)
+    text("\u20b9", .92, "inter-ext", .03, parent=e, loc=(0, 0, .058))
     arc(e, "THANGAM GOLD", .68, .185, step=10.5); arc(e, "24K 999.9", .69, .16, 270, 9, True, "inter")
 def lotus(e):
     coin_body(e); b = empty(parent=e, loc=(0, -.13, .05))
@@ -242,6 +243,32 @@ def stacks():
         for i in range(n): coin_body(empty(loc=(x + random.uniform(-.05, .05), random.uniform(-.05, .05), .092 + .184*i), rot=(0, 0, random.random()*6)), True)
         rupee(empty(loc=(x, 0, .092 + .184*n)))
     cam((0, -11, 3.6), (0, 0, .55), 50, floor=False); bpy.context.scene.render.resolution_y = int(SIZE*.36)
+
+def silk(x, y):
+    """Height of the draped cloth at a point."""
+    w = x*.8 + y*.55 + .5*sin(y*.7 + .4) + .3*sin(x*.9)
+    return .2*sin(w*1.5) + .1*sin(w*3.1 + .8*sin(y*.8)) + .05*sin(x*2.3 - y*1.7) + .03*sin(w*7 + x)
+def cover():
+    """Wide page background: jewellery and coins around the edges of golden silk."""
+    mat("silk", (.86, .66, .36), .25, .36); M["silk"].node_tree.nodes["Principled BSDF"].inputs["Sheen Weight"].default_value = .5
+    add(*grid(lambda u, v: ((u*2 - 1)*9, (v*2 - 1)*6, silk((u*2 - 1)*9, (v*2 - 1)*6)), 700, 460, False, False), "silk")
+    random.seed(11)
+    for x, y, s in ((5.2, 2.6, .62), (4.1, 3.1, .5), (6, 1.5, .5), (5.6, -2.7, .66), (4.4, -3.1, .5), (6.2, -1.6, .48), (-5.7, -3, .6), (-4.6, -3.3, .46), (-6, 2.9, .55), (-4.9, 3.35, .42), (.3, -3.4, .46), (1.1, 3.4, .44)):
+        n = Vector((silk(x - .4, y) - silk(x + .4, y), silk(x, y - .4) - silk(x, y + .4), .8)).normalized()
+        e = empty(loc=(x, y, max(silk(x + a, y + b) for a in (-.4, 0, .4) for b in (-.4, 0, .4)) + .04), rot=n.to_track_quat("Z", "Y").to_euler(), scale=s)
+        (rupee if random.random() < .6 else lotus)(empty(parent=e, rot=(0, 0, random.uniform(-.6, .6))))
+    for i in range(150):   # a string of gold beads down the right side
+        t = i/149; x = 3.5 + 1.1*sin(t*5.2) + .5*t; y = 4.2 - 8.4*t; ball(.062, (x, y, silk(x, y) + .06))
+    cam((0, 0, 18), (0, 0, 0), 50, floor=False, key=(-3, 0)); r = bpy.context.scene.render; r.film_transparent = False; r.resolution_y = int(SIZE*.5625)
+    light((-9, 3, 5), (0, 0, 0), 3, 700, (1, .93, .8), 8); light((3, 0, 20), (3, 0, 0), 15, 1900, (1, .92, .78), 13)
+def spin():
+    """Sixteen frames of half a turn; both faces match, so it loops as a full spin."""
+    e = empty(); rupee(e); rupee(empty(parent=e, rot=(0, pi, 0)), False); e.rotation_euler = (rad(90), 0, 0)
+    turn = empty(rot=(rad(-9), rad(8), 0)); e.parent = turn
+    cam((0, -6, .3), (0, 0, 0), 84, floor=False); light((6, -6, 2), (0, 0, 0), 5, 260, (1, .93, .8)); light((-7, -3, 1), (0, 0, 0), 4, 200, (1, .9, .75))
+    r = bpy.context.scene.render; r.image_settings.file_format = "PNG"; r.image_settings.color_mode = "RGBA"
+    for i in range(16):
+        e.rotation_euler = (rad(90), 0, i/16*pi); r.filepath = os.path.join(OUT, f"spin{i:02}.png"); bpy.ops.render.render(write_still=True)
 
 # ---------- studio ----------
 def light(loc, at, size, power, color=(1, 1, 1), sy=None):

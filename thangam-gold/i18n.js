@@ -2,7 +2,7 @@
 const I18N = {
 en: {
   skip:"Skip to content", brand:"Thangam Gold", rateBar:"Live 24K gold rate:", updated:"Updated",
-  home:"Home", shop:"Shop", buy:"Buy Gold", sip:"SIP", schemes:"Schemes", mygold:"My Gold",
+  home:"Home", shop:"Shop", buy:"Buy Gold", sip:"SIP", schemes:"Schemes", mygold:"My Property",
   themeL:"Switch light or dark theme", cart:"Cart", alerts:"Notifications", menu:"Menu", close:"Close", member:"Thangam member",
   signin:"Sign in", signout:"Sign out",
   pill:"24K · 999.9 purity · Insured vault", h1a:"Save a little every day.", h1b:"Own", h1c:"real gold", h1d:"for life.",
@@ -22,7 +22,7 @@ en: {
   sipTotal:"{n} payments, {x} in total", sipNote:"Worked out at today's rate, before GST. The gold you receive will change as the rate changes.",
   schH:"Savings schemes", s1:"Thangam 11", s1d:"Pay the same amount for 11 months, then redeem it as jewellery.", s2:"Kalyanam", s2d:"A 24-month plan to build up wedding jewellery.", s3:"Kids' gold", s3d:"A 60-month plan for a child's future.",
   perMonth:"From {x} a month", join:"Join scheme", joined:"Joined",
-  vH:"My Gold", vBal:"Gold in your vault", vWorth:"Worth {x} at today's rate", vPlans:"Your plans", vHist:"Payments",
+  vH:"My Property", vBal:"Gold in your vault", vWorth:"Worth {x} at today's rate", vPlans:"Your plans", vHist:"Payments",
   noPlans:"No plans yet. Start a SIP or join a scheme.", noHist:"No payments yet. Your first purchase will show up here.",
   outH:"Sign in to see your gold", outP:"Your vault, plans and receipts are kept in your account.",
   receipt:"Receipt", tGold:"24K gold", tShop:"Shop order", stop:"Stop", sipName:"{f} SIP of {x}",
@@ -34,7 +34,7 @@ en: {
 },
 ta: {
   skip:"உள்ளடக்கத்திற்குச் செல்", brand:"தங்கம் கோல்ட்", rateBar:"இன்றைய நேரடி 24K தங்க விலை:", updated:"புதுப்பித்தது",
-  home:"முகப்பு", shop:"கடை", buy:"தங்கம் வாங்க", sip:"SIP", schemes:"திட்டங்கள்", mygold:"என் தங்கம்",
+  home:"முகப்பு", shop:"கடை", buy:"தங்கம் வாங்க", sip:"SIP", schemes:"திட்டங்கள்", mygold:"என் சொத்து",
   themeL:"வெளிர் அல்லது இருண்ட தோற்றம்", cart:"கூடை", alerts:"அறிவிப்புகள்", menu:"பட்டி", close:"மூடு", member:"தங்கம் உறுப்பினர்",
   signin:"உள்நுழை", signout:"வெளியேறு",
   pill:"24K · 999.9 தூய்மை · காப்பீடு செய்த பெட்டகம்", h1a:"தினமும் கொஞ்சம் சேமியுங்கள்.", h1b:"வாழ்நாள் முழுதும்", h1c:"உண்மையான தங்கம்", h1d:"உங்களுடையது.",
@@ -54,7 +54,7 @@ ta: {
   sipTotal:"{n} தவணைகள், மொத்தம் {x}", sipNote:"இன்றைய விலைப்படி, GST-க்கு முன். விலை மாறும்போது கிடைக்கும் தங்கமும் மாறும்.",
   schH:"சேமிப்புத் திட்டங்கள்", s1:"தங்கம் 11", s1d:"11 மாதங்கள் ஒரே தொகையைச் செலுத்தி, பிறகு நகையாகப் பெறுங்கள்.", s2:"கல்யாணம்", s2d:"திருமண நகை சேர்க்க 24 மாதத் திட்டம்.", s3:"குழந்தைகள் தங்கம்", s3d:"குழந்தையின் எதிர்காலத்திற்கு 60 மாதத் திட்டம்.",
   perMonth:"மாதம் {x} முதல்", join:"திட்டத்தில் சேர்", joined:"சேர்ந்துவிட்டீர்கள்",
-  vH:"என் தங்கம்", vBal:"உங்கள் பெட்டகத்தில் உள்ள தங்கம்", vWorth:"இன்றைய மதிப்பு {x}", vPlans:"உங்கள் திட்டங்கள்", vHist:"கட்டணங்கள்",
+  vH:"என் சொத்து", vBal:"உங்கள் பெட்டகத்தில் உள்ள தங்கம்", vWorth:"இன்றைய மதிப்பு {x}", vPlans:"உங்கள் திட்டங்கள்", vHist:"கட்டணங்கள்",
   noPlans:"திட்டம் எதுவும் இல்லை. SIP தொடங்குங்கள் அல்லது திட்டத்தில் சேருங்கள்.", noHist:"கட்டணம் எதுவும் இல்லை. முதல் கொள்முதல் இங்கே தெரியும்.",
   outH:"உங்கள் தங்கத்தைப் பார்க்க உள்நுழையுங்கள்", outP:"பெட்டகம், திட்டங்கள், ரசீதுகள் உங்கள் கணக்கில் உள்ளன.",
   receipt:"ரசீது", tGold:"24K தங்கம்", tShop:"கடை ஆர்டர்", stop:"நிறுத்து", sipName:"{f} SIP, {x}",
