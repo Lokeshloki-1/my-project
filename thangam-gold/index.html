@@ -43,7 +43,6 @@
   </div>
 </header>
 
-<!-- Each section is its own page: app.js shows the one named in the address (#shop, #buy, ...) -->
 <main id="main" tabindex="-1">
 <section class="hero" id="home">
   <div class="wrap hero-in">
@@ -67,11 +66,10 @@
       </div>
     </div>
   </div>
-  <div class="wrap homecats"><h2 data-i18n="shopH"></h2><div class="cats"></div></div>
 </section>
 
-<section class="sec tint" id="shop" hidden><div class="wrap">
-  <h2 data-i18n="shopT"></h2>
+<section class="sec tint" id="shop"><div class="wrap">
+  <h2 data-i18n="shopH"></h2>
   <p class="lead" data-i18n="shopP"></p>
   <div class="cats"></div>
   <button class="btn line sm" id="allP" data-i18n="allP" hidden></button>
@@ -79,7 +77,7 @@
   <p class="note" data-i18n="shopNote"></p>
 </div></section>
 
-<section class="sec" id="buy" hidden><div class="wrap two">
+<section class="sec" id="buy"><div class="wrap two">
   <div><h2 data-i18n="buyH"></h2><p class="lead" data-i18n="buyP"></p></div>
   <form class="panel" id="buyForm" novalidate>
     <div class="seg" role="group" data-label="buyMode"><button type="button" data-mode="inr" data-i18n="inRupees"></button><button type="button" data-mode="g" data-i18n="inGrams"></button></div>
@@ -92,11 +90,11 @@
   </form>
 </div></section>
 
-<section class="sec tint" id="schemes" hidden><div class="wrap">
+<section class="sec tint" id="schemes"><div class="wrap">
   <h2 data-i18n="schH"></h2><div class="schemes" id="schemeList"></div>
 </div></section>
 
-<section class="sec vault" id="mygold" hidden><div class="wrap" id="vault"></div></section>
+<section class="sec vault" id="mygold"><div class="wrap" id="vault"></div></section>
 </main>
 
 <footer><div class="wrap foot"><a class="brand" href="#home"><span class="mark" lang="ta">த</span><span data-i18n="brand"></span></a><p data-i18n="foot"></p></div></footer>

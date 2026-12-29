@@ -43,17 +43,15 @@ const cartTotal = () => cartLines().reduce((a, { p, n }) => a + price(p) * n, 0)
 
 let toastT;
 function toast(m) { const e = $("#toast"); e.textContent = m; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 3500); }
-// Pages: the address (#shop, #buy, ...) says which section is shown.
-const pages = $$("main > section"), siteTitle = document.title;
-function route() {
-  const id = location.hash.slice(1), page = pages.find(p => p.id === id) || pages[0];
-  pages.forEach(p => p.hidden = p !== page);
-  $$("#nav a").forEach(a => a.hash === "#" + page.id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  document.title = page === pages[0] ? siteTitle : `${t(page.id)} | ${t("brand")}`;
-  scrollTo({ top:0, behavior:"instant" });
+function go(id) { $(id).scrollIntoView(); }
+// Highlight the menu link of the section in view.
+const links = $$("#nav a");
+function spy() {
+  const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  const at = end && scrollY > 0 ? links.at(-1) : links.filter(a => $(a.hash).getBoundingClientRect().top < innerHeight * .4).pop() || links[0];
+  links.forEach(a => a === at ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
 }
-function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
-addEventListener("hashchange", () => { route(); $("#main").focus({ preventScroll:true }); });
+addEventListener("scroll", spy, { passive:true });
 
 function quote() {
   const n = Number($("#amt").value.replace(/,/g, ""));
@@ -97,12 +95,21 @@ function drawSchemes() {
 // SIPs saved before the SIP section was removed still show in the wallet.
 const planName = p => p.id ? t(p.id) : t("sipName", { f:t(p.freq), x:inr(p.a) });
 const txName = x => x.kind === "gold" ? `${t("tGold")}, ${grams(x.g)}` : `${t("tShop")}: ${x.items.map(i => `${t(i.id)} × ${i.n}`).join(", ")}`;
+// All gold this person bought: saved 24K gold plus the pieces from the shop, counted from their payments.
+function holdings() {
+  const saved = S.tx.reduce((a, x) => a + (x.kind === "gold" ? x.g : 0), 0), n = {};
+  S.tx.forEach(x => x.items?.forEach(i => n[i.id] = (n[i.id] || 0) + i.n));
+  const pieces = PRODUCTS.filter(p => n[p.id]).map(p => ({ p, n:n[p.id], g:p.g * n[p.id] })), worn = pieces.reduce((a, x) => a + x.g, 0);
+  // Worth counts only the gold: 22K holds 22 parts of pure gold in 24.
+  return { saved, pieces, worn, total:saved + worn, worth:pieces.reduce((a, x) => a + x.g * x.p.k / 24, saved) * RATE.perGram };
+}
 function drawVault() {
   if (!S.user) { $("#vault").innerHTML = `<h2>${t("outH")}</h2><p class="lead">${t("outP")}</p><button class="btn gold lg" data-signin>${t("signin")}</button>`; return; }
-  const g = S.tx.reduce((a, x) => a + (x.kind === "gold" ? x.g : 0), 0);
-  $("#vault").innerHTML = `<div class="vh"><h2>${t("vH")}</h2><button class="btn line sm" data-signin>${t("signout")}</button></div><div class="vgrid"><div><p>${t("vBal")}</p><p class="big">${grams(g)}</p><p>${t("vWorth", { x:inr(g * RATE.perGram, 2) })}</p></div>
+  const h = holdings();
+  $("#vault").innerHTML = `<div class="vh"><h2>${t("vH")}</h2><button class="btn line sm" data-signin>${t("signout")}</button></div><div class="vgrid"><div><p>${t("vBal")}</p><p class="big">${grams(h.total)}</p><p>${t("vWorth", { x:inr(h.worth, 2) })}</p><dl>${rows([[t("vSaved"), grams(h.saved)], [t("vWorn"), grams(h.worn)]])}</dl></div>
     <div><h3>${t("vPlans")}</h3>${S.plans.length ? `<ul>${S.plans.map((p, i) => `<li><span><b>${planName(p)}</b><small>${t("months", { x:p.m })}</small></span><button class="btn line sm" data-stop="${i}" aria-label="${t("stop")}: ${planName(p)}">${t("stop")}</button></li>`).join("")}</ul>` : `<p>${t("noPlans")}</p>`}</div>
-    <div><h3>${t("vHist")}</h3>${S.tx.length ? `<ul>${S.tx.map((x, i) => `<li><span><b>${txName(x)}</b><small>${day(x.at)}, ${inr(x.total, 2)}</small></span><button class="btn line sm" data-rcpt="${i}">${t("receipt")}</button></li>`).join("")}</ul>` : `<p>${t("noHist")}</p>`}</div></div>`;
+    <div><h3>${t("vHist")}</h3>${S.tx.length ? `<ul>${S.tx.map((x, i) => `<li><span><b>${txName(x)}</b><small>${day(x.at)}, ${inr(x.total, 2)}</small></span><button class="btn line sm" data-rcpt="${i}">${t("receipt")}</button></li>`).join("")}</ul>` : `<p>${t("noHist")}</p>`}</div></div>
+    ${h.pieces.length ? `<h3 class="ownh">${t("vPieces")}</h3><ul class="own">${h.pieces.map(({ p, n, g }) => `<li>${img(p.id)}<span><b>${t(p.id)}${n > 1 ? ` × ${n}` : ""}</b><small>${p.k}K, ${+g.toFixed(2)} g</small></span></li>`).join("")}</ul>` : ""}`;
 }
 function draw() {
   document.documentElement.lang = S.lang;
@@ -116,7 +123,6 @@ function draw() {
   $("#alerts").textContent = t("alert1", { x:inr(RATE.perGram, 2) });
   $("#user").hidden = !S.user; $$("#sign, .nav-sign").forEach(b => b.textContent = t(S.user ? "signout" : "signin"));
   if (S.user) { $(".uname").textContent = S.user.name; $(".ava").textContent = [...S.user.name][0].toUpperCase(); $("#user").setAttribute("aria-label", `${S.user.name}, ${t("mygold")}`); }
-  const open = pages.find(p => !p.hidden); if (open !== pages[0]) document.title = `${t(open.id)} | ${t("brand")}`;
   drawBuy(); drawShop(); drawCart(); drawSchemes(); drawVault();
 }
 const commit = () => { save(); draw(); };
@@ -136,7 +142,7 @@ document.addEventListener("click", e => {
   if (e.target.matches("dialog")) { e.target.close(); return; }
   if (e.target.closest(".skip")) { e.preventDefault(); $("#main").focus(); return; }
   const link = e.target.closest("a[href^='#']");
-  if (link) { closeMenu(); if (link.hash === "#shop") { cat = "all"; drawShop(); } if (link.hash === location.hash) route(); }
+  if (link) { closeMenu(); if (link.hash === "#shop" && cat !== "all") { cat = "all"; drawShop(); } }
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (d.lang) { S.lang = d.lang; commit(); }
@@ -150,14 +156,13 @@ document.addEventListener("click", e => {
   else if (d.quick) { mode = "inr"; $("#amt").value = d.quick; drawBuy(); go("#buy"); }
   else if (d.mode && d.mode !== mode) { const q = quote(); mode = d.mode; $("#amt").value = q.err ? "" : mode === "g" ? q.g : q.value; drawBuy(); }
   else if (d.amt) { $("#amt").value = d.amt; drawBuy(); }
-  else if (d.cat && b.closest("#home")) { cat = d.cat; drawShop(); go("#shop"); }
   else if (b.id === "allP") { cat = "all"; drawShop(); }
   else if (d.cat) { cat = cat === d.cat ? "all" : d.cat; drawShop(); $(`#shop [data-cat="${d.cat}"]`).focus({ preventScroll:true }); }
   else if (d.view) { const p = PRODUCTS.find(p => p.id === d.view), b3 = parts(p);
     $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${t(p.id + "d")}</p><h3>${t("breakup")}</h3><dl>${rows([[t("goldV", { g:p.g, k:p.k }), inr(b3.gold)], [t("making", { x:pct(p) }), inr(b3.making)], [t("gst"), inr(b3.gst)], [t("price"), inr(price(p)), "sum"]])}</dl><button class="btn gold lg full" data-add="${p.id}">${t("add")}</button></div>`; $("#viewDlg").showModal(); if (VIEWS[p.id]) loadSheet(p.id).catch(() => {}); }
   else if (d.add) { if ($("#viewDlg").open) $("#viewDlg").close(); S.cart[d.add] = (S.cart[d.add] || 0) + 1; save(); drawCart(); toast(t("added", { x:t(d.add) })); }
   else if (d.q) { const n = S.cart[d.id] + +d.q; if (n > 0) S.cart[d.id] = n; else delete S.cart[d.id]; save(); drawCart(); ($(`[data-q="${d.q}"][data-id="${d.id}"]`) || $("#cartDlg [data-close]")).focus(); }
-  else if (b.id === "checkout") { $("#cartDlg").close(); signedIn(() => { const items = cartLines().map(({ p, n }) => ({ id:p.id, n, each:price(p) })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }); }
+  else if (b.id === "checkout") { $("#cartDlg").close(); signedIn(() => { const items = cartLines().map(({ p, n }) => ({ id:p.id, n, each:price(p) })); const total = cartTotal(); pay({ kind:"shop", items, total, g:cartLines().reduce((a, { p, n }) => a + p.g * n, 0) }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }); }
   else if (d.join) signedIn(() => { const s = SCHEMES.find(s => s.id === d.join); if (!S.plans.some(p => p.id === s.id)) S.plans.push({ id:s.id, a:s.from, m:s.m }); commit(); toast(t("schOn", { x:t(s.id) })); });
   else if (d.stop) { S.plans.splice(+d.stop, 1); commit(); toast(t("stopped")); }
   else if (d.rcpt) receipt(S.tx[+d.rcpt]);
@@ -167,7 +172,7 @@ document.addEventListener("click", e => {
     S.tx.unshift(x); if (x.kind === "shop") S.cart = {};
     $("#payDlg").close(); commit(); go("#mygold");
     receipt(x);
-    toast(t("paid", { x: x.kind === "gold" ? t("inVault", { x:grams(x.g) }) : t("ordered") }));
+    toast(t("paid", { x: t("inVault", { x:grams(x.g) }) }));
   }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { closeMenu(); closeAlerts(); } });
@@ -222,7 +227,8 @@ document.addEventListener("keydown", e => { const d = { ArrowLeft:-1, ArrowRight
 // A band of light crosses the pictures once, when the shop first comes into view.
 new IntersectionObserver((seen, eye) => { if (seen.some(x => x.isIntersecting)) { $("#prods").classList.add("shine"); eye.disconnect(); setTimeout(() => $("#prods").classList.remove("shine"), 3000); } }, { threshold:.15 }).observe($("#prods"));
 
-draw(); route();
+draw(); spy();
+if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior:"instant" });
 
 // Falling, spinning coins and glints on the cover behind the page.
 (() => {

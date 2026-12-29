@@ -10,7 +10,7 @@
 /* On the emerald theme, boxes and dialogs are ivory so the gold stays bright */
 [data-theme=dark] :is(.prods article,.panel,.ratecard,dialog){--card:#fffaf0;--cell:#fbf0d8;--ink:#0c3a2c;--text:#4a5145;--mute:#5f6656;--gold:#b07f08;--deep:#855c05;--line:#e6cf9a;--soft:#faf0d2;--ok:#1d7a4c;--err:#b3261e;color:var(--text);color-scheme:light}
 *{box-sizing:border-box}
-html{scroll-padding-top:62px}
+html{scroll-behavior:smooth;scroll-padding-top:62px}
 /* Black behind everything, so the browser bar above the page matches the black top menu */
 html{background:#0e0c09}body{margin:0;color:var(--text);font:400 16px/1.6 Inter,Tamil,system-ui,sans-serif}
 h1,h2,h3,p,dl,dd,ul{margin:0;padding:0}ul{list-style:none}
@@ -111,6 +111,9 @@ dl{margin:18px 0}dl div{display:flex;justify-content:space-between;gap:20px;padd
 .vault{background:var(--veil)}.vh{display:flex;justify-content:space-between;align-items:center;gap:12px}.vault .btn.lg{margin-top:20px}
 .vgrid{display:grid;grid-template-columns:1.1fr 1fr 1.2fr;gap:40px;margin-top:20px}.vgrid h3{margin-bottom:8px}
 .vgrid li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.vgrid b{color:var(--ink);font-weight:600;font-size:.94rem}.vgrid small{display:block;color:var(--mute)}
+.vgrid dd{white-space:nowrap}.vgrid dl{margin:14px 0 0;max-width:320px;border-top:1px solid var(--line);padding-top:8px}
+.ownh{margin:36px 0 12px}.own{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.own li{display:flex;align-items:center;gap:14px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:14px}.own img{width:72px;height:72px;border-radius:10px;flex:none}.own b{color:var(--ink);font-weight:600}.own small{display:block;color:var(--mute)}
 footer{background:var(--card);border-top:1px solid var(--line);padding-block:28px}.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;font-size:.9rem}
 
 dialog{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--text);padding:24px;width:min(420px,100% - 32px)}dialog::backdrop{background:#0e0c0999}
@@ -122,9 +125,7 @@ dialog .row{margin-top:18px}.dlg-h{display:flex;justify-content:space-between;al
 #toast{position:fixed;left:50%;bottom:24px;translate:-50% 20px;z-index:30;background:#0b4a38;color:#fff6df;padding:12px 20px;border-radius:12px;max-width:calc(100% - 32px);opacity:0;visibility:hidden;transition:.2s}#toast.on{opacity:1;visibility:visible;translate:-50% 0}
 #rcptDlg{padding:0;width:min(420px,100% - 32px);background:#fffdf6;overflow:auto}#rcptPic{display:block;width:100%;background:#0b4a3822}
 #rcptDlg .row{position:sticky;bottom:0;margin:0;padding:14px 24px 18px;background:#fffdf6;border-top:1px solid #dcc58c}#rcptDlg .btn{flex:1}
-/* One page at a time: the open section fills the space between header and footer */
-body{display:flex;flex-direction:column;min-height:100dvh}main{flex:1;display:flex;flex-direction:column;outline:0}main>section{flex:1}
-.homecats{padding-bottom:40px}.homecats .cats{margin-bottom:0}#allP{margin-bottom:20px}
+main{outline:0}#allP{margin-bottom:20px}
 
 :lang(ta) h1{font-size:clamp(1.6rem,2.7vw,2.05rem);line-height:1.4}:lang(ta) h2{font-size:1.5rem;line-height:1.4}
 :lang(ta) .head nav a{font-size:.84rem;padding-inline:7px}:lang(ta) .head-in{gap:12px}:lang(ta) .brand{font-size:1.05rem}
@@ -143,7 +144,7 @@ body{display:flex;flex-direction:column;min-height:100dvh}main{flex:1;display:fl
   .upd,.user,.head .brand span:last-child,.head #sign{display:none}.nav-sign{display:block;margin-top:6px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);color:var(--deep);font-weight:600}.head-in{gap:8px}.acts{gap:3px}
   .prods{gap:24px 14px}.cats img{width:88px;height:88px}.quick button{padding:10px}
 }
-@media(prefers-reduced-motion:reduce){.c,.cover img,.cover i{animation:none}.cover i{display:none}#toast{transition:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.c,.cover img,.cover i{animation:none}.cover i{display:none}#toast{transition:none}}
 
 /* ---------- Shop: each product in its own gold-framed box, above the moving background ---------- */
 #shop{--frame:linear-gradient(145deg,#e9c65c,#f7ebc4 35%,#d4a21c 70%,#f0d98f)}
