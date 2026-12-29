@@ -141,3 +141,9 @@ dialog .row{margin-top:18px}.dlg-h{display:flex;justify-content:space-between;al
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.c,.cover img,.cover i{animation:none}.cover i{display:none}#toast{transition:none}}
 @media print{html{background:#fff}body>*{display:none!important}#receipt{display:block!important;color:#000;padding:20px}#receipt *{color:#000}#receipt h2{margin:8px 0 20px}}
+
+/* Each product sits in its own box, above the moving background */
+.prods{gap:20px}
+.prods article{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 6px 18px #7a540614}
+.prods .buyline{margin-top:auto;padding-top:10px}
+@media(max-width:640px){.prods{gap:12px}.prods article{padding:8px;border-radius:16px}.prods .buyline .btn{width:100%}}
