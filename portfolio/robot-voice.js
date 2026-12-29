@@ -282,17 +282,19 @@ window.ROBOT_TALK = (() => {
     r.onend = () => { if (rec !== r || bad) return; clearTimeout(watch); rec = null; partly = ""; heard(final.trim()); };
     try { r.start(); } catch (_) { none("The mic doesn't work here"); }
   }
-  // the voice is on by itself: the first tap on the page, while he still hangs, already opens Claude's listener (it needs a tap), so that it is there when he stands. What it hears before that is dropped
+  // the mic is off while he hangs. It comes on by itself when he jumps: the swipe that cuts his last wire opens Claude's listener (it needs a touch), so that it is there when he stands. What it hears before that is dropped
   // The browser's own listener needs no touch, so it can go on when Claude's was closed; but this page must have the mic for it. That is asked when the page opens (allowing it loads the page again); if a touch is needed for the question, at the first one
   let askedNow = false; function askMic(load) {
     try { const n = +localStorage.getItem("micAsk2") || 0; if (!SR || browser() || askedNow || n > 5) return false; askedNow = true; localStorage.setItem("micAsk2", n + 1); } catch (_) { return false; }
-    let r; const t0 = performance.now(), done = () => { clearTimeout(late); opening = false; }, late = setTimeout(done, 30000); opening = !load;
+    let r; const t0 = performance.now(), done = () => clearTimeout(late), late = setTimeout(done, 30000);
     try { r = new SR(); r.onstart = () => { srOk = true; try { localStorage.setItem("micAsk2", 0); } catch (_) {} try { r.abort(); } catch (_) {} done(); }; r.onend = done; r.onerror = () => { if (load && performance.now() - t0 < 500) askedNow = false; done(); }; r.start(); } catch (_) { if (load) askedNow = false; done(); } return true;
   }
   asked.then(() => { if (caps.dict && window.ROBOT_ONLY) askMic(true); });
-  let opening = false, halted = false; const early = () => { if (up || live || opening || talkingOn || !caps.dict || who !== "robot" || dictNo.has(hears) || askMic()) return; opening = true; liveIn = hears; Promise.resolve(caps.dict.start({ language: hears })).catch(() => {}).then(() => { opening = false; }); };
+  let opening = false, halted = false; const jumps = () => !!window.ROBOT3D && !!window.ROBOT3D.wiresLeft && window.ROBOT3D.wiresLeft() <= 0;
+  const early = () => { if (up || live || opening || talkingOn || !caps.dict || who !== "robot" || dictNo.has(hears)) return; if (!jumps()) return void askMic(); opening = true; liveIn = hears; Promise.resolve(caps.dict.start({ language: hears })).catch(() => {}).then(() => { opening = false; }); };
   let from = null; addEventListener("pointerdown", (e) => { from = [e.clientX, e.clientY]; }, true); for (const k of ["click", "keydown"]) addEventListener(k, early, true);
   addEventListener("pointerup", (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 14) early(); }, true);      // a swipe over a wire is not followed by a click
+  addEventListener("touchend", () => { if (jumps()) early(); }, true);
   // any touch or swipe gives the mic back to Claude's listener
   addEventListener("pointerup", (e) => { if (!talkingOn || !up || live || !(tap || bySR) || answersNow() || partly || (e.target.closest && e.target.closest(".talk"))) return; tap = bySR = false; listen(); }, true);
   // Claude's listener opens only on a click: the next one, wherever it is
