@@ -62,7 +62,7 @@ import java.util.concurrent.Executors;
 public final class MarkService extends Service implements RecognitionListener {
     enum State {
         OFF(0xFF6D768C, "Microphone off"), LISTENING(0xFF7FD4FF, "Listening"), HEARING(0xFF7FD4FF, "Hearing you"), THINKING(0xFFFFB14A, "Thinking"),
-        SPEAKING(0xFFFFB14A, "Speaking"), MUSIC(0xFF6D768C, "Waiting while sound plays"), CALL(0xFF6D768C, "On a call");
+        SPEAKING(0xFFFFB14A, "Speaking"), MUSIC(0xFF4FA3BF, "Waiting while sound plays"), CALL(0xFF6D768C, "On a call");
         final int colour; final String label;
         State(int colour, String label) { this.colour = colour; this.label = label; }
     }
@@ -94,6 +94,9 @@ public final class MarkService extends Service implements RecognitionListener {
     int timesSpoken;
     Ear ear;
     String earNote = "";              // what is shown while the ear is fetched
+    private final Deque<String> diary = new ArrayDeque<>(); // what happened lately, only in memory
+    private long keyAsked;
+    private boolean bySpeech;         // the video was paused because somebody spoke
     private boolean fetching, resume, inYoutube; // resume: Mark paused the song only to listen
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -134,10 +137,26 @@ public final class MarkService extends Service implements RecognitionListener {
         }, "fetch").start();
     }
 
-    /** The small ear heard his name while something plays. */
+    void remember(String what) {
+        Log.i(TAG, what);
+        diary.addLast(DateFormat.getTimeInstance(DateFormat.MEDIUM, Locale.UK).format(new Date()) + "  " + what);
+        if (diary.size() > 40) diary.removeFirst();
+    }
+
+    /** For finding faults: shown in Settings. */
+    String report() {
+        PowerManager power = getSystemService(PowerManager.class);
+        return "Tablet: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE
+            + "\nOver other apps: " + (Settings.canDrawOverlays(this) ? "allowed" : "NOT allowed") + "\nBattery: " + (power.isIgnoringBatteryOptimizations(getPackageName()) ? "may stay awake" : "Android may stop Mark")
+            + "\nEar for Hey Mark: " + (Ear.isReady() ? "ready" : "not here yet") + "\nEcho canceller: " + (android.media.audiofx.AcousticEchoCanceler.isAvailable() ? "yes" : "no")
+            + "\nVoice: " + (voiceReady ? "ready" : "NOT ready") + "\nGemini key: " + (saved.getString("key", "").isEmpty() ? "none" : "saved") + "\n\n" + String.join("\n", diary);
+    }
+
+    /** The small ear heard his name, or somebody speaking, while something plays. */
     void called(String command) {
-        Log.i(TAG, "called: " + command);
         if (current != this || !soundOn) return;
+        remember(command.equals(Ear.SPEECH) ? "somebody speaks over the sound: pause and listen" : "called over the sound: Mark " + command);
+        if (command.equals(Ear.SPEECH)) { listenNow(); bySpeech = true; return; }
         heard = "Mark " + command;
         if (command.isEmpty()) listenNow();
         else if (command.startsWith("volume")) run("volume", command.substring(7), "");
@@ -180,8 +199,9 @@ public final class MarkService extends Service implements RecognitionListener {
         if (listening && (sound || now - startedAt > 20000)) restart(sound ? 0 : 300);
         soundOn = sound && !call;
         boolean screenOn = getSystemService(PowerManager.class).isInteractive();
+        ear.anySpeech = saved.getBoolean("pauseForSpeech", true);
         boolean free = !listening && !thinking && !speaking && screenOn;
-        if (free && soundOn && Ear.isReady()) ear.start(); else if (ear.isOn() && !(free && soundOn)) ear.stop();
+        if (free && soundOn && (Ear.isReady() || ear.anySpeech)) ear.start(); else if (ear.isOn() && !(free && soundOn)) ear.stop();
         if (free && !sound && now >= notBefore) listen();
         if (sound || !screenOn) quiet(false);
         show(call ? State.CALL : thinking ? State.THINKING : speaking ? State.SPEAKING : sound ? State.MUSIC : listening && state == State.HEARING ? State.HEARING : State.LISTENING);
@@ -259,7 +279,9 @@ public final class MarkService extends Service implements RecognitionListener {
         if (words != null && !words.isEmpty()) hear(words, wasAsked); else goOn();
     }
     @Override public void onError(int error) {
-        Log.i(TAG, "recogniser: " + error);
+        if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) remember("recogniser error " + error);
+        else Log.i(TAG, "recogniser: " + error);
+        if (bySpeech) { bySpeech = false; Jump.wasNothing(); }
         boolean wasAsked = asked;
         asked = false;
         if (wasAsked && error != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) main.postDelayed(this::goOn, 300);
@@ -280,7 +302,9 @@ public final class MarkService extends Service implements RecognitionListener {
     /** guesses: the best first. A guess that is a clear command wins over one that is not. */
     void hear(List<String> guesses, boolean wasAsked) {
         String best = guesses.get(0);
-        boolean called = Commands.isCalled(best) || wasAsked, attentive = called || onScreen;
+        remember("heard: " + best);
+        if (bySpeech) { bySpeech = false; Jump.wasRight(); }
+        boolean called = Commands.isCalled(best) || wasAsked, attentive = called || onScreen || !saved.getBoolean("nameOnly", false);
         if (question != null) {
             Runnable then = question;
             question = null;
@@ -310,7 +334,7 @@ public final class MarkService extends Service implements RecognitionListener {
         heard = best;
         reply = "";
         changed.run();
-        // Other talk in the room is not sent anywhere, unless Mark was called or his screen is open
+        // With "only when I say Mark", other talk in the room is not sent anywhere
         if (Commands.withoutName(best).isEmpty()) { if (called) { asked = true; tell("Yes? Tell me.", "சொல்லுங்க."); } return; }
         if (missing != null && (attentive || Commands.parse(missing).name.equals("open"))) {
             Commands.Act act = Commands.parse(missing);
@@ -320,7 +344,9 @@ public final class MarkService extends Service implements RecognitionListener {
 
     private void ask(String said) {
         String key = saved.getString("key", "");
-        if (key.isEmpty()) { tell("I heard you, but I need your Gemini key to answer that. Add it in Settings.", "கேட்டுச்சு. ஆனா இதுக்கு பதில் சொல்ல Gemini key வேணும். Settings-ல add பண்ணுங்க."); return; }
+        if (key.isEmpty()) {
+            if (!Commands.isCalled(said) && !onScreen && SystemClock.elapsedRealtime() < keyAsked) { goOn(); return; } // do not say it again and again
+            keyAsked = SystemClock.elapsedRealtime() + 90000; tell("I heard you, but I need your Gemini key to answer that. Add it in Settings.", "கேட்டுச்சு. ஆனா இதுக்கு பதில் சொல்ல Gemini key வேணும். Settings-ல add பண்ணுங்க."); return; }
         thinking = true;
         show(State.THINKING);
         Deque<String[]> before = new ArrayDeque<>(history);
@@ -341,7 +367,7 @@ public final class MarkService extends Service implements RecognitionListener {
 
     // ---------- doing ----------
     void run(String name, String target, String say) {
-        Log.i(TAG, "do " + name + ": " + target);
+        remember("do " + name + ": " + target);
         quiet(false);
         if (!name.matches("volume|time|date|battery|chat|none|alarm|timer")) resume = false; // the song ends, or is told what to do itself
         if (name.matches("open|play|search_.*|website|home|.*call")) inYoutube = name.equals("play") || name.equals("search_youtube") || Commands.plain(target).equals("youtube");
@@ -637,7 +663,7 @@ public final class MarkService extends Service implements RecognitionListener {
         quiet(false);
         if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 && !reply.startsWith("Volume")) { reply += "\n(The volume is 0. Turn it up to hear me.)"; changed.run(); }
         int ok = voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "say");
-        Log.i(TAG, "say: " + text + (ok == TextToSpeech.SUCCESS ? "" : " (failed)"));
+        remember("say: " + text + (ok == TextToSpeech.SUCCESS ? "" : " (failed)"));
         main.removeCallbacks(spokenAtLast);
         main.postDelayed(spokenAtLast, ok == TextToSpeech.SUCCESS ? 4000 + text.length() * 120L : 0);
     }

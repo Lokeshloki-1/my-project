@@ -32,7 +32,7 @@ final class Gemini {
             + "call, whatsapp_call, video_call: only when they clearly ask to call now; the person's name in English letters as they said it, or the number. alarm: HH:MM in 24 hours. timer: minutes. home and none: empty.\n"
             + "reply is read aloud: one to three plain, friendly sentences, no markdown. With an action, only a few words saying that you are doing it. "
             + "If they want something else done on the tablet, say that you can not do it. Never claim that you did it, and never invent facts. "
-            + "If the words are clearly not meant for you, leave reply empty with action none.";
+            + "The microphone is always open, so a television or other people may be heard too. If the words are clearly not meant for you, leave reply empty with action none.";
         JSONObject body = new JSONObject().put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", rules))))
             .put("contents", contents).put("generationConfig", new JSONObject().put("maxOutputTokens", 2048)
                 .put("thinkingConfig", new JSONObject().put("thinkingLevel", "low"))

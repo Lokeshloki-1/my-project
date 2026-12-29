@@ -46,10 +46,24 @@ public class CommandsTest {
     @Test public void insideYoutube() {
         for (String s : new String[]{"hey mark", "love you hey mark", "mark", "a mark", "hey mark the song"}) assertEquals(s, "", Commands.calledIn(s));
         assertEquals("next", Commands.calledIn("mark next song")); assertEquals("next", Commands.calledIn("hey mark next song")); assertEquals("volume up", Commands.calledIn("a mark volume up"));
-        for (String s : new String[]{"", "market", "hey march", "on your mark my love", "hey", "please mark the date"}) assertNull(s, Commands.calledIn(s));
+        for (String s : new String[]{"", "market", "on your mark my love", "hey", "please mark the date"}) assertNull(s, Commands.calledIn(s));
         assertEquals("anirudh", Commands.titleIn("Mark Anirudh podu", true)); assertEquals("leo trailer", Commands.titleIn("Leo trailer", false));
         assertNull(Commands.titleIn("I am going home", false)); assertNull(Commands.titleIn("who is Anirudh", true));
         assertTrue(Commands.needsTouch("scroll pannu") && !Commands.needsTouch("next song"));
+    }
+
+    @Test public void noticesSpeechOverAVideo() {
+        java.util.Random r = new java.util.Random(1);
+        Jump jump = new Jump();
+        int early = 0, late = 0;
+        for (int f = 0; f < 200; f++) { // music that swells and falls; from 15 seconds on somebody speaks over it for one second
+            short[] s = new short[Jump.FRAME];
+            boolean speaks = f >= 150 && f < 160;
+            for (int i = 0; i < s.length; i++) s[i] = (short) (r.nextGaussian() * (800 + 500 * Math.sin(f * .7)) + (speaks ? r.nextGaussian() * 3500 : 0));
+            if (jump.hears(s, 0, s.length)) { if (speaks) late++; else early++; }
+        }
+        assertEquals(0, early);
+        assertTrue(late > 0);
     }
 
     @Test public void smallTalk() {

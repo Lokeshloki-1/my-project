@@ -6,6 +6,7 @@ import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.AutomaticGainControl;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -68,6 +69,10 @@ final class Ear {
 
     Ear(Consumer<String> called) { this.called = called; }
 
+    /** What is reported when somebody speaks, whatever the words are. */
+    static final String SPEECH = "?";
+    volatile boolean anySpeech = true;
+
     static boolean isReady() { return model != null; }
     static boolean isHere(Context c) { return new File(c.getFilesDir(), "ear/ready").exists(); }
 
@@ -99,7 +104,7 @@ final class Ear {
     boolean isOn() { return on; }
 
     void start() {
-        if (on || model == null) return;
+        if (on || model == null && !anySpeech) return;
         on = true;
         thread = new Thread(this::listen, "ear");
         thread.start();
@@ -117,20 +122,25 @@ final class Ear {
     private void listen() {
         AudioRecord mic = null;
         AcousticEchoCanceler echo = null;
-        try (Hearing hearing = new Hearing()) {
+        AutomaticGainControl gain = null;
+        try (Hearing hearing = model == null ? null : new Hearing()) {
+            Jump jump = new Jump();
             // This source takes the tablet's own sound out of what the microphone hears, where the tablet can do that
             mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 32000);
             if (AcousticEchoCanceler.isAvailable() && (echo = AcousticEchoCanceler.create(mic.getAudioSessionId())) != null) echo.setEnabled(true);
+            if (AutomaticGainControl.isAvailable() && (gain = AutomaticGainControl.create(mic.getAudioSessionId())) != null) gain.setEnabled(false); // it would hide who is louder
             mic.startRecording();
             short[] some = new short[3200];
             while (on) {
                 int n = mic.read(some, 0, some.length);
                 if (n <= 0) break;
-                String what = hearing.hear(some, n);
+                String what = hearing == null ? null : hearing.hear(some, n);
+                for (int i = 0; i + Jump.FRAME <= n; i += Jump.FRAME) if (jump.hears(some, i, Jump.FRAME) && anySpeech && what == null) what = SPEECH;
                 if (what != null && on) { on = false; mic.stop(); called.accept(what); }
             }
         } catch (Exception | UnsatisfiedLinkError e) { Log.w(MarkService.TAG, "ear: " + e); } finally {
             if (echo != null) echo.release();
+            if (gain != null) gain.release();
             if (mic != null) mic.release();
             on = false;
         }

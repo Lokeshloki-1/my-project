@@ -10,12 +10,14 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -25,7 +27,7 @@ public final class MainActivity extends Activity {
     private static final int TEXT = 0xFFECEFF6, DIM = 0xFF9AA3B8, ICE = 0xFF7FD4FF;
     private SharedPreferences saved;
     private TextView state, heard, reply, earNote;
-    private Button microphone, language, everywhere, brain, ear;
+    private Button microphone, language, everywhere, brain, ear, awake;
     private boolean asked;
 
     @Override protected void onCreate(Bundle b) {
@@ -56,6 +58,7 @@ public final class MainActivity extends Activity {
         everywhere = button("Let Mark open apps from everywhere", v -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
         page.addView(everywhere);
         page.addView(brain = button("Add Gemini key, so Mark can answer questions", v -> settings()));
+        page.addView(awake = button("Do not let Android stop Mark", v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())))));
         page.addView(ear = button("Get \"Hey Mark\" for YouTube (" + Ear.MEGABYTES + " MB, once)", v -> { if (MarkService.current != null) MarkService.current.fetchEar(); }));
         page.addView(earNote = text(14, DIM));
         controls.setGravity(Gravity.CENTER);
@@ -109,7 +112,7 @@ public final class MainActivity extends Activity {
     private void draw() {
         MarkService mark = MarkService.current;
         MarkService.State s = mark == null ? MarkService.State.OFF : mark.state;
-        state.setText(s == MarkService.State.MUSIC && Ear.isReady() ? "Sound is on. Say: Hey Mark" : s.label);
+        state.setText(s == MarkService.State.MUSIC && (Ear.isReady() || saved.getBoolean("pauseForSpeech", true)) ? "Sound is on. Just speak." : s.label);
         String note = mark == null ? "" : mark.earNote;
         earNote.setText(note);
         earNote.setVisibility(note.isEmpty() ? View.GONE : View.VISIBLE);
@@ -119,6 +122,7 @@ public final class MainActivity extends Activity {
         reply.setText(mark == null ? "" : mark.reply);
         microphone.setText(mark == null ? "Turn microphone on" : "Turn microphone off");
         language.setText("ta-IN".equals(saved.getString("language", "en-IN")) ? "I speak: தமிழ்" : "I speak: English");
+        awake.setVisibility(getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? View.GONE : View.VISIBLE);
         brain.setVisibility(saved.getString("key", "").isEmpty() ? View.VISIBLE : View.GONE);
         everywhere.setVisibility(Settings.canDrawOverlays(this) ? View.GONE : View.VISIBLE);
     }
@@ -132,10 +136,19 @@ public final class MainActivity extends Activity {
         LinearLayout box = column();
         box.setPadding(dp(24), dp(8), dp(24), 0);
         box.addView(key, new LinearLayout.LayoutParams(-1, -2));
+        CheckBox speech = new CheckBox(this), name = new CheckBox(this);
+        speech.setText("Pause a video when I speak");
+        speech.setChecked(saved.getBoolean("pauseForSpeech", true));
+        name.setText("Answer only when I say \"Mark\" (for a room with other people or a TV)");
+        name.setChecked(saved.getBoolean("nameOnly", false));
+        box.addView(speech); box.addView(name);
         new AlertDialog.Builder(this).setTitle("Settings")
-            .setMessage("Opening apps, calls and songs work without a key. For questions, paste your Gemini key. It stays on this device and is sent only to Google Gemini.")
+            .setMessage("Opening apps, calls and songs work without a key. For questions, paste your Gemini key. The key stays on this device and is sent only to Google Gemini. Everything Mark hears and does not know as a command is then sent to Gemini to be answered, unless you choose \"only when I say Mark\".")
             .setView(box).setNegativeButton("Cancel", null)
-            .setPositiveButton("Save", (d, w) -> saved.edit().putString("key", key.getText().toString().trim()).apply()).setOnDismissListener(d -> draw()).show();
+            .setNeutralButton("What Mark heard", (d, w) -> new AlertDialog.Builder(this).setTitle("What Mark heard")
+                .setMessage(MarkService.current == null ? "The microphone is off." : MarkService.current.report()).setPositiveButton("Close", null).show())
+            .setPositiveButton("Save", (d, w) -> saved.edit().putString("key", key.getText().toString().trim())
+                .putBoolean("pauseForSpeech", speech.isChecked()).putBoolean("nameOnly", name.isChecked()).apply()).setOnDismissListener(d -> draw()).show();
     }
 
     private LinearLayout column() {

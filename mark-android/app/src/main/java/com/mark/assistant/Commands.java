@@ -153,7 +153,7 @@ final class Commands {
         return best;
     }
 
-    private static final Pattern CALLED = Pattern.compile("(?:.* )?(?:hey|hi|ok|okay) mark(?: (.*))?|(?:\\S+ )?mark (next|stop|pause|volume up|volume down)( .*)?|(?:(?:a|the|hay|they|he) )?mark");
+    private static final Pattern CALLED = Pattern.compile("(?:.* )?(?:hey|hi|ok|okay) mark(?: (.*))?|(?:hey|hi) march|(?:\\S+ )?mark (next|stop|pause|volume up|volume down)( .*)?|(?:(?:a|the|hay|they|he) )?mark");
 
     /** For the small ear: null if Mark is not called in these words, else the command after his name, or "". */
     static String calledIn(String words) {
