@@ -3,8 +3,8 @@ const I18N = {
 en: {
   skip:"Skip to content", brand:"Thangam Gold", rateBar:"Live 24K gold rate:", updated:"Updated",
   home:"Home", shop:"Shop", buy:"Buy Gold", sip:"SIP", schemes:"Schemes", mygold:"My Property",
-  themeL:"Switch light or dark theme", cart:"Cart", alerts:"Notifications", menu:"Menu", close:"Close", member:"Member",
-  signin:"Sign in", signout:"Sign out",
+  themeL:"Switch light or dark theme", cart:"Cart", alerts:"Notifications", menu:"Menu", close:"Close",
+  signin:"Sign in", signH:"Sign in to Thangam Gold", signP:"Enter your name and mobile number.", name:"Name", phone:"Mobile number", nameErr:"Enter your name.", phoneErr:"Enter a 10-digit Indian mobile number.", signNote:"Demo: your details stay in this browser. No OTP is sent.", hello:"Welcome, {x}", signout:"Sign out",
   pill:"24K · 999.9 purity · Insured vault", h1a:"Save a little every day.", h1b:"Own", h1c:"real gold", h1d:"for life.",
   lead:"Start a gold SIP from ₹100, buy any amount instantly with UPI, join a savings scheme, and redeem your gold as coins or jewellery.",
   buyNow:"Buy gold now", startSip:"Start a SIP", tick1:"BIS hallmarked", tick2:"PDF receipt for every payment",
@@ -35,8 +35,8 @@ en: {
 ta: {
   skip:"உள்ளடக்கத்திற்குச் செல்", brand:"தங்கம் கோல்ட்", rateBar:"இன்றைய நேரடி 24K தங்க விலை:", updated:"புதுப்பித்தது",
   home:"முகப்பு", shop:"கடை", buy:"தங்கம் வாங்க", sip:"SIP", schemes:"திட்டங்கள்", mygold:"என் சொத்து",
-  themeL:"வெளிர் அல்லது இருண்ட தோற்றம்", cart:"கூடை", alerts:"அறிவிப்புகள்", menu:"பட்டி", close:"மூடு", member:"உறுப்பினர்",
-  signin:"உள்நுழை", signout:"வெளியேறு",
+  themeL:"வெளிர் அல்லது இருண்ட தோற்றம்", cart:"கூடை", alerts:"அறிவிப்புகள்", menu:"பட்டி", close:"மூடு",
+  signin:"உள்நுழை", signH:"தங்கம் கோல்டில் உள்நுழையுங்கள்", signP:"உங்கள் பெயரையும் மொபைல் எண்ணையும் உள்ளிடுங்கள்.", name:"பெயர்", phone:"மொபைல் எண்", nameErr:"உங்கள் பெயரை உள்ளிடுங்கள்.", phoneErr:"10 இலக்க இந்திய மொபைல் எண்ணை உள்ளிடுங்கள்.", signNote:"டெமோ: உங்கள் விவரங்கள் இந்த உலாவியில் மட்டுமே இருக்கும். OTP அனுப்பப்படாது.", hello:"வணக்கம், {x}", signout:"வெளியேறு",
   pill:"24K · 999.9 தூய்மை · காப்பீடு செய்த பெட்டகம்", h1a:"தினமும் கொஞ்சம் சேமியுங்கள்.", h1b:"வாழ்நாள் முழுதும்", h1c:"உண்மையான தங்கம்", h1d:"உங்களுடையது.",
   lead:"₹100 முதல் தங்க SIP தொடங்குங்கள், UPI மூலம் உடனே வாங்குங்கள், சேமிப்புத் திட்டத்தில் சேருங்கள், நாணயமாகவோ நகையாகவோ பெறுங்கள்.",
   buyNow:"இப்போது வாங்க", startSip:"SIP தொடங்கு", tick1:"BIS ஹால்மார்க்", tick2:"ஒவ்வொரு கட்டணத்திற்கும் PDF ரசீது",

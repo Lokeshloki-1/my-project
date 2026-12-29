@@ -6,8 +6,8 @@ Plain HTML, CSS and JavaScript. No build step: open `index.html`, or run `python
 - `app.js`: rate, products and schemes (top of the file), then the page logic
 - `styles.css`: colours for light and dark themes are the variables at the top
 
-This is a demo. The gold rate is a fixed number (`RATE` in `app.js`), sign-in and UPI payment are simulated,
-and purchases are kept only in the browser's `localStorage`.
+This is a demo. The gold rate is a fixed number (`RATE` in `app.js`), sign-in (name and mobile number, no OTP) and UPI payment are simulated,
+and those details and purchases are kept only in the browser's `localStorage`.
 
 The pictures in `images/` are 3D renders made by `tools/render_products.py`, not photos of real stock. To use
 your own photos, save them as `images/<product id>.webp` (square), for example `images/p3.webp`.

@@ -16,7 +16,7 @@ const PER_MONTH = { daily: 365/12, weekly: 52/12, monthly: 1 };
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const KEY = "thangam-gold";
-const fresh = { lang:"en", theme:"", signedIn:true, cart:{}, plans:[], tx:[] };
+const fresh = { lang:"en", theme:"", user:null, cart:{}, plans:[], tx:[], saved:{} };
 let S;
 try { S = { ...fresh, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { S = { ...fresh }; }
 let cat = "all", mode = "inr", freq = "monthly", pending = null;
@@ -79,13 +79,13 @@ function drawCart() {
     `<dl>${rows([[t("total"), inr(cartTotal()), "sum"]])}</dl><button class="btn gold lg full" id="checkout">${t("checkout")}</button>`;
 }
 function drawSchemes() {
-  $("#schemeList").innerHTML = SCHEMES.map(s => { const on = S.signedIn && S.plans.some(p => p.id === s.id);
+  $("#schemeList").innerHTML = SCHEMES.map(s => { const on = S.user && S.plans.some(p => p.id === s.id);
     return `<article><p class="mon">${t("months", { x:s.m })}</p><h3>${t(s.id)}</h3><p>${t(s.id + "d")}</p><p class="from">${t("perMonth", { x:inr(s.from) })}</p><button class="btn line" data-join="${s.id}" ${on ? "disabled" : ""}>${t(on ? "joined" : "join")}</button></article>`; }).join("");
 }
 const planName = p => p.id ? t(p.id) : t("sipName", { f:t(p.freq), x:inr(p.a) });
 const txName = x => x.kind === "gold" ? `${t("tGold")}, ${grams(x.g)}` : `${t("tShop")}: ${x.items.map(i => `${t(i.id)} × ${i.n}`).join(", ")}`;
 function drawVault() {
-  if (!S.signedIn) { $("#vault").innerHTML = `<h2>${t("outH")}</h2><p class="lead">${t("outP")}</p><button class="btn gold lg" data-signin>${t("signin")}</button>`; return; }
+  if (!S.user) { $("#vault").innerHTML = `<h2>${t("outH")}</h2><p class="lead">${t("outP")}</p><button class="btn gold lg" data-signin>${t("signin")}</button>`; return; }
   const g = S.tx.reduce((a, x) => a + (x.kind === "gold" ? x.g : 0), 0);
   $("#vault").innerHTML = `<div class="vh"><h2>${t("vH")}</h2><button class="btn line sm" data-signin>${t("signout")}</button></div><div class="vgrid"><div><p>${t("vBal")}</p><p class="big">${grams(g)}</p><p>${t("vWorth", { x:inr(g * RATE.perGram, 2) })}</p></div>
     <div><h3>${t("vPlans")}</h3>${S.plans.length ? `<ul>${S.plans.map((p, i) => `<li><span><b>${planName(p)}</b><small>${t("months", { x:p.m })}</small></span><button class="btn line sm" data-stop="${i}" aria-label="${t("stop")}: ${planName(p)}">${t("stop")}</button></li>`).join("")}</ul>` : `<p>${t("noPlans")}</p>`}</div>
@@ -101,11 +101,18 @@ function draw() {
   $$("[data-date]").forEach(e => e.textContent = day(RATE.updated));
   $("#quick").innerHTML = [100,500,1000,5000].map(v => `<button data-quick="${v}"><b>${inr(v)}</b><span>${grams(v / RATE.perGram)}</span></button>`).join("");
   $("#alerts").textContent = t("alert1", { x:inr(RATE.perGram, 2) });
-  $("#user").hidden = !S.signedIn; $("#sign").textContent = t(S.signedIn ? "signout" : "signin");
+  $("#user").hidden = !S.user; $$("#sign, .nav-sign").forEach(b => b.textContent = t(S.user ? "signout" : "signin"));
+  if (S.user) { $(".uname").textContent = S.user.name; $(".ava").textContent = [...S.user.name][0].toUpperCase(); $("#user").setAttribute("aria-label", `${S.user.name}, ${t("mygold")}`); }
   drawBuy(); drawSip(); drawShop(); drawCart(); drawSchemes(); drawVault();
 }
 const commit = () => { save(); draw(); };
-function needSignIn() { if (S.signedIn) return false; toast(t("outH")); go("#mygold"); return true; }
+let afterSign = null;
+function askSignIn(then) { afterSign = then || null; closeMenu(); $("#nameErr").textContent = $("#phoneErr").textContent = ""; $("#signForm").reset(); $("#signDlg").showModal(); $("#uName").focus(); }
+// Runs the action now, or after the person signs in.
+function signedIn(action) { S.user ? action() : askSignIn(action); }
+// Each phone number keeps its own gold, plans and payments in this browser.
+function signOut() { S.saved = { ...S.saved, [S.user.phone]: { plans:S.plans, tx:S.tx } }; S.user = null; S.plans = []; S.tx = []; commit(); }
+function mobile(v) { const n = v.replace(/[\s()-]/g, "").replace(/^(\+91|91(?=\d{10}$)|0)/, ""); return /^[6-9]\d{9}$/.test(n) ? n : null; }
 function pay(p, list) { pending = p; $("#payBody").innerHTML = rows(list); $("#payDlg").showModal(); }
 function receipt(x) {
   $("#receipt").innerHTML = `<h1>${t("brand")}</h1><h2>${t("rcpt")}</h2><dl>${rows([[t("no"), x.no], [t("date"), day(x.at)], [t("item"), txName(x)], ...(x.kind === "gold" ? [[t("value"), inr(x.value, 2)], [t("gst"), inr(x.gst, 2)]] : []), [t("totalPaid"), inr(x.total, 2), "sum"]])}</dl><p>${t("demoR")}</p>`;
@@ -126,7 +133,7 @@ document.addEventListener("click", e => {
   else if (b.id === "theme") { S.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; commit(); }
   else if (b.id === "menu") { b.setAttribute("aria-expanded", $("#nav").classList.toggle("open")); }
   else if (b.id === "bell") { const a = $("#alerts"); a.hidden = !a.hidden; b.setAttribute("aria-expanded", !a.hidden); }
-  else if (b.id === "sign" || "signin" in d) { S.signedIn = !S.signedIn; commit(); }
+  else if ("signin" in d) { S.user ? signOut() : askSignIn(); }
   else if (b.id === "cartBtn") $("#cartDlg").showModal();
   else if ("close" in d) b.closest("dialog").close();
   else if ("goshop" in d) { $("#cartDlg").close(); go("#shop"); }
@@ -139,8 +146,8 @@ document.addEventListener("click", e => {
     $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold" data-add="${p.id}">${t("add")}</button></div></div>`; $("#viewDlg").showModal(); showOff($("#viewBody .stage3d")); }
   else if (d.add) { if ($("#viewDlg").open) $("#viewDlg").close(); S.cart[d.add] = (S.cart[d.add] || 0) + 1; save(); drawCart(); toast(t("added", { x:t(d.add) })); }
   else if (d.q) { const n = S.cart[d.id] + +d.q; if (n > 0) S.cart[d.id] = n; else delete S.cart[d.id]; save(); drawCart(); ($(`[data-q="${d.q}"][data-id="${d.id}"]`) || $("#cartDlg [data-close]")).focus(); }
-  else if (b.id === "checkout") { $("#cartDlg").close(); if (needSignIn()) return; const items = cartLines().map(({ p, n }) => ({ id:p.id, n })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }
-  else if (d.join) { if (needSignIn()) return; const s = SCHEMES.find(s => s.id === d.join); S.plans.push({ id:s.id, a:s.from, m:s.m }); commit(); toast(t("schOn", { x:t(s.id) })); }
+  else if (b.id === "checkout") { $("#cartDlg").close(); signedIn(() => { const items = cartLines().map(({ p, n }) => ({ id:p.id, n })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }); }
+  else if (d.join) signedIn(() => { const s = SCHEMES.find(s => s.id === d.join); if (!S.plans.some(p => p.id === s.id)) S.plans.push({ id:s.id, a:s.from, m:s.m }); commit(); toast(t("schOn", { x:t(s.id) })); });
   else if (d.stop) { S.plans.splice(+d.stop, 1); commit(); toast(t("stopped")); }
   else if (d.rcpt) receipt(S.tx[+d.rcpt]);
   else if (b.id === "printR") window.print();
@@ -154,9 +161,19 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (e.key === "Escape") { closeMenu(); closeAlerts(); } });
 $("#amt").addEventListener("input", drawBuy);
 $("#sipForm").addEventListener("input", drawSip);
-$("#buyForm").addEventListener("submit", e => { e.preventDefault(); const q = quote(); if (q.err) { drawBuy(); $("#amt").focus(); return; } if (needSignIn()) return;
-  pay({ kind:"gold", ...q }, [[t("item"), `${t("tGold")}, ${grams(q.g)}`], [t("gst"), inr(q.gst, 2)], [t("total"), inr(q.total, 2), "sum"]]); });
-$("#sipForm").addEventListener("submit", e => { e.preventDefault(); if (needSignIn()) return; const s = sipNow(); S.plans.push({ freq, a:s.a, m:s.m }); commit(); go("#mygold"); toast(t("sipOn")); });
+$("#buyForm").addEventListener("submit", e => { e.preventDefault(); const q = quote(); if (q.err) { drawBuy(); $("#amt").focus(); return; }
+  signedIn(() => pay({ kind:"gold", ...q }, [[t("item"), `${t("tGold")}, ${grams(q.g)}`], [t("gst"), inr(q.gst, 2)], [t("total"), inr(q.total, 2), "sum"]])); });
+$("#sipForm").addEventListener("submit", e => { e.preventDefault(); signedIn(() => { const s = sipNow(); S.plans.push({ freq, a:s.a, m:s.m }); commit(); go("#mygold"); toast(t("sipOn")); }); });
+$("#signForm").addEventListener("submit", e => {
+  e.preventDefault(); const name = $("#uName").value.trim().replace(/\s+/g, " "), phone = mobile($("#uPhone").value);
+  $("#nameErr").textContent = name ? "" : t("nameErr"); $("#phoneErr").textContent = phone ? "" : t("phoneErr");
+  $("#uName").setAttribute("aria-invalid", !name); $("#uPhone").setAttribute("aria-invalid", !phone);
+  if (!name) return $("#uName").focus();
+  if (!phone) return $("#uPhone").focus();
+  const old = S.saved[phone] || { plans:[], tx:[] };
+  S.user = { name, phone }; S.plans = [...S.plans, ...old.plans]; S.tx = [...S.tx, ...old.tx];
+  $("#signDlg").close(); commit(); toast(t("hello", { x:name })); const next = afterSign; afterSign = null; next?.();
+});
 
 // ---------- Drag to rotate ----------
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
