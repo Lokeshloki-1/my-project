@@ -12,14 +12,13 @@ const CATS = { coin:"p1", ring:"p3", chain:"p4", bangle:"p5", earring:"p6", pend
 const SCHEMES = [{ id:"s1", from:1000, m:11 }, { id:"s2", from:2500, m:24 }, { id:"s3", from:500, m:60 }];
 // Drag to rotate: number of views in images/turn/<id>.webp (5 per row) and how many make a full turn.
 const VIEWS = { p1:30, p2:30, p3:15, p4:30, p5:30, p6:30, p7:30, p8:30 }, FULL = 30;
-const PER_MONTH = { daily: 365/12, weekly: 52/12, monthly: 1 };
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const KEY = "thangam-gold";
 const fresh = { lang:"en", theme:"", user:null, cart:{}, plans:[], tx:[], saved:{} };
 let S;
 try { S = { ...fresh, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { S = { ...fresh }; }
-let cat = "all", mode = "inr", freq = "monthly", pending = null;
+let cat = "all", mode = "inr", pending = null;
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked: keep in memory */ } };
 const t = (k, v = {}) => (I18N[S.lang][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]);
@@ -57,15 +56,6 @@ function drawBuy() {
   $("#amt").setAttribute("aria-invalid", !!q.err);
   $("#quote").innerHTML = q.err ? rows([[t("youGet"), "–", "lead-row"]]) : rows([[t("youGet"), grams(q.g), "lead-row"], [t("value"), inr(q.value, 2)], [t("gst"), inr(q.gst, 2)], [t("total"), inr(q.total, 2), "sum"]]);
 }
-function sipNow() { const a = +$("#sipA").value, m = +$("#sipM").value, n = Math.round(PER_MONTH[freq] * m); return { a, m, n, total:a * n }; }
-function drawSip() {
-  const s = sipNow();
-  $$("[data-freq]").forEach(b => b.setAttribute("aria-pressed", b.dataset.freq === freq));
-  $("#sipAO").textContent = inr(s.a); $("#sipMO").textContent = t("months", { x:s.m });
-  $("#sipG").textContent = grams(s.total / RATE.perGram);
-  $("#sipT").textContent = t("sipTotal", { n:s.n.toLocaleString("en-IN"), x:inr(s.total) });
-  $$("#sipForm input").forEach(i => i.style.setProperty("--p", (i.value - i.min) / (i.max - i.min) * 100 + "%"));
-}
 function drawShop() {
   $("#cats").innerHTML = Object.entries(CATS).map(([c, id]) => `<button data-cat="${c}" aria-pressed="${cat === c}">${img(id)}${t(c)}</button>`).join("");
   $("#prods").innerHTML = PRODUCTS.filter(p => cat === "all" || p.cat === cat).map(p => `<article><button class="pic" data-view="${p.id}" data-turn="${p.id}" aria-label="${t("view", { x:t(p.id) })}">${img(p.id)}${VIEWS[p.id] ? badge : ""}</button><h3>${t(p.id)}</h3><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn line sm" data-add="${p.id}" aria-label="${t("add")}: ${t(p.id)}">${t("add")}</button></div></article>`).join("");
@@ -82,6 +72,7 @@ function drawSchemes() {
   $("#schemeList").innerHTML = SCHEMES.map(s => { const on = S.user && S.plans.some(p => p.id === s.id);
     return `<article><p class="mon">${t("months", { x:s.m })}</p><h3>${t(s.id)}</h3><p>${t(s.id + "d")}</p><p class="from">${t("perMonth", { x:inr(s.from) })}</p><button class="btn line" data-join="${s.id}" ${on ? "disabled" : ""}>${t(on ? "joined" : "join")}</button></article>`; }).join("");
 }
+// SIPs saved before the SIP section was removed still show in the wallet.
 const planName = p => p.id ? t(p.id) : t("sipName", { f:t(p.freq), x:inr(p.a) });
 const txName = x => x.kind === "gold" ? `${t("tGold")}, ${grams(x.g)}` : `${t("tShop")}: ${x.items.map(i => `${t(i.id)} × ${i.n}`).join(", ")}`;
 function drawVault() {
@@ -103,7 +94,7 @@ function draw() {
   $("#alerts").textContent = t("alert1", { x:inr(RATE.perGram, 2) });
   $("#user").hidden = !S.user; $$("#sign, .nav-sign").forEach(b => b.textContent = t(S.user ? "signout" : "signin"));
   if (S.user) { $(".uname").textContent = S.user.name; $(".ava").textContent = [...S.user.name][0].toUpperCase(); $("#user").setAttribute("aria-label", `${S.user.name}, ${t("mygold")}`); }
-  drawBuy(); drawSip(); drawShop(); drawCart(); drawSchemes(); drawVault();
+  drawBuy(); drawShop(); drawCart(); drawSchemes(); drawVault();
 }
 const commit = () => { save(); draw(); };
 let afterSign = null;
@@ -140,7 +131,6 @@ document.addEventListener("click", e => {
   else if (d.quick) { mode = "inr"; $("#amt").value = d.quick; drawBuy(); go("#buy"); }
   else if (d.mode && d.mode !== mode) { const q = quote(); mode = d.mode; $("#amt").value = q.err ? "" : mode === "g" ? q.g : q.value; drawBuy(); }
   else if (d.amt) { $("#amt").value = d.amt; drawBuy(); }
-  else if (d.freq) { freq = d.freq; drawSip(); }
   else if (d.cat) { cat = cat === d.cat ? "all" : d.cat; drawShop(); $(`[data-cat="${d.cat}"]`).focus({ preventScroll:true }); }
   else if (d.view) { const p = PRODUCTS.find(p => p.id === d.view);
     $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold" data-add="${p.id}">${t("add")}</button></div></div>`; $("#viewDlg").showModal(); if (VIEWS[p.id]) loadSheet(p.id).catch(() => {}); }
@@ -160,10 +150,8 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { closeMenu(); closeAlerts(); } });
 $("#amt").addEventListener("input", drawBuy);
-$("#sipForm").addEventListener("input", drawSip);
 $("#buyForm").addEventListener("submit", e => { e.preventDefault(); const q = quote(); if (q.err) { drawBuy(); $("#amt").focus(); return; }
   signedIn(() => pay({ kind:"gold", ...q }, [[t("item"), `${t("tGold")}, ${grams(q.g)}`], [t("gst"), inr(q.gst, 2)], [t("total"), inr(q.total, 2), "sum"]])); });
-$("#sipForm").addEventListener("submit", e => { e.preventDefault(); signedIn(() => { const s = sipNow(); S.plans.push({ freq, a:s.a, m:s.m }); commit(); go("#mygold"); toast(t("sipOn")); }); });
 $("#signForm").addEventListener("submit", e => {
   e.preventDefault(); const name = $("#uName").value.trim().replace(/\s+/g, " "), phone = mobile($("#uPhone").value);
   $("#nameErr").textContent = name ? "" : t("nameErr"); $("#phoneErr").textContent = phone ? "" : t("phoneErr");

@@ -92,22 +92,17 @@ nav a:hover{color:var(--deep)}nav a[aria-current]{background:var(--soft);color:v
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;min-width:0}
 .seg{display:flex;background:var(--cell);border-radius:12px;padding:4px;margin-bottom:20px}
 .seg button{flex:1;border:0;background:none;border-radius:9px;padding:9px 4px;font-weight:600}.seg [aria-pressed=true]{background:var(--card);color:var(--deep);box-shadow:0 0 0 1px var(--line)}
-label{display:flex;justify-content:space-between;font-weight:600;color:var(--ink);margin-bottom:6px}output{color:var(--deep)}
+label{display:flex;justify-content:space-between;font-weight:600;color:var(--ink);margin-bottom:6px}
 .field{display:flex;align-items:center;gap:8px;border:1px solid var(--mute);border-radius:12px;padding:0 14px;font-size:1.5rem;font-weight:600;color:var(--ink)}.field:focus-within{outline:3px solid var(--gold)}
 .field input{flex:1;min-width:0;border:0;background:none;padding:10px 0;outline:0}
 .err{color:var(--err);font-size:.88rem;min-height:1.6em}
 .chips{gap:8px}.chip{border:1px solid var(--line);background:var(--cell);border-radius:99px;padding:6px 14px;font-size:.88rem;font-weight:600}.chip:hover{border-color:var(--gold)}
 dl{margin:18px 0}dl div{display:flex;justify-content:space-between;gap:20px;padding:5px 0}dd{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
 .lead-row dd{font-weight:700;color:var(--deep);font-size:1.15rem}.sum{border-top:1px solid var(--line);margin-top:6px;font-weight:700;color:var(--ink)}
-input[type=range]{appearance:none;width:100%;height:24px;background:none;margin:0 0 20px;cursor:pointer}
-input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--gold) var(--p),var(--line) var(--p))}
-input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--gold) var(--p),var(--line) var(--p))}
-input[type=range]::-webkit-slider-thumb{appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--gold);border:4px solid var(--card);box-shadow:0 0 0 1px var(--gold)}
-input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--gold);border:4px solid var(--card);box-shadow:0 0 0 1px var(--gold)}
 .schemes{display:grid;grid-template-columns:repeat(3,1fr);margin-top:24px}
 .schemes article{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:4px 32px;border-left:1px solid var(--line)}.schemes article:first-child{padding-left:0;border:0}
 .schemes h3{font-size:1.4rem}.mon{color:var(--deep);font-weight:600}.from{color:var(--ink);font-weight:600;margin-top:auto}
-.vault{background:var(--tint)}.vh{display:flex;justify-content:space-between;align-items:center;gap:12px}.vault .btn.lg{margin-top:20px}
+.vault{background:var(--veil)}.vh{display:flex;justify-content:space-between;align-items:center;gap:12px}.vault .btn.lg{margin-top:20px}
 .vgrid{display:grid;grid-template-columns:1.1fr 1fr 1.2fr;gap:40px;margin-top:20px}.vgrid h3{margin-bottom:8px}
 .vgrid li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.vgrid b{color:var(--ink);font-weight:600;font-size:.94rem}.vgrid small{display:block;color:var(--mute)}
 footer{background:var(--card);border-top:1px solid var(--line);padding-block:28px}.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;font-size:.9rem}
@@ -133,7 +128,6 @@ dialog .row{margin-top:18px}.dlg-h{display:flex;justify-content:space-between;al
   .hero-in,.two{grid-template-columns:minmax(0,1fr)}.hero-in{padding-block:36px 72px;gap:64px}.c4{display:none}.c1{right:-26px;top:-44px}.s2{display:none}.stacks{right:0;width:94%}
   .cats{grid-template-columns:repeat(3,minmax(0,1fr))}:lang(ta) .cats button{font-size:.82rem}.prods{grid-template-columns:repeat(2,minmax(0,1fr))}
   .schemes,.vgrid{grid-template-columns:minmax(0,1fr);gap:28px}.schemes article{padding:28px 0 0;border:0;border-top:1px solid var(--line)}.schemes article:first-child{border:0;padding:0}
-  #sip .panel{order:2}
 }
 @media(max-width:640px){
   .upd,.user,.head .brand span:last-child,.head #sign{display:none}.nav-sign{display:block;margin-top:6px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);color:var(--deep);font-weight:600}.head-in{gap:8px}.acts{gap:3px}
