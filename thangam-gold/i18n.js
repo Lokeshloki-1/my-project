@@ -9,7 +9,7 @@ en: {
   lead:"Buy gold from ₹100 instantly with UPI, join a savings scheme, and redeem your gold as coins or jewellery.",
   buyNow:"Buy gold now", tick1:"BIS hallmarked", tick2:"PDF receipt for every payment",
   today:"Today's 24K rate", live:"Live", perGram:"/ gram",
-  shopH:"Shop by category", shopP:"Turn each piece, see its full price breakup, and pick the one you love.",
+  shopH:"Shop by category", shopT:"Our gold collection", allP:"Show all products", shopP:"Turn each piece, see its full price breakup, and pick the one you love.",
   p1d:"A raised lotus in 24K gold. A lovely gift.", p2d:"The rupee sign on a polished 24K coin.", p3d:"One bright stone held high on a slim band.", p4d:"Round beads and cut beads, strung by turns.", p5d:"A pair, with flowers and tiny red stones.", p6d:"Domed bells with a fringe of pearl drops.", p7d:"A deep red drop in a beaded gold frame.", p8d:"A carved leaf pattern, made for every day.",
   inCart:"In cart: {x}", breakup:"Price breakup", goldV:"Gold, {g} g of {k}K", making:"Making charge ({x}%)", makeTag:"{x}% making", price:"Price", all:"All", coin:"Coins", ring:"Rings", chain:"Chains", bangle:"Bangles", earring:"Earrings", pendant:"Pendants",
   shopNote:"Prices follow today's rate and include making charges and 3% GST.",
@@ -20,18 +20,16 @@ en: {
   youGet:"You get", value:"Gold value", gst:"GST (3%)", total:"Total to pay", totalPaid:"Total paid", payUpi:"Pay with UPI",
   errMin:"Enter at least ₹100 of gold.", errMax:"Enter ₹2,00,000 or less for one purchase.",
   daily:"Daily", weekly:"Weekly", monthly:"Monthly", months:"{x} months",
-  
-  
   schH:"Savings schemes", s1:"Thangam 11", s1d:"Pay the same amount for 11 months, then redeem it as jewellery.", s2:"Kalyanam", s2d:"A 24-month plan to build up wedding jewellery.", s3:"Kids' gold", s3d:"A 60-month plan for a child's future.",
   perMonth:"From {x} a month", join:"Join scheme", joined:"Joined",
   vH:"My Wallet", vBal:"Gold in your vault", vWorth:"Worth {x} at today's rate", vPlans:"Your plans", vHist:"Payments",
   noPlans:"No plans yet. Join a scheme to start one.", noHist:"No payments yet. Your first purchase will show up here.",
   outH:"Sign in to see your gold", outP:"Your vault, plans and receipts are kept in your account.",
-  receipt:"Receipt", print:"Print or save as PDF", tGold:"24K gold", tShop:"Shop order", stop:"Stop", sipName:"{f} SIP of {x}",
+  receipt:"Receipt", save:"Download PDF", saved:"Receipt saved.", saveNo:"This view cannot save files. Open the page in a browser and try again.", saveWait:"Please wait a moment, then try again.", tGold:"24K gold", tShop:"Shop order", stop:"Stop", sipName:"{f} SIP of {x}",
   cartEmpty:"Your cart is empty. Browse the shop to add something.", remove:"Remove", checkout:"Pay with UPI",
   confirmH:"Confirm payment", demoPay:"Demo: no real money is charged.", confirm:"Confirm payment", cancel:"Cancel",
   paid:"Payment done. {x}", inVault:"{x} is in your vault.", ordered:"Your order is placed.", schOn:"You joined {x}.", stopped:"Plan stopped.",
-  alert1:"Today's 24K rate is {x} per gram.", rcpt:"Payment receipt", no:"Receipt number", date:"Date", item:"Item", demoR:"Demo receipt. Not a tax invoice.",
+  alert1:"Today's 24K rate is {x} per gram.", rcpt:"Payment receipt", no:"Receipt number", date:"Date", item:"Item", demoR:"Demo receipt. No money was charged. Not a tax invoice.", paidBy:"Paid by", demoUpi:"UPI (demo)", rateAt:"{x} per gram", rcIncl:"Prices include making charges and 3% GST.",
   foot:"24K gold savings, coins and jewellery."
 },
 ta: {
@@ -43,7 +41,7 @@ ta: {
   lead:"₹100 முதல் UPI மூலம் உடனே தங்கம் வாங்குங்கள், சேமிப்புத் திட்டத்தில் சேருங்கள், நாணயமாகவோ நகையாகவோ பெறுங்கள்.",
   buyNow:"இப்போது வாங்க", tick1:"BIS ஹால்மார்க்", tick2:"ஒவ்வொரு கட்டணத்திற்கும் PDF ரசீது",
   today:"இன்றைய 24K விலை", live:"நேரடி", perGram:"/ கிராம்",
-  shopH:"வகை வாரியாக வாங்குங்கள்", shopP:"ஒவ்வொரு நகையையும் சுழற்றிப் பாருங்கள், முழு விலை விவரம் அறிந்து, பிடித்ததைத் தேர்ந்தெடுங்கள்.",
+  shopH:"வகை வாரியாக வாங்குங்கள்", shopT:"எங்கள் தங்க நகைகள்", allP:"அனைத்தையும் காட்டு", shopP:"ஒவ்வொரு நகையையும் சுழற்றிப் பாருங்கள், முழு விலை விவரம் அறிந்து, பிடித்ததைத் தேர்ந்தெடுங்கள்.",
   p1d:"24K தங்கத்தில் எழுந்து நிற்கும் தாமரை. அழகான பரிசு.", p2d:"பளபளக்கும் 24K நாணயத்தில் ரூபாய் சின்னம்.", p3d:"மெல்லிய வளையத்தில் ஒளிரும் ஒற்றைக் கல்.", p4d:"உருண்டை மணிகளும் செதுக்கிய மணிகளும் மாறி மாறி.", p5d:"பூ வேலைப்பாடும் சிறு சிவப்புக் கற்களும் கொண்ட ஜோடி.", p6d:"முத்துத் தொங்கல்கள் கொண்ட குடை ஜிமிக்கி.", p7d:"மணிச் சட்டத்தில் அடர் சிவப்புக் கல்.", p8d:"செதுக்கிய இலை வடிவம், தினமும் அணிய.",
   inCart:"கூடையில்: {x}", breakup:"விலை விவரம்", goldV:"தங்கம், {g} g ({k}K)", making:"செய்கூலி ({x}%)", makeTag:"செய்கூலி {x}%", price:"விலை", all:"அனைத்தும்", coin:"நாணயங்கள்", ring:"மோதிரங்கள்", chain:"சங்கிலிகள்", bangle:"வளையல்கள்", earring:"காதணிகள்", pendant:"பதக்கங்கள்",
   shopNote:"விலைகள் இன்றைய தங்க விலைப்படி. செய்கூலியும் 3% GST-யும் அடங்கும்.",
@@ -54,17 +52,15 @@ ta: {
   youGet:"உங்களுக்குக் கிடைப்பது", value:"தங்க மதிப்பு", gst:"GST (3%)", total:"செலுத்த வேண்டியது", totalPaid:"செலுத்திய தொகை", payUpi:"UPI மூலம் செலுத்து",
   errMin:"குறைந்தது ₹100 மதிப்புள்ள தங்கத்தை உள்ளிடுங்கள்.", errMax:"ஒரு முறைக்கு ₹2,00,000 அல்லது அதற்குக் குறைவாக உள்ளிடுங்கள்.",
   daily:"தினசரி", weekly:"வாராந்திர", monthly:"மாதாந்திர", months:"{x} மாதங்கள்",
-  
-  
   schH:"சேமிப்புத் திட்டங்கள்", s1:"தங்கம் 11", s1d:"11 மாதங்கள் ஒரே தொகையைச் செலுத்தி, பிறகு நகையாகப் பெறுங்கள்.", s2:"கல்யாணம்", s2d:"திருமண நகை சேர்க்க 24 மாதத் திட்டம்.", s3:"குழந்தைகள் தங்கம்", s3d:"குழந்தையின் எதிர்காலத்திற்கு 60 மாதத் திட்டம்.",
   perMonth:"மாதம் {x} முதல்", join:"திட்டத்தில் சேர்", joined:"சேர்ந்துவிட்டீர்கள்",
   vH:"என் வாலட்", vBal:"உங்கள் பெட்டகத்தில் உள்ள தங்கம்", vWorth:"இன்றைய மதிப்பு {x}", vPlans:"உங்கள் திட்டங்கள்", vHist:"கட்டணங்கள்",
   noPlans:"திட்டம் எதுவும் இல்லை. ஒரு திட்டத்தில் சேருங்கள்.", noHist:"கட்டணம் எதுவும் இல்லை. முதல் கொள்முதல் இங்கே தெரியும்.",
   outH:"உங்கள் தங்கத்தைப் பார்க்க உள்நுழையுங்கள்", outP:"பெட்டகம், திட்டங்கள், ரசீதுகள் உங்கள் கணக்கில் உள்ளன.",
-  receipt:"ரசீது", print:"அச்சிடு அல்லது PDF ஆக சேமி", tGold:"24K தங்கம்", tShop:"கடை ஆர்டர்", stop:"நிறுத்து", sipName:"{f} SIP, {x}",
+  receipt:"ரசீது", save:"PDF பதிவிறக்கு", saved:"ரசீது சேமிக்கப்பட்டது.", saveNo:"இங்கே கோப்பைச் சேமிக்க முடியவில்லை. உலாவியில் திறந்து மீண்டும் முயலுங்கள்.", saveWait:"சிறிது நேரம் கழித்து மீண்டும் முயலுங்கள்.", tGold:"24K தங்கம்", tShop:"கடை ஆர்டர்", stop:"நிறுத்து", sipName:"{f} SIP, {x}",
   cartEmpty:"கூடை காலியாக உள்ளது. கடையில் ஏதாவது சேருங்கள்.", remove:"நீக்கு", checkout:"UPI மூலம் செலுத்து",
   confirmH:"கட்டணத்தை உறுதிசெய்", demoPay:"டெமோ: உண்மையான பணம் எடுக்கப்படாது.", confirm:"உறுதிசெய்", cancel:"ரத்துசெய்",
   paid:"கட்டணம் முடிந்தது. {x}", inVault:"{x} உங்கள் பெட்டகத்தில் சேர்ந்தது.", ordered:"உங்கள் ஆர்டர் பதிவானது.", schOn:"{x} திட்டத்தில் சேர்ந்தீர்கள்.", stopped:"திட்டம் நிறுத்தப்பட்டது.",
-  alert1:"இன்றைய 24K விலை கிராமுக்கு {x}.", rcpt:"கட்டண ரசீது", no:"ரசீது எண்", date:"தேதி", item:"பொருள்", demoR:"டெமோ ரசீது. வரி விலைப்பட்டியல் அல்ல.",
+  alert1:"இன்றைய 24K விலை கிராமுக்கு {x}.", rcpt:"கட்டண ரசீது", no:"ரசீது எண்", date:"தேதி", item:"பொருள்", demoR:"டெமோ ரசீது. பணம் எடுக்கப்படவில்லை. வரி விலைப்பட்டியல் அல்ல.", paidBy:"செலுத்திய முறை", demoUpi:"UPI (டெமோ)", rateAt:"கிராமுக்கு {x}", rcIncl:"விலையில் செய்கூலியும் 3% GST-யும் அடங்கும்.",
   foot:"24K தங்கச் சேமிப்பு, நாணயங்கள், நகைகள்."
 }};

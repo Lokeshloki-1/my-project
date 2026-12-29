@@ -39,7 +39,17 @@ const cartTotal = () => cartLines().reduce((a, { p, n }) => a + price(p) * n, 0)
 
 let toastT;
 function toast(m) { const e = $("#toast"); e.textContent = m; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 3500); }
-function go(id) { $(id).scrollIntoView(); }
+// Pages: the address (#shop, #buy, ...) says which section is shown.
+const pages = $$("main > section"), siteTitle = document.title;
+function route() {
+  const id = location.hash.slice(1), page = pages.find(p => p.id === id) || pages[0];
+  pages.forEach(p => p.hidden = p !== page);
+  $$("#nav a").forEach(a => a.hash === "#" + page.id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.title = page === pages[0] ? siteTitle : `${t(page.id)} | ${t("brand")}`;
+  scrollTo({ top:0, behavior:"instant" });
+}
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+addEventListener("hashchange", () => { route(); $("#main").focus({ preventScroll:true }); });
 
 function quote() {
   const n = Number($("#amt").value.replace(/,/g, ""));
@@ -60,7 +70,8 @@ function drawBuy() {
   $("#quote").innerHTML = q.err ? rows([[t("youGet"), "–", "lead-row"]]) : rows([[t("youGet"), grams(q.g), "lead-row"], [t("value"), inr(q.value, 2)], [t("gst"), inr(q.gst, 2)], [t("total"), inr(q.total, 2), "sum"]]);
 }
 function drawShop() {
-  $("#cats").innerHTML = Object.entries(CATS).map(([c, id]) => `<button data-cat="${c}" aria-pressed="${cat === c}">${img(id)}${t(c)}</button>`).join("");
+  $$(".cats").forEach(e => e.innerHTML = Object.entries(CATS).map(([c, id]) => `<button data-cat="${c}" aria-pressed="${cat === c}">${img(id)}${t(c)}</button>`).join(""));
+  $("#allP").hidden = cat === "all";
   $("#prods").innerHTML = PRODUCTS.filter(p => cat === "all" || p.cat === cat).map(p => `<article><button class="pic" data-view="${p.id}" data-turn="${p.id}" aria-label="${t("view", { x:t(p.id) })}">${img(p.id)}${VIEWS[p.id] ? badge : ""}</button><h3>${t(p.id)}</h3><p class="desc">${t(p.id + "d")}</p><p>${p.k}K, ${p.g} g, ${t("makeTag", { x:pct(p) })}</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold sm" data-add="${p.id}"></button></div></article>`).join("");
   drawAdds();
 }
@@ -101,6 +112,7 @@ function draw() {
   $("#alerts").textContent = t("alert1", { x:inr(RATE.perGram, 2) });
   $("#user").hidden = !S.user; $$("#sign, .nav-sign").forEach(b => b.textContent = t(S.user ? "signout" : "signin"));
   if (S.user) { $(".uname").textContent = S.user.name; $(".ava").textContent = [...S.user.name][0].toUpperCase(); $("#user").setAttribute("aria-label", `${S.user.name}, ${t("mygold")}`); }
+  const open = pages.find(p => !p.hidden); if (open !== pages[0]) document.title = `${t(open.id)} | ${t("brand")}`;
   drawBuy(); drawShop(); drawCart(); drawSchemes(); drawVault();
 }
 const commit = () => { save(); draw(); };
@@ -112,19 +124,15 @@ function signedIn(action) { S.user ? action() : askSignIn(action); }
 function signOut() { S.saved = { ...S.saved, [S.user.phone]: { plans:S.plans, tx:S.tx } }; S.user = null; S.plans = []; S.tx = []; commit(); }
 function mobile(v) { const n = v.replace(/[\s()-]/g, "").replace(/^(\+91|91(?=\d{10}$)|0)/, ""); return /^[6-9]\d{9}$/.test(n) ? n : null; }
 function pay(p, list) { pending = p; $("#payBody").innerHTML = rows(list); $("#payDlg").showModal(); }
-function receipt(x) {
-  $("#receipt").innerHTML = `<h1>${t("brand")}</h1><h2>${t("rcpt")}</h2><dl>${rows([[t("no"), x.no], [t("date"), day(x.at)], [t("item"), txName(x)], ...(x.kind === "gold" ? [[t("value"), inr(x.value, 2)], [t("gst"), inr(x.gst, 2)]] : []), [t("totalPaid"), inr(x.total, 2), "sum"]])}</dl><p>${t("demoR")}</p>`;
-  $("#rcptBody").innerHTML = $("#receipt").innerHTML.replace(/h2>/g, "h3>").replace(/h1>/g, "h2>");
-  $("#printR").hidden = window.self !== window.top;   // printing is blocked inside another page
-  $("#rcptDlg").showModal();
-}
 function closeMenu() { $("#nav").classList.remove("open"); $("#menu").setAttribute("aria-expanded", false); }
 function closeAlerts() { $("#alerts").hidden = true; $("#bell").setAttribute("aria-expanded", false); }
 
 document.addEventListener("click", e => {
   if (!e.target.closest(".pop-wrap")) closeAlerts();
   if (e.target.matches("dialog")) { e.target.close(); return; }
-  if (e.target.closest("#nav a")) closeMenu();
+  if (e.target.closest(".skip")) { e.preventDefault(); $("#main").focus(); return; }
+  const link = e.target.closest("a[href^='#']");
+  if (link) { closeMenu(); if (link.hash === "#shop") { cat = "all"; drawShop(); } if (link.hash === location.hash) route(); }
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (d.lang) { S.lang = d.lang; commit(); }
@@ -134,31 +142,34 @@ document.addEventListener("click", e => {
   else if ("signin" in d) { S.user ? signOut() : askSignIn(); }
   else if (b.id === "cartBtn") $("#cartDlg").showModal();
   else if ("close" in d) b.closest("dialog").close();
-  else if ("goshop" in d) { $("#cartDlg").close(); go("#shop"); }
+  else if ("goshop" in d) { $("#cartDlg").close(); cat = "all"; drawShop(); go("#shop"); }
   else if (d.quick) { mode = "inr"; $("#amt").value = d.quick; drawBuy(); go("#buy"); }
   else if (d.mode && d.mode !== mode) { const q = quote(); mode = d.mode; $("#amt").value = q.err ? "" : mode === "g" ? q.g : q.value; drawBuy(); }
   else if (d.amt) { $("#amt").value = d.amt; drawBuy(); }
-  else if (d.cat) { cat = cat === d.cat ? "all" : d.cat; drawShop(); $(`[data-cat="${d.cat}"]`).focus({ preventScroll:true }); }
+  else if (d.cat && b.closest("#home")) { cat = d.cat; drawShop(); go("#shop"); }
+  else if (b.id === "allP") { cat = "all"; drawShop(); }
+  else if (d.cat) { cat = cat === d.cat ? "all" : d.cat; drawShop(); $(`#shop [data-cat="${d.cat}"]`).focus({ preventScroll:true }); }
   else if (d.view) { const p = PRODUCTS.find(p => p.id === d.view), b3 = parts(p);
     $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${t(p.id + "d")}</p><h3>${t("breakup")}</h3><dl>${rows([[t("goldV", { g:p.g, k:p.k }), inr(b3.gold)], [t("making", { x:pct(p) }), inr(b3.making)], [t("gst"), inr(b3.gst)], [t("price"), inr(price(p)), "sum"]])}</dl><button class="btn gold lg full" data-add="${p.id}">${t("add")}</button></div>`; $("#viewDlg").showModal(); if (VIEWS[p.id]) loadSheet(p.id).catch(() => {}); }
   else if (d.add) { if ($("#viewDlg").open) $("#viewDlg").close(); S.cart[d.add] = (S.cart[d.add] || 0) + 1; save(); drawCart(); toast(t("added", { x:t(d.add) })); }
   else if (d.q) { const n = S.cart[d.id] + +d.q; if (n > 0) S.cart[d.id] = n; else delete S.cart[d.id]; save(); drawCart(); ($(`[data-q="${d.q}"][data-id="${d.id}"]`) || $("#cartDlg [data-close]")).focus(); }
-  else if (b.id === "checkout") { $("#cartDlg").close(); signedIn(() => { const items = cartLines().map(({ p, n }) => ({ id:p.id, n })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }); }
+  else if (b.id === "checkout") { $("#cartDlg").close(); signedIn(() => { const items = cartLines().map(({ p, n }) => ({ id:p.id, n, each:price(p) })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }); }
   else if (d.join) signedIn(() => { const s = SCHEMES.find(s => s.id === d.join); if (!S.plans.some(p => p.id === s.id)) S.plans.push({ id:s.id, a:s.from, m:s.m }); commit(); toast(t("schOn", { x:t(s.id) })); });
   else if (d.stop) { S.plans.splice(+d.stop, 1); commit(); toast(t("stopped")); }
   else if (d.rcpt) receipt(S.tx[+d.rcpt]);
-  else if (b.id === "printR") window.print();
+  else if (b.id === "saveR") saveReceipt();
   else if (b.id === "payOk" && pending) {
-    const x = { ...pending, at:new Date().toISOString(), no:"TG" + Date.now() }; pending = null;
+    const x = { ...pending, at:new Date().toISOString(), no:"TG" + Date.now(), by:S.user }; pending = null;
     S.tx.unshift(x); if (x.kind === "shop") S.cart = {};
     $("#payDlg").close(); commit(); go("#mygold");
+    receipt(x);
     toast(t("paid", { x: x.kind === "gold" ? t("inVault", { x:grams(x.g) }) : t("ordered") }));
   }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { closeMenu(); closeAlerts(); } });
 $("#amt").addEventListener("input", drawBuy);
 $("#buyForm").addEventListener("submit", e => { e.preventDefault(); const q = quote(); if (q.err) { drawBuy(); $("#amt").focus(); return; }
-  signedIn(() => pay({ kind:"gold", ...q }, [[t("item"), `${t("tGold")}, ${grams(q.g)}`], [t("gst"), inr(q.gst, 2)], [t("total"), inr(q.total, 2), "sum"]])); });
+  signedIn(() => pay({ kind:"gold", ...q, rate:RATE.perGram }, [[t("item"), `${t("tGold")}, ${grams(q.g)}`], [t("gst"), inr(q.gst, 2)], [t("total"), inr(q.total, 2), "sum"]])); });
 $("#signForm").addEventListener("submit", e => {
   e.preventDefault(); const name = $("#uName").value.trim().replace(/\s+/g, " "), phone = mobile($("#uPhone").value);
   $("#nameErr").textContent = name ? "" : t("nameErr"); $("#phoneErr").textContent = phone ? "" : t("phoneErr");
@@ -207,14 +218,7 @@ document.addEventListener("keydown", e => { const d = { ArrowLeft:-1, ArrowRight
 // A band of light crosses the pictures once, when the shop first comes into view.
 new IntersectionObserver((seen, eye) => { if (seen.some(x => x.isIntersecting)) { $("#prods").classList.add("shine"); eye.disconnect(); setTimeout(() => $("#prods").classList.remove("shine"), 3000); } }, { threshold:.15 }).observe($("#prods"));
 
-// Highlight the nav link of the section in view.
-const links = $$("#nav a");
-function spy() {
-  const at = links.filter(a => $(a.hash).getBoundingClientRect().top < innerHeight * .4).pop() || links[0];
-  links.forEach(a => a === at ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
-}
-addEventListener("scroll", spy, { passive:true });
-draw(); spy();
+draw(); route();
 
 // Falling, spinning coins and glints on the cover behind the page.
 (() => {
