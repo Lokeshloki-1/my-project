@@ -27,7 +27,7 @@ public final class MainActivity extends Activity {
     private static final int TEXT = 0xFFECEFF6, DIM = 0xFF9AA3B8, ICE = 0xFF7FD4FF;
     private SharedPreferences saved;
     private TextView state, heard, reply, earNote;
-    private Button microphone, language, everywhere, brain, ear, awake;
+    private Button microphone, language, everywhere, brain, ear, awake, test;
     private boolean asked;
 
     @Override protected void onCreate(Bundle b) {
@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
         everywhere = button("Let Mark open apps from everywhere", v -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
         page.addView(everywhere);
         page.addView(brain = button("Add Gemini key, so Mark can answer questions", v -> settings()));
+        page.addView(test = button("Test Gemini", v -> { if (MarkService.current != null) MarkService.current.testGemini(); }));
         page.addView(awake = button("Do not let Android stop Mark", v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())))));
         page.addView(ear = button("Get \"Hey Mark\" for YouTube (" + Ear.MEGABYTES + " MB, once)", v -> { if (MarkService.current != null) MarkService.current.fetchEar(); }));
         page.addView(earNote = text(14, DIM));
@@ -123,6 +124,7 @@ public final class MainActivity extends Activity {
         microphone.setText(mark == null ? "Turn microphone on" : "Turn microphone off");
         language.setText("ta-IN".equals(saved.getString("language", "en-IN")) ? "I speak: தமிழ்" : "I speak: English");
         awake.setVisibility(getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? View.GONE : View.VISIBLE);
+        test.setVisibility(mark == null || saved.getString("key", "").isEmpty() ? View.GONE : View.VISIBLE);
         brain.setVisibility(saved.getString("key", "").isEmpty() ? View.VISIBLE : View.GONE);
         everywhere.setVisibility(Settings.canDrawOverlays(this) ? View.GONE : View.VISIBLE);
     }

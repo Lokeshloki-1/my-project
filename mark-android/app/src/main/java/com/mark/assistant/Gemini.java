@@ -7,8 +7,10 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.Scanner;
 
 /** Answers questions and understands unusual commands, with the owner's own Gemini key. */
@@ -17,6 +19,10 @@ final class Gemini {
     private static final String SCHEMA = "{\"type\":\"OBJECT\",\"required\":[\"action\",\"target\",\"reply\"],\"properties\":{"
         + "\"action\":{\"type\":\"STRING\",\"enum\":[\"none\",\"open\",\"play\",\"search_google\",\"search_youtube\",\"website\",\"volume\",\"media\",\"alarm\",\"timer\",\"home\",\"call\",\"whatsapp_call\",\"video_call\"]},"
         + "\"target\":{\"type\":\"STRING\"},\"reply\":{\"type\":\"STRING\"}}}";
+
+    static String base = "https://generativelanguage.googleapis.com/v1beta/"; // tests put their own server here
+    static String trail = "";          // what the last request met, for finding faults; never holds the key
+    private static String works;       // the model that answered last
 
     static final class Answer { String action = "none", target = "", reply = ""; }
 
@@ -35,26 +41,61 @@ final class Gemini {
             + "The microphone is always open, so a television or other people may be heard too. If the words are clearly not meant for you, leave reply empty with action none.";
         JSONObject body = new JSONObject().put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", rules))))
             .put("contents", contents).put("generationConfig", new JSONObject().put("maxOutputTokens", 2048)
-                .put("thinkingConfig", new JSONObject().put("thinkingLevel", "low"))
                 .put("responseMimeType", "application/json").put("responseSchema", new JSONObject(SCHEMA)));
+        trail = "";
         String problem = "Gemini did not answer. Please try again.";
-        for (String model : MODELS) {
-            HttpURLConnection c = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
-            try {
-                c.setConnectTimeout(8000); c.setReadTimeout(25000); c.setDoOutput(true);
-                c.setRequestProperty("content-type", "application/json");
-                c.setRequestProperty("x-goog-api-key", key);
-                c.getOutputStream().write(body.toString().getBytes(StandardCharsets.UTF_8));
-                int status = c.getResponseCode();
-                String text = read(status < 400 ? c.getInputStream() : c.getErrorStream());
-                if (status == 200) return answer(text);
-                if (status == 401 || status == 403 || text.toLowerCase().contains("api key")) throw new IllegalStateException("Gemini did not accept the key. Please check it in Settings.");
-                if (status == 429) problem = "Your Gemini quota is used up for now.";
-            } catch (java.io.IOException e) {
-                problem = "I can not reach Gemini. Please check the internet.";
-            } finally { c.disconnect(); }
+        LinkedHashSet<String> models = new LinkedHashSet<>();
+        if (works != null) models.add(works);
+        models.addAll(Arrays.asList(MODELS));
+        for (int round = 0; round < 2; round++) {
+            for (String model : models) {
+                for (boolean plain : new boolean[]{false, true}) { // some models do not know the thinking setting
+                    if (plain) body.getJSONObject("generationConfig").remove("thinkingConfig");
+                    else body.getJSONObject("generationConfig").put("thinkingConfig", new JSONObject().put("thinkingLevel", "low"));
+                    String[] got;
+                    try { got = send(key, "models/" + model + ":generateContent", body.toString()); } catch (java.io.IOException e) {
+                        trail += model + ": " + e.getClass().getSimpleName() + "; ";
+                        throw new IllegalStateException("I can not reach Gemini. Please check the internet.");
+                    }
+                    trail += model + ": " + got[0] + (got[0].equals("200") ? "" : " " + reason(got[1])) + "; ";
+                    if (got[0].equals("200")) { try { Answer a = answer(got[1]); works = model; return a; } catch (org.json.JSONException e) { trail += "answer not readable; "; break; } }
+                    if (got[0].equals("401") || got[0].equals("403") || got[1].toLowerCase().contains("api key")) throw new IllegalStateException("Gemini did not accept the key. Please check it in Settings.");
+                    if (got[0].equals("429")) problem = "Your Gemini quota is used up for now.";
+                    if (!got[0].equals("400")) break;
+                }
+            }
+            if (round == 0) { // none of the known names worked: ask Google which models this key may use
+                models = new LinkedHashSet<>();
+                try {
+                    JSONArray all = new JSONObject(send(key, "models?pageSize=200", null)[1]).getJSONArray("models");
+                    for (int k = all.length() - 1; k >= 0 && models.size() < 4; k--) {
+                        String name = all.getJSONObject(k).getString("name").replace("models/", "");
+                        if (name.matches("gemini-[0-9.]+-flash(-lite)?") && !Arrays.asList(MODELS).contains(name)) models.add(name);
+                    }
+                } catch (org.json.JSONException | java.io.IOException e) { break; }
+            }
         }
         throw new IllegalStateException(problem);
+    }
+
+    private static String reason(String text) {
+        try { String m = new JSONObject(text).getJSONObject("error").optString("message"); return m.length() > 160 ? m.substring(0, 160) : m; } catch (org.json.JSONException e) { return ""; }
+    }
+
+    /** The status and the text. Without a body it is a GET. */
+    private static String[] send(String key, String path, String body) throws java.io.IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
+        try {
+            c.setConnectTimeout(8000); c.setReadTimeout(25000);
+            c.setRequestProperty("x-goog-api-key", key);
+            if (body != null) {
+                c.setDoOutput(true);
+                c.setRequestProperty("content-type", "application/json");
+                c.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+            }
+            int status = c.getResponseCode();
+            return new String[]{String.valueOf(status), read(status < 400 ? c.getInputStream() : c.getErrorStream())};
+        } finally { c.disconnect(); }
     }
 
     private static Answer answer(String text) throws Exception {

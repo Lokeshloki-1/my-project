@@ -344,6 +344,24 @@ public final class MarkService extends Service implements RecognitionListener {
         } else if (attentive) ask(best);
     }
 
+    /** Asks Gemini one real question and says how it went. */
+    void testGemini() {
+        String key = saved.getString("key", "");
+        if (key.isEmpty()) { tell("There is no Gemini key yet. Paste it in Settings.", "Gemini key இன்னும் இல்ல. Settings-ல paste பண்ணுங்க."); return; }
+        thinking = true;
+        note("Testing Gemini");
+        work.execute(() -> {
+            String en, ta;
+            try {
+                String said = Gemini.ask(key, "Mark, what is two plus three?", new ArrayDeque<>()).reply;
+                en = "Gemini works. I asked what two plus three is, and it said: " + said;
+                ta = "Gemini வேலை செய்யுது. இனி கேள்வி கேளுங்க.";
+            } catch (Exception e) { en = ta = e instanceof IllegalStateException ? e.getMessage() : "Gemini gave no usable answer."; }
+            String a = en, b = ta;
+            main.post(() -> { thinking = false; remember("Gemini test: " + Gemini.trail); tell(a, b); });
+        });
+    }
+
     private void ask(String said) {
         String key = saved.getString("key", "");
         String plain = Commands.withoutName(said);
@@ -360,7 +378,8 @@ public final class MarkService extends Service implements RecognitionListener {
         work.execute(() -> {
             Gemini.Answer a = new Gemini.Answer();
             try { a = Gemini.ask(key, said, before); } catch (Exception e) {
-                Log.w(TAG, "Gemini: " + e.getClass().getSimpleName());
+                String met = e.getClass().getSimpleName() + ": " + Gemini.trail;
+                main.post(() -> remember("Gemini: " + met));
                 a.reply = e instanceof IllegalStateException ? e.getMessage() : "Gemini gave no usable answer. Please try again.";
             }
             Gemini.Answer out = a;
