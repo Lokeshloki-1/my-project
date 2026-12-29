@@ -34,9 +34,10 @@ window.ROBOT_TALK = (() => {
   let playing = null;
   function recorded(file, my) {
     return new Promise((res) => {
-      const a = playing = clip(file); let done = false, late = setTimeout(() => end(false), 4000);
+      const a = playing = clip(file); let done = false, at = 0, late = setTimeout(() => end(false), 4000);
+      const over = () => { if (my === turn && !a.ended && ((a.paused && document.hidden) || a.currentTime > at)) { at = a.currentTime; late = setTimeout(over, 1500); } else end(true); };      // it was held while the page was hidden: the rest is still to come
       const end = (ok) => { if (done) return; done = true; clearTimeout(late); a.onplaying = a.onended = a.onerror = a.onpause = null; if (!a.paused) a.pause(); if (my === turn) sound.on = false; res(ok); };
-      a.onplaying = () => { if (my !== turn) return end(true); clearTimeout(late); late = setTimeout(() => end(true), (a.duration || 20) * 1000 + 3000); sound.on = true; };
+      a.onplaying = () => { if (my !== turn) return end(true); clearTimeout(late); late = setTimeout(over, (a.duration || 20) * 1000 + 3000); sound.on = true; };
       a.onended = () => end(true); a.onerror = () => end(false); a.onpause = () => { if (my !== turn) end(true); };
       try { a.currentTime = 0; } catch (_) {} Promise.resolve(a.play()).catch(() => end(false));
     });
@@ -166,6 +167,25 @@ window.ROBOT_TALK = (() => {
     owed = !ok && caps.tts ? text : ""; status(ok ? "" : owed ? "Click once to hear me" : "No voice on this browser"); if (!talkingOn) return;
     if (window.ROBOT_CAMERA) await Promise.race([window.ROBOT_CAMERA.asked(), wait(15000)]); if (my === run && talkingOn) listen();      // one question at a time: first the camera, then the mic
   }
+  /* ---------- after her introduction she tells about the platform (robot-lines.js, "talk"), until you stop her: a touch, "stop", or a question ---------- */
+  let tale = 0, telt = false, echo = false; const HALT = /^((ok|okay|please|hey|lucy|stop|wait|enough|pause|quiet|skip|it|that|now|talking|podhum|podum|niruthu|nillu|போதும்|நிறுத்து|நிறுத்துங்க|ஸ்டாப்|வெயிட்|லூசி|லூசீ)( |$))+$/i, CUT = /(^| )(stop|wait|enough|pause|quiet|skip|lucy|lusy|bye|podhum|podum|niruthu|nillu)( |$)|நிறுத்து|போதும்|ஸ்டாப்|வெயிட்|லூசி/i;
+  const bits = (t) => t.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  // what is left of the words the mic heard without her own voice in front of them
+  function yours(t) { const w = bits(t), hers = " " + bits(spoken).join(" ") + " "; let from = 0; for (let i = w.length - 3; i >= 0; i--) if (hers.includes(" " + w.slice(i, i + 3).join(" ") + " ")) { from = i + 3; break; } return w.slice(from).join(" "); }
+  // is it really you, and not the end of her own sentence, badly heard
+  function cuts(q) { const w = bits(q), said = new Set(bits(spoken)), known = w.filter((x) => said.has(x)).length / (w.length || 1); return CUT.test(q) || (w.length > 1 && known <= 0.5 && !!SOFT.find(q)) || (w.length > 2 && known <= 0.5); }
+  async function tells(my, hello) {
+    const all = Object.keys(window.LINES.talk), en = tongue(hello) === "en"; telt = true; tale = my; answering = true; all.slice(1).forEach((t, i) => i < 1 && clip(window.LINES.talk[t]));
+    if (!en) { line("ai", hello); status(""); await speak(hello); }
+    for (let i = en ? 0 : 1; i < all.length - (en ? 0 : 1); i++) {
+      while (document.hidden && my === run) await wait(400); if (my !== run) return; hush(); spoken = all.slice(Math.max(0, i - 1), i + 2).join(" "); line("ai", all[i]); echo = true; if (live) { hearing = true; words = settled = ""; }
+      if (all[i + 1]) clip(window.LINES.talk[all[i + 1]]); history.length = 0; history.push(["(your introduction)", all[i]]); status("Speaking"); if (!await recorded(window.LINES.talk[all[i]], turn)) break; if (my !== run) return; await wait(300);
+    }
+    if (my !== run) return; tale = 0; hearing = echo = false; status(""); if (talkingOn) listen();
+  }
+  const telling = () => tale > 0 && tale === run;
+  // she stops at once and listens
+  function stops() { tale = 0; run++; hush(); status("Listening"); }
   // Claude's voice may only speak after a click on the page: what was not heard is said again at the next one
   let owed = "";
   addEventListener("click", () => { const text = owed, my = run; if (!text) return; setTimeout(async () => { if (owed !== text || my !== run || talkingOn || input.value) return; owed = ""; const ok = await speak(text); if (my === run) status(ok ? "" : "No voice just now"); }, 60); });
@@ -178,14 +198,14 @@ window.ROBOT_TALK = (() => {
   function ear(on) { clearTimeout(quiet); clearTimeout(watch); stopTape(); partly = ""; if (on) return; words = settled = ""; hearing = false; if (rec) { const r = rec; rec = null; try { r.abort(); } catch (_) {} } }
   function none(why) { talk(false); form.classList.add("nomic"); status(why); }      // the mic is shown crossed out; the box still comes only when it is asked for
   // no words on the page: only when you press the mic or Send yourself is a problem told, for a few seconds
-  let telling = 0; function tell() { form.classList.add("tell"); clearTimeout(telling); telling = setTimeout(() => form.classList.remove("tell"), 7000); }
+  let shown = 0; function tell() { form.classList.add("tell"); clearTimeout(shown); shown = setTimeout(() => form.classList.remove("tell"), 7000); }
   // nobody is here: only her name counts, everything else is dropped at once and goes nowhere
   function calls(q) { const rest = called(q); if (rest === null) { status(""); return heard(""); } wake(rest, tongue(q)); }
   async function wake(rest, own) {
     ending = told = false; if (window.ROBOT_CAMERA) window.ROBOT_CAMERA.off(); boxed(false); boot.classList.remove("talked"); const left = who === "robot" && up && window.ROBOT3D && window.ROBOT3D.leave; who = look = "lusy"; run++; ear(false); hush(); history.length = 0; log.textContent = ""; answering = true; const mine = own === "en" && hears !== "en" ? hears : own; const asks = rest.split(" ").length > 1, fly = left ? window.ROBOT3D.leave() : 0;
     if (!talkingOn && !halted) talk(true);                            // on her page the mic is always on
     const my = run; status(""); window.ROBOT_LUSY.load(); if (fly) { boot.classList.add("leaves"); const high = innerWidth < innerHeight ? 36 : 23, s = window.ROBOT3D.sky(); await wait(fly - 600); for (let i = 0; i < 24 && my === run && s.leave && s.h - s.seen < high; i++) await wait(100); boot.classList.remove("leaves"); } if (my !== run) return; boot.classList.add("gone"); const there = window.ROBOT_LUSY.show(asks);      // first Iron Man flies away, then she comes
-    setTimeout(() => { if (my !== run) return; if (asks) ask(rest); else say(T.hello(mine), my); }, asks ? Math.max(500, there - 1500) : there);      // she speaks when her ball has closed; a question is sent a little before
+    setTimeout(() => { if (my !== run) return; if (asks) ask(rest); else if (!telt && window.LINES && window.LINES.talk) tells(my, T.hello(mine)); else say(T.hello(mine), my); }, asks ? Math.max(500, there - 1500) : there);      // she speaks when her ball has closed; a question is sent a little before
   }
   // gesture control is over (its button, or your word): he says so and how to open Lucy, and goes on talking with you
   let ending = false, stood = 0;
@@ -204,11 +224,11 @@ window.ROBOT_TALK = (() => {
     let ended = 0; const bare = (t) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
     // his own voice coming back through the mic: nearly all of its words are the ones he has just said
     const own = (t) => { if (who === "robot" && begins(t) && !/\b(say|follow)\b/i.test(t)) return false; if (told && called(t) === "" && (bare(t).length < 3 || !bare(spoken).join(" ").includes(bare(t).join(" ")))) return false; const w = bare(t), said = new Set(bare(spoken)); return performance.now() - ended < (w.length > 2 ? 4000 : 900) && w.length > 0 && w.filter((x) => said.has(x)).length / w.length > 0.7; };
-    const send = () => { if (!hearing) return; const q = words; hearing = false; words = settled = ""; clearTimeout(quiet); heard(q); };
+    const send = () => { if (!hearing) return; let q = words; if (echo && HALT.test(plain(q))) q = ""; hearing = echo = false; words = settled = ""; clearTimeout(quiet); heard(q); };
     const got = (t, pause) => { words = t.trim(); clearTimeout(quiet); if ((who === "none" || told) && called(words) === "") pause = 450; if (words) quiet = setTimeout(send, pause); };
-    d.onPartial(({ text }) => { if (!hearing) return; if (text && own(text)) return; got(settled + " " + text, 900); });
-    d.onFinal(({ text }) => { if (!hearing) return; if (own(text)) return; settled = (settled + " " + text).trim(); got(settled, 350); });
-    openEar = () => { ended = performance.now(); hearing = true; words = settled = ""; status("Listening"); };
+    d.onPartial(({ text }) => { if (!hearing) return; if (echo) { text = yours(text); if (!text || (telling() && !cuts(text))) return; if (telling()) stops(); } else if (text && own(text)) return; got(settled + " " + text, 900); });
+    d.onFinal(({ text }) => { if (!hearing) return; if (echo) { text = yours(text); if (!text || (telling() && !cuts(text))) return; if (telling()) stops(); } else if (own(text)) return; settled = (settled + " " + text).trim(); got(settled, 350); });
+    openEar = () => { ended = performance.now(); hearing = true; echo = false; words = settled = ""; status("Listening"); };
     d.onState(({ state, reason }) => {
       if (state === "listening") { live = true; tap = false; if (talkingOn && !sound.on && !/^Thinking/.test(stateEl.textContent)) openEar(); else if (!talkingOn && up) shut(); return; }
       if (state !== "idle") return; const was = hearing, q = words; live = hearing = false; clearTimeout(quiet); if (reason === "stopped" || !talkingOn) return;
@@ -276,8 +296,8 @@ window.ROBOT_TALK = (() => {
   // any touch or swipe gives the mic back to Claude's listener
   addEventListener("pointerup", (e) => { if (!talkingOn || !up || live || !(tap || bySR) || answersNow() || partly || (e.target.closest && e.target.closest(".talk"))) return; tap = bySR = false; listen(); }, true);
   // Claude's listener opens only on a click: the next one, wherever it is
-  document.addEventListener("visibilitychange", () => { if (!talkingOn || !up || answersNow()) return; if (document.hidden) ear(false); else setTimeout(() => talkingOn && !document.hidden && !answersNow() && listen(), 500); });
-  addEventListener("click", (e) => { if (who !== "robot" && !talkingOn && !(e.target.closest && e.target.closest(".talk"))) { tap = false; talk(true); return listen(); } if (!tap) return; tap = false; if (talkingOn && !(e.target.closest && e.target.closest(".talk"))) listen(); }, true);
+  document.addEventListener("visibilitychange", () => { if (telling() && playing) { if (document.hidden) playing.pause(); else playing.play().catch(() => {}); return; } if (!talkingOn || !up || answersNow()) return; if (document.hidden) ear(false); else setTimeout(() => talkingOn && !document.hidden && !answersNow() && listen(), 500); });
+  addEventListener("click", (e) => { if (telling() && !(e.target.closest && e.target.closest(".talk, .soft"))) { tale = 0; tap = false; echo = false; if (!talkingOn) talk(true); return listen(); } if (who !== "robot" && !talkingOn && !(e.target.closest && e.target.closest(".talk"))) { tap = false; talk(true); return listen(); } if (!tap) return; tap = false; if (talkingOn && !(e.target.closest && e.target.closest(".talk"))) listen(); }, true);
   mic.addEventListener("click", () => { tell(); answering = true; if (talkingOn && !/^Tap/.test(stateEl.textContent)) { run++; hush(); return talk(false); } talk(true); listen(); });
   input.addEventListener("input", (e) => { if (e.isTrusted && talkingOn) talk(false); });
   form.addEventListener("submit", (e) => { e.preventDefault(); tell(); ask(input.value); });
@@ -298,8 +318,8 @@ window.ROBOT_TALK = (() => {
     end, sleep,
     // a tab was touched: she explains it
     present(a) { if (who !== "lusy") return; const my = ++run, text = SOFT.speech(a, own); ear(false); hush(); history.push([`(touched the tab ${SOFT.all[a.n].name})`, text]); if (history.length > 6) history.shift(); say(text, my); },
-    get who() { return who; }, get now() { return form.dataset.now || ""; }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
-    rest() { stood++; halted = false; up = ending = told = bySR = false; who = "robot"; boot.classList.remove("ended", "gest"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
+    get who() { return who; }, get now() { return form.dataset.now || ""; }, get tells() { return telling(); }, get trouble() { const s = stateEl.textContent; return /^(Tap|Click)|\bmic\b|voice/i.test(s) ? s : ""; },
+    rest() { stood++; halted = telt = false; up = ending = told = bySR = false; who = "robot"; boot.classList.remove("ended", "gest"); look = "armour"; window.ROBOT_LUSY.hide(true); run++; hush(); talk(false); boxed(false); boot.classList.remove("talks", "talked"); log.textContent = ""; history.length = 0; status(""); },
     change(to) { if (who === "lusy") return; look = to; if (up && who === "robot" && !ending) { ear(false); say(LOOKS[look].hello); } },
   };
 })();
