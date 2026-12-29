@@ -28,6 +28,9 @@ const floor4 = g => Math.floor(g * 1e4 + 1e-6) / 1e4;
 const grams = g => floor4(g).toFixed(4) + " g";
 const day = d => new Date(d).toLocaleDateString(S.lang === "ta" ? "ta-IN" : "en-GB", { day:"numeric", month:"short", year:"numeric" });
 const price = p => Math.round(p.g * RATE.perGram * p.k / 24 * (1 + p.making) * (1 + GST));
+// The parts of a product's price; they always add up to price(p).
+function parts(p) { const gold = Math.round(p.g * RATE.perGram * p.k / 24), making = Math.round(gold * p.making); return { gold, making, gst:price(p) - gold - making }; }
+const pct = p => Math.round(p.making * 100);
 const rows = o => o.map(([k, v, c = ""]) => `<div class="${c}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
 const img = id => `<img src="images/${id}.webp" width="840" height="840" alt="" loading="lazy">`;
 const badge = `<svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12c0 2.2-4 4-9 4s-9-1.8-9-4 4-4 9-4c2.5 0 4.7.4 6.3 1.1M18.8 5.5l.3 3.9-3.9.6"/></svg>`;
@@ -58,9 +61,13 @@ function drawBuy() {
 }
 function drawShop() {
   $("#cats").innerHTML = Object.entries(CATS).map(([c, id]) => `<button data-cat="${c}" aria-pressed="${cat === c}">${img(id)}${t(c)}</button>`).join("");
-  $("#prods").innerHTML = PRODUCTS.filter(p => cat === "all" || p.cat === cat).map(p => `<article><button class="pic" data-view="${p.id}" data-turn="${p.id}" aria-label="${t("view", { x:t(p.id) })}">${img(p.id)}${VIEWS[p.id] ? badge : ""}</button><h3>${t(p.id)}</h3><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn line sm" data-add="${p.id}" aria-label="${t("add")}: ${t(p.id)}">${t("add")}</button></div></article>`).join("");
+  $("#prods").innerHTML = PRODUCTS.filter(p => cat === "all" || p.cat === cat).map(p => `<article><button class="pic" data-view="${p.id}" data-turn="${p.id}" aria-label="${t("view", { x:t(p.id) })}">${img(p.id)}${VIEWS[p.id] ? badge : ""}</button><h3>${t(p.id)}</h3><p class="desc">${t(p.id + "d")}</p><p>${p.k}K, ${p.g} g, ${t("makeTag", { x:pct(p) })}</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold sm" data-add="${p.id}"></button></div></article>`).join("");
+  drawAdds();
 }
+// "Add to cart" turns into "In cart: 2" once a piece is in the cart.
+function drawAdds() { $$("#prods [data-add]").forEach(b => { const n = S.cart[b.dataset.add]; b.textContent = n ? t("inCart", { x:n }) : t("add"); b.classList.toggle("has", !!n); b.setAttribute("aria-label", `${t("add")}: ${t(b.dataset.add)}${n ? ` (${n})` : ""}`); }); }
 function drawCart() {
+  drawAdds();
   const L = cartLines(), n = L.reduce((a, l) => a + l.n, 0);
   $("#cartN").hidden = !n; $("#cartN").textContent = n;
   $("#cartBtn").setAttribute("aria-label", `${t("cart")} (${n})`);
@@ -132,8 +139,8 @@ document.addEventListener("click", e => {
   else if (d.mode && d.mode !== mode) { const q = quote(); mode = d.mode; $("#amt").value = q.err ? "" : mode === "g" ? q.g : q.value; drawBuy(); }
   else if (d.amt) { $("#amt").value = d.amt; drawBuy(); }
   else if (d.cat) { cat = cat === d.cat ? "all" : d.cat; drawShop(); $(`[data-cat="${d.cat}"]`).focus({ preventScroll:true }); }
-  else if (d.view) { const p = PRODUCTS.find(p => p.id === d.view);
-    $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold" data-add="${p.id}">${t("add")}</button></div></div>`; $("#viewDlg").showModal(); if (VIEWS[p.id]) loadSheet(p.id).catch(() => {}); }
+  else if (d.view) { const p = PRODUCTS.find(p => p.id === d.view), b3 = parts(p);
+    $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${t(p.id + "d")}</p><h3>${t("breakup")}</h3><dl>${rows([[t("goldV", { g:p.g, k:p.k }), inr(b3.gold)], [t("making", { x:pct(p) }), inr(b3.making)], [t("gst"), inr(b3.gst)], [t("price"), inr(price(p)), "sum"]])}</dl><button class="btn gold lg full" data-add="${p.id}">${t("add")}</button></div>`; $("#viewDlg").showModal(); if (VIEWS[p.id]) loadSheet(p.id).catch(() => {}); }
   else if (d.add) { if ($("#viewDlg").open) $("#viewDlg").close(); S.cart[d.add] = (S.cart[d.add] || 0) + 1; save(); drawCart(); toast(t("added", { x:t(d.add) })); }
   else if (d.q) { const n = S.cart[d.id] + +d.q; if (n > 0) S.cart[d.id] = n; else delete S.cart[d.id]; save(); drawCart(); ($(`[data-q="${d.q}"][data-id="${d.id}"]`) || $("#cartDlg [data-close]")).focus(); }
   else if (b.id === "checkout") { $("#cartDlg").close(); signedIn(() => { const items = cartLines().map(({ p, n }) => ({ id:p.id, n })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }); }
@@ -196,6 +203,9 @@ document.addEventListener("pointerup", letGo); document.addEventListener("pointe
 document.addEventListener("click", e => { if (dragged) { dragged = false; if (e.target.closest("[data-turn]")) { e.stopPropagation(); e.preventDefault(); } } }, true);
 document.addEventListener("dragstart", e => { if (e.target.closest("[data-turn]")) e.preventDefault(); });
 document.addEventListener("keydown", e => { const d = { ArrowLeft:-1, ArrowRight:1 }[e.key], el = e.target.closest?.(".stage3d[data-turn]"); if (!d || !el) return; e.preventDefault(); turner(el).then(T => T?.set(T.pos + d)); });
+
+// A band of light crosses the pictures once, when the shop first comes into view.
+new IntersectionObserver((seen, eye) => { if (seen.some(x => x.isIntersecting)) { $("#prods").classList.add("shine"); eye.disconnect(); setTimeout(() => $("#prods").classList.remove("shine"), 3000); } }, { threshold:.15 }).observe($("#prods"));
 
 // Highlight the nav link of the section in view.
 const links = $$("#nav a");
