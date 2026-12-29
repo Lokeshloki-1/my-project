@@ -240,6 +240,114 @@ def p4():
         d += L
     tube([(p.x, p.y, .057) for p in path[::150][:-1]], .012, cyclic=True)
     cam((.5, -4.9, 4.6), (0, -.08, .05), 68, f=8)
+def poly(pts, r, m="gold", parent=None, cyclic=False):
+    """Like tube, for long lines given by many points."""
+    c = bpy.data.curves.new("c", "CURVE"); c.dimensions = "3D"; c.bevel_depth = r; c.bevel_resolution = 4; c.use_fill_caps = True
+    s = c.splines.new("POLY"); s.points.add(len(pts) - 1); s.use_cyclic_u = cyclic
+    for p, q in zip(s.points, pts): p.co = (*q, 1)
+    s.use_smooth = True; c.materials.append(M[m]); return link(bpy.data.objects.new("poly", c), parent)
+def p9():   # ten gram bar
+    W, H, h, C = .68, 1.12, .085, .13; e = empty(loc=(0, 0, H*sin(rad(78 if TURN else 68)) + h*cos(rad(78 if TURN else 68))), rot=(rad(78 if TURN else 68), 0, rad(18)))
+    def outline(inset):
+        c = max(.02, C - inset); return [(sx*(W - inset - c) + c*cos(a), sy*(H - inset - c) + c*sin(a)) for k, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))) for a in [(k + i/20)*pi/2 for i in range(21)]]
+    prof = [(.085, .02 - h), (.075, -h), (.03, -h), (.012, .012 - h), (0, .03 - h), (0, h - .03), (.012, h - .012), (.03, h), (.075, h), (.085, h - .02)]; n = 84
+    vs = [(x, y, z) for i, z in prof for x, y in outline(i)]
+    fs = [(j*n + i, j*n + (i + 1) % n, (j + 1)*n + (i + 1) % n, (j + 1)*n + i) for j in range(len(prof) - 1) for i in range(n)] + [tuple(reversed(range(n))), tuple(range((len(prof) - 1)*n, len(prof)*n))]
+    o = add(vs, fs, "coin", smooth=False, parent=e)
+    for ry in (0, pi):
+        b = empty(parent=e, rot=(0, ry, 0)); z = h - .018; f = empty(parent=b, loc=(0, .56, z - .01))
+        for n2, L, w, sp, up in ((5, .36, .085, 72, 0), (4, .34, .085, 46, .012), (3, .3, .08, 20, .024)):
+            for i in range(n2): petal(L, w, .035, "coin", parent=f, loc=(0, 0, up), rot=(0, 0, rad(-sp + 2*sp*i/(n2 - 1))))
+        text("THANGAM", .2, "fraunces", .035, "gold", b, (0, .35, z)); text("10 g", .46, "fraunces", .045, "gold", b, (0, -.06, z))
+        text("24K GOLD", .19, "inter", .035, "gold", b, (0, -.51, z)); text("999.9", .24, "inter", .035, "gold", b, (0, -.8, z))
+        for y in (.17, -.32): poly([(-.44, y, z), (.44, y, z)], .012, "coin", b)
+    cam((.3, -5.6, 2.2), (0, 0, 1.0), 62, key=(3.6, 190))
+def p10():   # ruby in a ring of diamonds
+    e = empty(loc=(0, 0, 1.06), rot=(rad(90), 0, rad(30))); band(1, .13, .06, taper=lambda a: 1 - .3*max(0, sin(a))**6, parent=e)
+    h = empty(parent=e, loc=(0, 1.26, 0), rot=(rad(-82), 0, 0))
+    lathe([(.02, -.2), (.2, -.2), (.34, -.12), (.52, -.03), (.545, 0), (.53, .03), (.3, .0), (.02, -.02)], parent=h, n=160)
+    gem("ruby", parent=h, loc=(0, 0, .12), scale=.29, rot=(0, 0, .2)); torus(.3, .028, parent=h, loc=(0, 0, .085), nu=90)
+    for i in range(12):
+        a = i/12*2*pi; gem(parent=h, loc=(.42*cos(a), .42*sin(a), .075), scale=.1, rot=(0, 0, i)); b = a + pi/12
+        for r in (.355, .5): ball(.026, (r*cos(b), r*sin(b), .085), parent=h)
+    for i in range(4): a = i/4*2*pi + .6; ball(.045, (.285*cos(a), .285*sin(a), .16), parent=h)
+    for s in (-1, 1):
+        for i in range(4): a = pi/2 + s*(.42 + i*.13); gem(parent=e, loc=(1.05*cos(a), 1.05*sin(a), 0), rot=Euler((0, rad(90), a)).to_matrix().to_euler(), scale=.062)
+    cam((.5, -6.4, 3.5), (0, 0, 1.12), 62)
+def loop(r, n):
+    return [Vector((*r(i/n*2*pi), 0)) for i in range(n)]
+def p11():   # rope chain
+    P = loop(lambda a: ((1.36 + .2*cos(2*a + .5) + .08*sin(3*a))*cos(a), (1.36 + .2*cos(2*a + .5) + .08*sin(3*a))*sin(a)), 2400); L = sum((b - a).length for a, b in zip(P, P[1:] + P[:1])); turns = round(L/.4); n = len(P)
+    for s in range(3):
+        pts = []
+        for i, p in enumerate(P):
+            t = (P[(i + 1) % n] - P[i - 1]).normalized(); q = i/n*turns*2*pi + s*2*pi/3; pts.append(p + Vector((-t.y, t.x, 0))*.052*cos(q) + Vector((0, 0, .118 + .052*sin(q))))
+        poly(pts, .058, cyclic=True)
+    e = empty(loc=(P[1500].x, P[1500].y, .125), rot=(0, 0, math.atan2(*reversed((P[1510] - P[1490]).xy))))
+    lathe([(.02, -.24), (.12, -.23), (.145, -.19), (.125, -.15), (.125, .15), (.145, .19), (.12, .23), (.02, .24)], "gold", 80, parent=e, rot=(0, rad(90), 0))
+    cam((.5, -4.9, 4.6), (0, -.05, .05), 66, f=8)
+def p12():   # open bangle with a twist
+    A = rad(17); R = 1.42; at = lambda u: -pi/2 + A + u*(2*pi - 2*A)
+    def f(u, v):
+        a, b = at(u), v*2*pi; r = .15*(1 + .17*cos(3*(b + 9*a)))*(1 - .12*abs(2*u - 1)**6); q = R + r*cos(b); return (q*cos(a), q*sin(a), .19 + r*sin(b))
+    add(*grid(f, 1100, 72, False, True), "gold")
+    for u, s in ((0, -1), (1, 1)):
+        a = at(u); e = empty(loc=(R*cos(a), R*sin(a), .2), rot=(0, 0, a + s*pi/2))   # local X points out of the open end
+        for x, rr, w in ((-.02, .165, .035), (.05, .185, .03)): torus(rr, w, parent=e, loc=(x, 0, 0), rot=(0, rad(90), 0), nu=80)
+        for i in range(18): b = i/18*2*pi; ball(.027, (.095, .165*cos(b), .165*sin(b)), parent=e)
+        ball(.155, (.09, 0, 0), "rubycab", e, (.75, 1, 1))
+    cam((.25, -6.4, 3.9), (0, -.1, .15), 66)
+def rod(): tube([(-3, 0, 3.32), (0, 0, 3.32), (3, 0, 3.32)], .045, "satin")["fixed"] = 1
+def hook(e, z): tube([(0, .09, 3.0), (0, .1, 3.25), (0, 0, 3.39), (0, -.1, 3.25), (0, -.1, z)], .02, parent=e)
+def p13():   # hoops with beads
+    rod()
+    for x, ry in ((-.86, .3), (.86, -.25)):
+        e = empty(loc=(x, 0, 0), rot=(0, 0, ry)); hook(e, 3.08); c = empty(parent=e, loc=(0, -.1, 2.4), rot=(rad(90), 0, 0)); R = .62
+        torus(R, .042, parent=c, nu=200); torus(.05, .015, parent=c, loc=(0, R + .06, 0), rot=(0, rad(90), 0), nu=40)
+        for i in range(17):
+            a = rad(-90 + (i - 8)*13.5); k = 1 - abs(i - 8)/11; ball(.045 + .05*k, (R*cos(a), R*sin(a), 0), parent=c)
+            if i % 2 == 0 and abs(i - 8) < 6:
+                r = R + .068 + .05*k; torus(.032, .011, parent=c, loc=(r*cos(a), r*sin(a), 0), rot=(rad(90), 0, a), nu=24, nv=8); ball(.052, ((r + .078)*cos(a), (r + .078)*sin(a), 0), "rubycab" if i % 4 == 0 else "gold", c)
+        for s in (-1, 1): ball(.055, (s*R, 0.12, 0), parent=c)
+    cam((.1, -7.6, 2.6), (0, 0, 2.5), 69, wall=1.6, f=9)
+def p14():   # sun pendant
+    root = empty(loc=(0, 0, 2.1), rot=(rad(90), 0, 0))
+    lathe([(.02, -.09), (.6, -.09), (.66, -.06), (.67, -.02), (.62, .0), (.02, .0)], parent=root)
+    for i in range(16): a = i/16*2*pi; petal(.3, .12, .07, parent=root, loc=(.6*cos(a), .6*sin(a), -.05), rot=(0, 0, a - pi/2)); ball(.035, (.93*cos(a), .93*sin(a), -.03), parent=root)
+    flower(root, (0, 0, .02), (0, 0, 0), .46, 12); torus(.53, .025, parent=root, loc=(0, 0, .02))
+    for i in range(32): a = i/32*2*pi; ball(.034, (.6*cos(a), .6*sin(a), .02), parent=root)
+    torus(.04, .012, parent=root, loc=(0, -1.0, -.03), rot=(0, rad(90), 0), nu=30); ball(.13, (0, -1.19, -.03), "pearl", root, (1, 1.15, 1)); ball(.04, (0, -1.05, -.03), parent=root, scale=(1.3, .8, 1.3)); ball(.03, (0, -1.36, -.03), parent=root)
+    torus(.09, .026, parent=root, loc=(0, 1.02, -.03), rot=(0, rad(35), 0), nu=50); band(.13, .075, .025, 80, parent=root, loc=(0, 1.2, 0), rot=(0, rad(90), 0))
+    for s in (-1, 1): links([(s*x, y, -.03) for x, y in ((.0, 1.22), (.15, 1.44), (.34, 1.74), (.56, 2.14), (.8, 2.7), (1.0, 3.4), (1.1, 4.6))], .05, .104, parent=root)
+    cam((.9, -7, 2.3), (0, 0, 1.92), 80, wall=1.6, f=9)
+def p15():   # kasu malai, the coin necklace
+    ov = lambda r: loop(lambda a: (r*cos(a), r*1.06*sin(a)), 3000)
+    for r, b in ((1.02, .046), (1.13, .034)):
+        P = ov(r); d = nxt = 0
+        for p, q in zip(P, P[1:]):
+            if d >= nxt and 2*pi*r*1.03 - d > b: ball(b, (p.x, p.y, .06), parent=None); nxt += b*2.02
+            d += (q - p).length
+    N = 24
+    for i in range(N):
+        a = -pi/2 + (i + .5)/N*2*pi; big = abs(i + .5 - N/2) > N/2 - 1
+        if big: continue
+        e = empty(loc=(1.36*cos(a), 1.36*1.06*sin(a), .06 + .012*(i % 2)), rot=(rad(5)*sin(a), -rad(5)*cos(a), a + pi/2), scale=.205)
+        lathe([(.02, .06), (.84, .06), (.88, .1), (.97, .1), (1, .06), (1, -.06), (.02, -.06)], "coin", 120, parent=e); flower(e, (0, 0, .06), (0, 0, 0), .7, 8, "gold")
+        ball(.16, (0, 1.12, .02), parent=e)
+    e = empty(loc=(0, -1.5, .08), scale=.36); lathe([(.02, .08), (.9, .08), (.95, .13), (1, .08), (1, -.12), (.02, -.12)], parent=e); flower(e, (0, 0, .09), (0, 0, 0), .72, 10)
+    for i in range(26): b = i/26*2*pi; ball(.075, (1.02*cos(b), 1.02*sin(b), .04), parent=e)
+    cam((.4, -5.1, 5.0), (0, -.16, .05), 66, f=8)
+def p16():   # pearl drops
+    rod()
+    for x, ry in ((-.66, .25), (.66, -.2)):
+        e = empty(loc=(x, 0, 0), rot=(0, 0, ry)); hook(e, 2.86); flower(e, (0, -.1, 2.78), (rad(90), 0, 0), .24, 8)
+        for i in range(16): a = i/16*2*pi; ball(.028, (.25*cos(a), -.1, 2.78 + .25*sin(a)), parent=e)
+        torus(.25, .016, parent=e, loc=(0, -.09, 2.78), rot=(rad(90), 0, 0)); c = empty(parent=e, loc=(0, -.09, 0))
+        for k, z in enumerate((2.45, 2.36, 2.27)): torus(.05, .015, parent=c, loc=(0, 0, z), rot=(rad(90), 0, 0 if k % 2 else rad(90)), nu=36, nv=12)
+        lathe([(.02, 2.21), (.05, 2.2), (.07, 2.15), (.1, 2.12), (.2, 2.04), (.275, 1.93), (.285, 1.9), (.27, 1.9), (.02, 2.0)], "gold", 160, lambda i, j, r: r*(1 + .05*abs(sin(i/160*pi*10))) if j > 2 else r, parent=c)
+        for i in range(20): a = i/20*2*pi; ball(.026, (.285*cos(a), .285*sin(a), 1.9), parent=c)
+        ball(.32, (0, 0, 1.76), "pearl", c, (1, 1, 1.1)); ball(.05, (0, 0, 1.38), parent=c)
+    cam((.1, -7.6, 2.45), (0, 0, 2.38), 84, wall=1.6, f=9)
 def coin():
     rupee(empty(rot=(rad(80), 0, rad(-14)))); cam((0, -6, .5), (0, 0, 0), 85, floor=False)
 def stacks():
@@ -301,9 +409,9 @@ def render(name):
     r.use_persistent_data = True; parts = [o for o in sc.objects if not o.parent and o.type not in ("CAMERA", "LIGHT") and "fixed" not in o]
     pivots = []
     for o in parts:
-        p = empty(loc=(o.location.x, o.location.y, 0) if name == "p6" else (0, 0, 0)); o.location -= p.location; o.parent = p; pivots.append(p)
+        p = empty(loc=(o.location.x, o.location.y, 0) if name in ("p6", "p13", "p16") else (0, 0, 0)); o.location -= p.location; o.parent = p; pivots.append(p)
     # The solitaire ring looks the same after half a turn, so half the views are enough.
     for i in range(TURN // 2 if name == "p3" else TURN):
         for p in pivots: p.rotation_euler.z = i/TURN*2*pi
         r.filepath = os.path.join(OUT, f"{name}_{i:02}.png"); bpy.ops.render.render(write_still=True)
-for n in WANT or ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "coin", "stacks"]: render(n)
+for n in WANT or ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "coin", "stacks"]: render(n)

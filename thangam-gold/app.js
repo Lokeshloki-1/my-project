@@ -2,16 +2,20 @@
 const RATE = { perGram: 11416.87, updated: "2026-12-28" };
 const GST = 0.03;
 const PRODUCTS = [
-  { id:"p1", cat:"coin", g:1, k:24, making:.03 }, { id:"p3", cat:"ring", g:3.2, k:22, making:.14 },
-  { id:"p5", cat:"bangle", g:16, k:22, making:.12 }, { id:"p6", cat:"earring", g:6.5, k:22, making:.16 },
-  { id:"p2", cat:"coin", g:5, k:24, making:.02 }, { id:"p4", cat:"chain", g:8, k:22, making:.1 },
-  { id:"p7", cat:"pendant", g:2.8, k:22, making:.15 }, { id:"p8", cat:"ring", g:2, k:22, making:.1 },
+  { id:"p1", cat:"coin", g:1, k:24, making:.03 }, { id:"p15", cat:"chain", g:24, k:22, making:.15 },
+  { id:"p10", cat:"ring", g:3.6, k:22, making:.16 }, { id:"p6", cat:"earring", g:6.5, k:22, making:.16 },
+  { id:"p5", cat:"bangle", g:16, k:22, making:.12 }, { id:"p14", cat:"pendant", g:4.2, k:22, making:.15 },
+  { id:"p9", cat:"coin", g:10, k:24, making:.02 }, { id:"p3", cat:"ring", g:3.2, k:22, making:.14 },
+  { id:"p16", cat:"earring", g:5, k:22, making:.15 }, { id:"p11", cat:"chain", g:12, k:22, making:.1 },
+  { id:"p7", cat:"pendant", g:2.8, k:22, making:.15 }, { id:"p12", cat:"bangle", g:14, k:22, making:.12 },
+  { id:"p2", cat:"coin", g:5, k:24, making:.02 }, { id:"p13", cat:"earring", g:4.4, k:22, making:.14 },
+  { id:"p4", cat:"chain", g:8, k:22, making:.1 }, { id:"p8", cat:"ring", g:2, k:22, making:.1 },
 ];
 // Category -> product whose picture stands for it. Pictures are images/<product id>.webp
 const CATS = { coin:"p1", ring:"p3", chain:"p4", bangle:"p5", earring:"p6", pendant:"p7" };
 const SCHEMES = [{ id:"s1", from:1000, m:11 }, { id:"s2", from:2500, m:24 }, { id:"s3", from:500, m:60 }];
 // Drag to rotate: number of views in images/turn/<id>.webp (5 per row) and how many make a full turn.
-const VIEWS = { p1:30, p2:30, p3:15, p4:30, p5:30, p6:30, p7:30, p8:30 }, FULL = 30;
+const VIEWS = { p1:30, p2:30, p3:15, p4:30, p5:30, p6:30, p7:30, p8:30, p9:30, p10:30, p11:30, p12:30, p13:30, p14:30, p15:30, p16:30 }, FULL = 30;
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const KEY = "thangam-gold";
