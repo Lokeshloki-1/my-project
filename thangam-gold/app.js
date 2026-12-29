@@ -143,7 +143,7 @@ document.addEventListener("click", e => {
   else if (d.freq) { freq = d.freq; drawSip(); }
   else if (d.cat) { cat = cat === d.cat ? "all" : d.cat; drawShop(); $(`[data-cat="${d.cat}"]`).focus({ preventScroll:true }); }
   else if (d.view) { const p = PRODUCTS.find(p => p.id === d.view);
-    $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold" data-add="${p.id}">${t("add")}</button></div></div>`; $("#viewDlg").showModal(); showOff($("#viewBody .stage3d")); }
+    $("#viewBody").innerHTML = `<div class="stage3d" data-turn="${p.id}"${VIEWS[p.id] ? ` tabindex="0" role="slider" aria-label="${t("turn", { x:t(p.id) })}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"` : ""}>${img(p.id)}${VIEWS[p.id] ? `<span class="hint">${badge}${t("drag")}</span>` : ""}</div><div class="vtext"><h2 id="viewH">${t(p.id)}</h2><p>${p.k}K, ${p.g} g</p><div class="buyline"><strong>${inr(price(p))}</strong><button class="btn gold" data-add="${p.id}">${t("add")}</button></div></div>`; $("#viewDlg").showModal(); if (VIEWS[p.id]) loadSheet(p.id).catch(() => {}); }
   else if (d.add) { if ($("#viewDlg").open) $("#viewDlg").close(); S.cart[d.add] = (S.cart[d.add] || 0) + 1; save(); drawCart(); toast(t("added", { x:t(d.add) })); }
   else if (d.q) { const n = S.cart[d.id] + +d.q; if (n > 0) S.cart[d.id] = n; else delete S.cart[d.id]; save(); drawCart(); ($(`[data-q="${d.q}"][data-id="${d.id}"]`) || $("#cartDlg [data-close]")).focus(); }
   else if (b.id === "checkout") { $("#cartDlg").close(); signedIn(() => { const items = cartLines().map(({ p, n }) => ({ id:p.id, n })); const total = cartTotal(); pay({ kind:"shop", items, total }, [[t("item"), items.map(i => `${t(i.id)} × ${i.n}`).join(", ")], [t("total"), inr(total, 2), "sum"]]); }); }
@@ -176,46 +176,38 @@ $("#signForm").addEventListener("submit", e => {
 });
 
 // ---------- Drag to rotate ----------
-const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const sheetUrl = id => `images/turn/${id}.webp`, sheets = {};
 const loadSheet = id => sheets[id] ??= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = sheetUrl(id); });
 async function turner(el) {   // puts the views over the still picture, once
   if (el.turner) return el.turner;
   const id = el.dataset.turn, n = VIEWS[id]; if (!n) return null;
-  let pic; try { pic = await loadSheet(id); } catch { delete sheets[id]; return null; }
+  let pic; try { pic = await loadSheet(id); } catch { sheets[id] = undefined; return null; }
   if (el.turner) return el.turner;
   const cv = document.createElement("canvas"), side = pic.width / 5; cv.width = cv.height = side; el.append(cv);
   const c = cv.getContext("2d"); let shown = -1;
-  const T = { pos:0, speed:0, raf:0, set(v) { T.pos = ((v % FULL) + FULL) % FULL; const f = Math.floor(T.pos) % n;
+  const T = { pos:0, set(v) { T.pos = ((v % FULL) + FULL) % FULL; const f = Math.floor(T.pos) % n;
     if (f !== shown) { shown = f; c.drawImage(pic, f % 5 * side, Math.floor(f / 5) * side, side, side, 0, 0, side, side); }
-    if (el.getAttribute("role") === "slider") el.setAttribute("aria-valuenow", Math.round(T.pos / FULL * 360) % 360); },
-    stop() { cancelAnimationFrame(T.raf); },
-    glide() { T.stop(); if (reduce.matches) return; const step = () => { T.speed *= .9; T.set(T.pos + T.speed); if (Math.abs(T.speed) > .02 && el.isConnected) T.raf = requestAnimationFrame(step); }; step(); } };
+    if (el.getAttribute("role") === "slider") el.setAttribute("aria-valuenow", Math.round(T.pos / FULL * 360) % 360); } };
   T.set(0); return el.turner = T;
 }
-async function showOff(el) {   // one slow turn when the large view opens
-  const T = await turner(el); if (!T || reduce.matches || el.dataset.held) return;
-  const t0 = performance.now(), step = now => { const k = Math.min((now - t0) / 4500, 1); T.set(FULL * (1 - (1 - k) ** 2)); if (k < 1 && el.isConnected) T.raf = requestAnimationFrame(step); };
-  T.raf = requestAnimationFrame(step);
-}
 let held = null, dragged = false;
-document.addEventListener("pointerover", e => { const el = e.target.closest("[data-turn]"); if (el && VIEWS[el.dataset.turn]) loadSheet(el.dataset.turn).catch(() => delete sheets[el.dataset.turn]); });
+document.addEventListener("pointerover", e => { const el = e.target.closest("[data-turn]"); if (el && VIEWS[el.dataset.turn]) loadSheet(el.dataset.turn).catch(() => {}); });
 document.addEventListener("pointerdown", e => {
   dragged = false; const el = e.target.closest("[data-turn]"); if (!el || e.button || !VIEWS[el.dataset.turn]) return;
-  el.dataset.held = 1; held = { el, id:e.pointerId, x0:e.clientX, x:e.clientX }; el.turner?.stop(); turner(el);
+  held = { el, id:e.pointerId, x0:e.clientX, x:e.clientX }; turner(el);
 });
 document.addEventListener("pointermove", e => {
   if (!held || e.pointerId !== held.id) return;
   if (!dragged && Math.abs(e.clientX - held.x0) < 6) return;
   if (!dragged) { dragged = true; held.el.setPointerCapture(e.pointerId); held.el.classList.add("turning"); }
   const T = held.el.turner, dx = e.clientX - held.x; held.x = e.clientX; if (!T) return;
-  T.speed = dx / held.el.clientWidth * FULL * .9; held.at = performance.now(); T.set(T.pos + T.speed);
+  T.set(T.pos + dx / held.el.clientWidth * FULL * 1.3);
 });
-const letGo = e => { if (!held || e.pointerId !== held.id) return; held.el.classList.remove("turning"); const T = held.el.turner; if (T && dragged && performance.now() - held.at < 80) T.glide(); held = null; };
+const letGo = e => { if (!held || e.pointerId !== held.id) return; held.el.classList.remove("turning"); held = null; };
 document.addEventListener("pointerup", letGo); document.addEventListener("pointercancel", letGo);
 document.addEventListener("click", e => { if (dragged) { dragged = false; if (e.target.closest("[data-turn]")) { e.stopPropagation(); e.preventDefault(); } } }, true);
 document.addEventListener("dragstart", e => { if (e.target.closest("[data-turn]")) e.preventDefault(); });
-document.addEventListener("keydown", e => { const d = { ArrowLeft:-1, ArrowRight:1 }[e.key], el = e.target.closest?.(".stage3d[data-turn]"); if (!d || !el) return; e.preventDefault(); el.dataset.held = 1; turner(el).then(T => { if (T) { T.stop(); T.set(T.pos + d); } }); });
+document.addEventListener("keydown", e => { const d = { ArrowLeft:-1, ArrowRight:1 }[e.key], el = e.target.closest?.(".stage3d[data-turn]"); if (!d || !el) return; e.preventDefault(); turner(el).then(T => T?.set(T.pos + d)); });
 
 // Highlight the nav link of the section in view.
 const links = $$("#nav a");
