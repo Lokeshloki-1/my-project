@@ -4,9 +4,11 @@
 @font-face{font-family:Inter;src:url(fonts/inter-ext.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+20A0-20C0}
 @font-face{font-family:Tamil;src:url(fonts/tamil.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0964-0965,U+0B82-0BFA,U+200C-200D,U+25CC}
 :root{--bg:#fffefb;--card:#fff;--cell:#fef9ec;--tint:#fffcf373;--veil:#ffffff99;--cover:.55;--dim:none;--ink:#211a10;--text:#5b5040;--mute:#665b49;--gold:#b07f08;--deep:#8f6508;--line:#ecdcae;--soft:#faf0d2;--ok:#1d7a4c;--err:#b3261e;--btn:linear-gradient(#c6940f,#a37407);--hero:radial-gradient(90% 130% at 100% 100%,#f3dc9a55 0,transparent 60%),linear-gradient(100deg,#ffffffd9 15%,#ffffff66 50%,transparent);color-scheme:light}
-[data-theme=dark]{--bg:#5a0f22;--card:#6a142b;--cell:#7a1d37;--tint:#7a1630e0;--veil:#64122ae6;--cover:1;--dim:brightness(.75) saturate(1.3);--ink:#fff4dc;--text:#f3dfc6;--mute:#e2c3a4;--gold:#efc24d;--deep:#f6d27a;--line:#a65a48;--soft:#8a2440;--ok:#8fe3b4;--err:#ffb3ab;--hero:radial-gradient(90% 130% at 100% 100%,#c9971c88 0,transparent 60%),linear-gradient(100deg,#64122af5 15%,#7a1630e8 55%,#8a1a35c4);color-scheme:dark}
-/* On the wine-red theme, boxes and dialogs are ivory so the gold stays bright */
-[data-theme=dark] :is(.prods article,.panel,.ratecard,dialog){--card:#fffaf0;--cell:#fbf0d8;--ink:#3a0a17;--text:#5b3a34;--mute:#75564c;--gold:#b07f08;--deep:#855c05;--line:#e6cf9a;--soft:#faf0d2;--ok:#1d7a4c;--err:#b3261e;color:var(--text);color-scheme:light}
+[data-theme=dark]{--bg:#07382b;--card:#0a4434;--cell:#0f5341;--tint:#0d5140bf;--veil:#083e2fbf;--cover:.5;--dim:none;--ink:#fff8e3;--text:#e3ecd9;--mute:#bfd3bf;--gold:#efc24d;--deep:#f6d27a;--line:#5f7f4e;--soft:#14614c;--ok:#9be8bb;--err:#ffb9ae;--hero:radial-gradient(90% 130% at 100% 100%,#c9971c66 0,transparent 60%),linear-gradient(100deg,#07382bf2 15%,#0b4a38b3 55%,#0f5f4866);color-scheme:dark}
+/* The cream cover picture is multiplied into the green, so it reads as green silk, not grey */
+[data-theme=dark] .cover{background:#0d5c46}[data-theme=dark] .cover img{mix-blend-mode:multiply}[data-theme=dark] .cover i{opacity:.25}
+/* On the emerald theme, boxes and dialogs are ivory so the gold stays bright */
+[data-theme=dark] :is(.prods article,.panel,.ratecard,dialog){--card:#fffaf0;--cell:#fbf0d8;--ink:#0c3a2c;--text:#4a5145;--mute:#5f6656;--gold:#b07f08;--deep:#855c05;--line:#e6cf9a;--soft:#faf0d2;--ok:#1d7a4c;--err:#b3261e;color:var(--text);color-scheme:light}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:62px}
 html{background:var(--bg)}body{margin:0;color:var(--text);font:400 16px/1.6 Inter,Tamil,system-ui,sans-serif}
@@ -109,13 +111,13 @@ dl{margin:18px 0}dl div{display:flex;justify-content:space-between;gap:20px;padd
 .vgrid li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.vgrid b{color:var(--ink);font-weight:600;font-size:.94rem}.vgrid small{display:block;color:var(--mute)}
 footer{background:var(--card);border-top:1px solid var(--line);padding-block:28px}.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;font-size:.9rem}
 
-dialog{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--text);padding:24px;width:min(420px,100% - 32px)}dialog::backdrop{background:#3a0a17a6}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--text);padding:24px;width:min(420px,100% - 32px)}dialog::backdrop{background:#04241ba6}
 dialog .row{margin-top:18px}.dlg-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 .drawer{margin:0 0 0 auto;height:100dvh;max-height:none;border-radius:18px 0 0 18px;width:min(400px,100%)}#cartBody>p{margin-bottom:14px}
 .line-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.line-item img{width:60px;height:60px;border-radius:10px;flex:none}
 #viewDlg{padding:0;width:min(560px,100% - 32px);overflow:auto}#viewDlg img{display:block;width:100%;height:auto;max-height:calc(100dvh - 210px);object-fit:cover}#viewDlg>.ico{position:absolute;z-index:2;right:10px;top:10px;background:var(--card)}.vtext{padding:18px 24px 24px}.vtext strong{font-size:1.3rem}.line-item b,.line-item span{display:block}.line-item b{color:var(--ink)}
 .qty{margin-left:auto;display:flex;align-items:center;gap:8px}.qty button{width:32px;height:32px;border:1px solid var(--line);background:var(--cell);border-radius:8px}
-#toast{position:fixed;left:50%;bottom:24px;translate:-50% 20px;z-index:30;background:#7a1229;color:#fff6df;padding:12px 20px;border-radius:12px;max-width:calc(100% - 32px);opacity:0;visibility:hidden;transition:.2s}#toast.on{opacity:1;visibility:visible;translate:-50% 0}
+#toast{position:fixed;left:50%;bottom:24px;translate:-50% 20px;z-index:30;background:#0b4a38;color:#fff6df;padding:12px 20px;border-radius:12px;max-width:calc(100% - 32px);opacity:0;visibility:hidden;transition:.2s}#toast.on{opacity:1;visibility:visible;translate:-50% 0}
 #receipt{display:none}
 
 :lang(ta) h1{font-size:clamp(1.6rem,2.7vw,2.05rem);line-height:1.4}:lang(ta) h2{font-size:1.5rem;line-height:1.4}
@@ -141,7 +143,7 @@ dialog .row{margin-top:18px}.dlg-h{display:flex;justify-content:space-between;al
 /* ---------- Shop: each product in its own gold-framed box, above the moving background ---------- */
 #shop{--frame:linear-gradient(145deg,#e9c65c,#f7ebc4 35%,#d4a21c 70%,#f0d98f)}
 #shop .lead{margin-top:6px;max-width:none}
-[data-theme=dark] #shop{--frame:linear-gradient(145deg,#f7dc8a,#c9971c 40%,#f7ebc4 70%,#d4a21c);background:radial-gradient(80% 60% at 50% 0,#a3213fd9,transparent),linear-gradient(#7a1630eb,#5a0f22ef)}
+[data-theme=dark] #shop{--frame:linear-gradient(145deg,#f7dc8a,#c9971c 40%,#f7ebc4 70%,#d4a21c);background:radial-gradient(80% 60% at 50% 0,#17795dcc,transparent),linear-gradient(#0d5140cc,#07382bd9)}
 .prods{gap:20px}
 .prods article{display:flex;flex-direction:column;border:1.5px solid transparent;border-radius:18px;padding:12px;background:linear-gradient(var(--card),var(--card)) padding-box,var(--frame) border-box;box-shadow:0 8px 22px #7a54061f;transition:translate .2s,box-shadow .2s}
 .prods article:hover,.prods article:focus-within{translate:0 -4px;box-shadow:0 14px 34px #c9971c59}
