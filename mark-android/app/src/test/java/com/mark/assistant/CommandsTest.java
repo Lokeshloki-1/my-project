@@ -66,6 +66,18 @@ public class CommandsTest {
         assertTrue(late > 0);
     }
 
+    @Test public void searches() {
+        for (String s : new String[]{"search market graph", "market graph search pannu", "Chrome la market graph search pannu", "Chrome open panni market graph search pannu", "open Chrome and search market graph",
+            "search market graph in Chrome", "Mark, Google la market graph search pannu", "search for market graph", "search pannu market graph", "Chrome la poi market graph nu search pannu", "market graph search banu",
+            "market graph search pani kudu", "market graph pathi search pannu", "market graph thedu", "can you search market graph please", "market graph search panni kaatu", "Chrome la market graph paaru",
+            "I want to search market graph", "Chrome la search pannu market graph"}) is(s, "search_google:market graph");
+        is("குரோம்ல தங்கம் விலை சர்ச் பண்ணு", "search_google:தங்கம் விலை"); is("கூகுள்ல தங்கம் விலை தேடு", "search_google:தங்கம் விலை");
+        is("search how to play chess", "search_google:how to play chess"); is("search flights to Delhi", "search_google:flights to delhi");
+        is("YouTube la cooking videos search pannu", "search_youtube:cooking videos"); is("Chrome open pannu", "open:chrome"); is("open Google Maps", "open:google maps");
+        assertNull(Commands.parse("the police search goes on in the city"));
+        assertTrue(Commands.isQuestion("who is Ajith Kumar") && Commands.isQuestion("gold rate today") && !Commands.isQuestion("I am going home"));
+    }
+
     @Test public void smallTalk() {
         is("hello", "chat:hello"); is("Hi Mark how are you", "chat:hello"); is("who are you", "chat:name"); is("thank you", "chat:thanks");
         is("battery evlo iruku", "battery:"); is("what is the date today", "date:"); is("wifi open pannu", "open:wifi"); is("கேலரி ஓபன் பண்ணு", "open:gallery");

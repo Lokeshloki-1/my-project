@@ -33,6 +33,8 @@ final class Commands {
             "paly", "play", "played", "play", "playing", "play", "thira", "open", "thiranthu", "open", "opened", "open", "podunga", "podu", "poda", "podu", "podu", "podu",
             "paattu", "songs", "pattu", "songs", "paatu", "songs", "song", "song", "niruthu", "stop", "nirutu", "stop", "adutha", "next", "thedu", "search",
             "moodu", "close", "sound", "volume", "enna", "what", "mani", "time", "insta", "instagram", "watsapp", "whatsapp",
+            "குரோம்ல", "chrome", "குரோமில்", "chrome", "க்ரோம்", "chrome", "க்ரோம்ல", "chrome", "கூகுளில்", "google", "தேடி", "search", "தேடுங்க", "search", "தேடவும்", "search",
+            "searching", "search", "surch", "search", "serch", "search", "theedu", "search", "thedi", "search", "crome", "chrome", "krome", "chrome",
             "கால்", "call", "அழை", "call", "அழைக்கவும்", "call", "calling", "call", "போன்", "phone", "ஃபோன்", "phone", "வீடியோ", "video", "வைஃபை", "wifi", "ப்ளூடூத்", "bluetooth",
             "கேலரி", "gallery", "கால்குலேட்டர்", "calculator", "காலண்டர்", "calendar", "ஃபோட்டோஸ்", "photos", "ஓப்பன்", "open", "ஒபன்", "open"};
         for (int i = 0; i < pairs.length; i += 2) ENGLISH.put(pairs[i], pairs[i + 1]);
@@ -66,6 +68,8 @@ final class Commands {
         String text = String.join(" ", words);
         if (words.isEmpty() || words.size() > 14) return null;
 
+        Act search = search(all);
+        if (search != null) return search;
         if (!words.contains("open") && !words.contains("play")) {
             int call = Math.max(all.lastIndexOf("call"), all.contains("phone") && all.size() > 2 && !text.equals("phone") ? all.lastIndexOf("phone") : -1);
             if (call >= 0 && (all.indexOf("call") == 0 || all.indexOf("phone") == 0 || call >= all.size() - 3 || text.startsWith("make "))) {
@@ -98,11 +102,6 @@ final class Commands {
             String song = String.join(" ", words);
             return new Act("play", NO_SONG_NAMED.contains(song) ? ANY_SONGS : song);
         }
-        if (words.contains("search") && (words.get(0).equals("search") || words.lastIndexOf("search") >= words.size() - 2)) {
-            boolean tube = words.contains("youtube");
-            words.removeAll(set("search", "google", "youtube", "in", "on"));
-            return words.isEmpty() ? null : new Act(tube ? "search_youtube" : "search_google", String.join(" ", words));
-        }
         int at = all.indexOf("open"); // "open X", or "X open pannu", where the last words are often misheard
         if (open && (at == 0 || at >= all.size() - 3)) {
             words = at == 0 ? words.subList(1, words.size()) : words.subList(0, words.indexOf("open"));
@@ -110,6 +109,36 @@ final class Commands {
         }
         if (words.contains("close") && words.size() <= 4) return new Act("home", "close");
         return words.size() <= 3 ? new Act("maybe", text) : null;
+    }
+
+    private static final Set<String> SITES = set("chrome", "google", "browser", "youtube", "internet");
+    /** Words around a search that are no part of what is searched. */
+    private static final Set<String> AROUND = set("search", "open", "i", "want", "to", "need", "in", "on", "for", "about", "a", "la", "le", "ல", "poi", "poita", "poitu", "போய்", "nu", "nnu", "ன்னு", "னு",
+        "pathi", "patthi", "pathy", "பத்தி", "பற்றி", "panni", "pani", "panna", "panu", "pannu", "pannunga", "banu", "bannu", "punnu", "பண்ணி", "kaatu", "kattu", "kaami", "காட்டு", "kudu", "kodu", "குடு",
+        "paaru", "paru", "பாரு", "paathu", "sollu", "சொல்லு", "please", "can", "could", "you", "me", "and", "then", "the", "app", "da", "bro", "konjam", "enaku", "enakku", "anuku", "எனக்கு", "ah", "tab", "new", "it", "something");
+    private static final Set<String> LOOK = set("paaru", "paru", "பாரு", "kaatu", "kattu", "காட்டு");
+
+    private static Act search(List<String> all) {
+        int at = all.indexOf("search");
+        boolean site = all.stream().anyMatch(SITES::contains);
+        if (at < 0 && !(site && !all.contains("open") && all.stream().anyMatch(LOOK::contains))) return null;
+        if (at >= 0) { // "search" is the command only at the start or the end: not "the police search goes on"
+            boolean start = all.subList(0, at).stream().allMatch(w -> AROUND.contains(w) || SITES.contains(w));
+            boolean end = all.subList(at + 1, all.size()).stream().allMatch(w -> AROUND.contains(w) || SITES.contains(w));
+            if (!start && !end) return null;
+        }
+        List<String> what = new ArrayList<>(all);
+        boolean tube = what.contains("youtube");
+        what.removeAll(SITES);
+        while (!what.isEmpty() && AROUND.contains(what.get(0))) what.remove(0);
+        while (!what.isEmpty() && AROUND.contains(what.get(what.size() - 1))) what.remove(what.size() - 1);
+        what.remove("search");
+        return what.isEmpty() ? null : new Act(tube ? "search_youtube" : "search_google", String.join(" ", what));
+    }
+
+    /** A question can be looked up on Google when there is no Gemini key. */
+    static boolean isQuestion(String said) {
+        return plain(said).matches("(.* )?(what|who|how|why|when|where|which|whose|enna|yaar|yaaru|yaru|epdi|eppadi|evlo|evalavu|enga|eppo|yen|என்ன|யார்|யாரு|எப்படி|எங்க|எங்கே|எவ்ளோ|எவ்வளவு|எப்போ|ஏன்|meaning|rate|price|weather|news|score)( .*)?");
     }
 
     private static Act volume(String text) {

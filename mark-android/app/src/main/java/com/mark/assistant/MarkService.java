@@ -97,7 +97,7 @@ public final class MarkService extends Service implements RecognitionListener {
     private final Deque<String> diary = new ArrayDeque<>(); // what happened lately, only in memory
     private long keyAsked;
     private boolean bySpeech;         // the video was paused because somebody spoke
-    private boolean fetching, resume, inYoutube; // resume: Mark paused the song only to listen
+    private boolean fetching, resume, inYoutube, inBrowser; // resume: Mark paused the song only to listen
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -329,6 +329,8 @@ public final class MarkService extends Service implements RecognitionListener {
             run(act.name.equals("maybe") ? "open" : act.name, act.target, "");
             return;
         }
+        String google = Commands.withoutName(best);
+        if (missing == null && google.matches("google \\S.*") && google.split(" ").length <= 8) { heard = best; run("search_google", google.substring(7), ""); return; } // no app is called that
         String title = inYoutube && !onScreen && missing == null ? Commands.titleIn(best, called) : null;
         if (title != null) { heard = best; run("play", title, ""); return; }
         heard = best;
@@ -344,6 +346,11 @@ public final class MarkService extends Service implements RecognitionListener {
 
     private void ask(String said) {
         String key = saved.getString("key", "");
+        String plain = Commands.withoutName(said);
+        if (key.isEmpty() && plain.split(" ").length <= 12 && (inBrowser && !onScreen || Commands.isQuestion(said) && (onScreen || Commands.isCalled(said)))) {
+            run("search_google", plain, ""); // no key: Google can still show it
+            return;
+        }
         if (key.isEmpty()) {
             if (!Commands.isCalled(said) && !onScreen && SystemClock.elapsedRealtime() < keyAsked) { goOn(); return; } // do not say it again and again
             keyAsked = SystemClock.elapsedRealtime() + 90000; tell("I heard you, but I need your Gemini key to answer that. Add it in Settings.", "கேட்டுச்சு. ஆனா இதுக்கு பதில் சொல்ல Gemini key வேணும். Settings-ல add பண்ணுங்க."); return; }
@@ -371,10 +378,11 @@ public final class MarkService extends Service implements RecognitionListener {
         quiet(false);
         if (!name.matches("volume|time|date|battery|chat|none|alarm|timer")) resume = false; // the song ends, or is told what to do itself
         if (name.matches("open|play|search_.*|website|home|.*call")) inYoutube = name.equals("play") || name.equals("search_youtube") || Commands.plain(target).equals("youtube");
+        if (name.matches("open|play|search_.*|website|home|.*call")) inBrowser = name.equals("search_google") || name.equals("website") || Commands.plain(target).matches("(google )?chrome|browser|google");
         switch (name) {
             case "open": open(target); break;
             case "play": play(target); break;
-            case "search_google": go(web("https://www.google.com/search?q=" + enc(target)), "Searching Google for " + target, target + " Google-ல தேடுறேன்"); break;
+            case "search_google": go(chrome(web("https://www.google.com/search?q=" + enc(target))), "Searching Google for " + target, target + " Google-ல தேடுறேன்"); break;
             case "search_youtube": searchYoutube(target); break;
             case "call": case "whatsapp_call": case "video_call": call(name, target); break;
             case "chat":
@@ -592,6 +600,11 @@ public final class MarkService extends Service implements RecognitionListener {
 
     private Intent youtube(Intent i) {
         Intent app = new Intent(i).setPackage("com.google.android.youtube");
+        return getPackageManager().resolveActivity(app, 0) != null ? app : i;
+    }
+
+    private Intent chrome(Intent i) {
+        Intent app = new Intent(i).setPackage("com.android.chrome");
         return getPackageManager().resolveActivity(app, 0) != null ? app : i;
     }
 

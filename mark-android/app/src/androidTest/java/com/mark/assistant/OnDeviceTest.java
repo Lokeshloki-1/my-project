@@ -92,7 +92,6 @@ public class OnDeviceTest {
         Log.i("MarkTest", "music on: " + MarkService.current.state + " ear on: " + MarkService.current.ear.isOn());
         assertTrue("the ear is not listening while music plays", MarkService.current.ear.isOn());
         assertEquals(MarkService.State.MUSIC, MarkService.current.state);
-        picture("2");
         device.runOnMainSync(() -> MarkService.current.called(""));
         boolean listens = false;
         for (int i = 0; i < 20 && !listens; i++) { SystemClock.sleep(200); listens = MarkService.current.state == MarkService.State.LISTENING || MarkService.current.state == MarkService.State.HEARING; }
@@ -146,8 +145,16 @@ public class OnDeviceTest {
         say("mark chrome open pannu"); // while another app is in front
         waitFor("com.android.chrome");
 
-        say("what is the capital of France"); // in Chrome, without his name: he must answer
-        replied("Gemini key");
+        say("Chrome la Ajith Kumar search pannu");
+        replied("Searching Google for ajith kumar");
+        SystemClock.sleep(9000);
+        picture("2");
+        say("gold rate today"); // in Chrome, without his name and without a key
+        replied("Searching Google for gold rate today");
+        waitFor("com.android.chrome");
+        SystemClock.sleep(3000);
+        say("Google Ajith Kumar");
+        replied("Searching Google for ajith kumar");
         say("volume 40");
         replied("Volume 40 percent");
         say("gallery open pannu");

@@ -9,7 +9,8 @@ A voice assistant for an Android phone or tablet (Android 8 or newer). Open it a
 - Settings, "What Mark heard" shows what he heard and did lately, to find faults.
 - Mark answers every command by voice, in Tamil if Tamil was chosen or spoken.
 - "Amma ku call pannu" calls with the SIM, or with WhatsApp if the tablet has no SIM. He says the name first; touch the circle within two seconds to stop. If he is not sure of the name, he asks. Contacts are read on the device and are not sent to Gemini.
-- Opening apps, calls and songs need no key. The Gemini key is typed in Settings and stays on the device.
+- "Chrome la gold rate search pannu" searches Google in Chrome. Without a Gemini key, a question is looked up on Google.
+- Opening apps, searches, calls and songs need no key. The Gemini key is typed in Settings and stays on the device.
 
 GitHub builds `Mark.apk` on each push that changes this folder (workflow "Mark for Android") and tries it on an Android emulator.
 
